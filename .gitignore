@@ -18,3 +18,6 @@ dist-*/
 # The browser tests' Playwright install (test/browser/README.md); the
 # package-lock.json beside it is committed.
 test/browser/node_modules/
+
+# Local 4-mode vdoing benchmark showcases (local tuning only; not tracked).
+/showcase/

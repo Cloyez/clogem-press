@@ -34,6 +34,7 @@
   release    {:doc "Build and publish the site to a local target directory."  :task (exec 'clogem.cli/release)}
   dev        {:doc "Build, serve, and rebuild on change."                     :task (exec 'clogem.cli/dev)}
   serve      {:doc "Serve an already-built output directory."                 :task (exec 'clogem.cli/serve)}
+  showcase   {:doc "Build and serve all showcase sites on separate local ports." :task (exec 'clogem.cli/showcase)}
   clean      {:doc "Remove the output directory."                             :task (exec 'clogem.cli/clean)}
   doctor     {:doc "Report content problems without building."                :task (exec 'clogem.cli/doctor)}
   fm-fix     {:doc "Write missing front matter into source files."            :task (exec 'clogem.cli/fm-fix)}

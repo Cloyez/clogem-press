@@ -11,6 +11,7 @@
             [clogem.cli :as cli]
             [clogem.config :as config]
             [clogem.diag :as diag]
+            [clogem.i18n :as i18n]
             [clogem.migrate :as migrate]
             [clogem.util :as u]))
 
@@ -440,4 +441,119 @@
           "docs/01.Guide/01.a.md" "---\ntitle: A\npermalink: /pages/clean1/\n---\n\nBody.\n"})
         (let [[res _] (run-captured {:from (str src) :to (str dst)})]
           (is (= [] (:plugins res))))))))
+
+(deftest root-readme-maps-to-index-md-respects-index-precedence-and-flags-nested-readme
+  (with-tmp
+    (fn [tmp]
+      (testing "root docs/README(.<lang>).md maps to content/index(.<lang>).md when index*.md is absent"
+        (let [src (fs/path tmp "vdoing-readme")
+              dst (fs/path tmp "clogem-readme")]
+          (write-files!
+           src
+           {"docs/README.md"         "---\nhome: true\nheroText: Vdoing Home\ntagline: Migrated cleanly\n---\n\nWelcome home.\n"
+            "docs/README.zh-Hans.md" "---\nhome: true\nheroText: Vdoing 首页\ntagline: 迁移成功\n---\n\n欢迎。\n"
+            "docs/01.Guide/README.md" "---\ntitle: Guide Intro\n---\n\nUnnumbered nested README.\n"
+            "docs/01.Guide/01.first.md" "---\ntitle: First Step\ndate: 2023-01-01 00:00:00\npermalink: /pages/f11111/\n---\n\nStep 1.\n"})
+          (let [[dry-res dry-out] (run-captured {:from (str src) :to (str dst) :dry-run true})]
+            (is (= [{:from "README.md" :to "index.md"}
+                    {:from "README.zh-Hans.md" :to "index.zh-Hans.md"}]
+                   (:renamed-files dry-res)))
+            (is (str/includes? dry-out "README.md → index.md (would rename)") dry-out)
+            (is (not (fs/exists? dst))))
+          (let [[res out] (run-captured {:from (str src) :to (str dst)})]
+            (is (= [{:from "README.md" :to "index.md"}
+                    {:from "README.zh-Hans.md" :to "index.zh-Hans.md"}]
+                   (:renamed-files res)))
+            (is (= ["01.Guide/01.first.md"
+                    "01.Guide/README.md"
+                    "index.md"
+                    "index.zh-Hans.md"]
+                   (:copied-files res)))
+            (is (fs/regular-file? (fs/path dst "content" "index.md")))
+            (is (fs/regular-file? (fs/path dst "content" "index.zh-Hans.md")))
+            (is (not (fs/exists? (fs/path dst "content" "README.md"))))
+            (is (str/includes? out "README.md → index.md") out)
+            (testing "nested 01.Guide/README.md is flagged in :front-matter-notes"
+              (let [notes (:front-matter-notes res)]
+                (is (= 1 (count notes)) (pr-str notes))
+                (is (= "01.Guide/README.md" (:file (first notes))))
+                (is (= :skipped (:status (first notes))))
+                (is (re-find #"README\.md" (:note (first notes))))
+                (is (re-find #"00\.intro\.md|Catalogue" (:note (first notes))))))
+            (testing "migrated root README.md renders as homepage in build"
+              (binding [diag/*sink* (atom []) *err* (java.io.StringWriter.)]
+                (with-out-str
+                  (cli/build {:site-dir (str dst)
+                              :out (str (fs/path dst "dist"))
+                              :no-write true
+                              :no-search true
+                              :no-highlight true})))
+              (is (str/includes? (slurp (fs/file dst "dist" "index.html")) "Vdoing Home"))
+              (is (str/includes? (slurp (fs/file dst "dist" "zh-Hans" "index.html")) "Vdoing 首页"))))))
+
+      (testing "existing docs/index.md takes precedence over docs/README.md"
+        (let [src (fs/path tmp "vdoing-both")
+              dst (fs/path tmp "clogem-both")]
+          (write-files!
+           src
+           {"docs/index.md"  "---\nhome: true\nheroText: Explicit Index\n---\n"
+            "docs/README.md" "# Repo README inside docs\n"
+            "docs/01.Guide/01.a.md" "---\ntitle: A\ndate: 2023-01-01 00:00:00\npermalink: /pages/b22222/\n---\n\nHi.\n"})
+          (let [[res _] (run-captured {:from (str src) :to (str dst)})]
+            (is (= [] (:renamed-files res)))
+            (is (= ["01.Guide/01.a.md" "README.md" "index.md"] (:copied-files res)))
+            (is (str/includes? (slurp (fs/file dst "content" "index.md")) "Explicit Index"))
+            (is (str/includes? (slurp (fs/file dst "content" "README.md")) "Repo README inside docs"))))))))
+
+(deftest author-href-compatibility-in-config-i18n-and-front-matter
+  (with-tmp
+    (fn [tmp]
+      (let [[cfg ds] (diag/collecting
+                      (do (write-files!
+                           tmp
+                           {"site.edn" (pr-str {:site {:title "Evan's Blog"
+                                                       :url "https://evan.example"
+                                                       :author {:name "Evan Xu"
+                                                                :href "https://github.com/xugaoyi"}}
+                                                :search {:provider :none}
+                                                :highlight {:provider :none}})
+                            "content/01.Guide/01.a.md"
+                            "---\ntitle: Site Author Post\ndate: 2023-05-01 10:00:00\npermalink: /pages/au0001/\n---\n\nBody.\n"
+                            "content/01.Guide/02.b.md"
+                            (str "---\ntitle: FM Author Post\ndate: 2023-05-02 10:00:00\npermalink: /pages/au0002/\n"
+                                 "author:\n  name: Jane Coder\n  href: https://github.com/janecoder\n---\n\nBody.\n")})
+                          (config/load-config (str tmp))))
+            ctx {:cfg cfg :lang :en}]
+        (testing "config accepts :href and \"href\" in :site :author with zero warnings"
+          (is (empty? (diag/errors ds)) (pr-str ds))
+          (is (empty? (diag/warnings ds)) (pr-str ds)))
+        (testing "string-keyed {\"name\" ... \"href\" ...} in :site :author is also warning-free"
+          (let [dir2 (fs/path tmp "str-author")]
+            (write-files! dir2 {"site.edn" (pr-str {:site {:author {"name" "Evan Xu"
+                                                                    "href" "https://github.com/xugaoyi"}}})})
+            (let [[_ ds2] (diag/collecting (config/load-config (str dir2)))]
+              (is (empty? (diag/errors ds2)) (pr-str ds2))
+              (is (empty? (diag/warnings ds2)) (pr-str ds2)))))
+        (testing "i18n/resolve-author resolves :href and \"href\", with :link taking precedence"
+          (is (= {:name "Evan Xu" :link "https://github.com/xugaoyi"}
+                 (i18n/resolve-author ctx {:name "Evan Xu" :href "https://github.com/xugaoyi"})))
+          (is (= {:name "Evan Xu" :link "https://github.com/xugaoyi"}
+                 (i18n/resolve-author ctx {"name" "Evan Xu" "href" "https://github.com/xugaoyi"})))
+          (is (= {:name "Evan Xu" :link "https://preferred.example"}
+                 (i18n/resolve-author ctx {:name "Evan Xu"
+                                           :link "https://preferred.example"
+                                           :href "https://fallback.example"}))))
+        (testing "rendered article pages emit <a href=...> for both site :author :href and front-matter author.href"
+          (binding [diag/*sink* (atom []) *err* (java.io.StringWriter.)]
+            (with-out-str
+              (cli/build {:site-dir (str tmp)
+                          :out (str (fs/path tmp "dist"))
+                          :no-write true
+                          :no-search true
+                          :no-highlight true})))
+          (let [html1 (slurp (fs/file tmp "dist" "pages" "au0001" "index.html"))
+                html2 (slurp (fs/file tmp "dist" "pages" "au0002" "index.html"))]
+            (is (str/includes? html1 "<a href=\"https://github.com/xugaoyi\">Evan Xu</a>"))
+            (is (str/includes? html2 "<a href=\"https://github.com/janecoder\">Jane Coder</a>"))))))))
+
 

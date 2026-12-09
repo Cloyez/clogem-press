@@ -136,16 +136,17 @@
 
 (defn resolve-author
   "An `author` value — front matter's or `:site :author` — as {:name :link}
-  for `lang`, or nil. Three shapes: a string; `{:name … :link …}`, whose
-  `:name` may itself be per-language; or a per-language map
-  `{:en \"Jane\" :zh-Hans \"简\"}`, resolved like every config string."
+  for `lang`, or nil. Three shapes: a string; `{:name … :link …}` (or `:href`,
+  vdoing's `ArticleInfo.vue` alias), whose `:name` may itself be per-language;
+  or a per-language map `{:en \"Jane\" :zh-Hans \"简\"}`, resolved like every
+  config string."
   [ctx a]
   (let [named? (and (map? a) (or (contains? a :name) (contains? a "name")))
         nm     (if named? (or (:name a) (get a "name")) a)
         nm     (u/blank->nil (str (resolve-str ctx nm)))]
     (when nm
       (cond-> {:name nm}
-        named? (assoc :link (or (:link a) (get a "link")))))))
+        named? (assoc :link (or (:link a) (get a "link") (:href a) (get a "href")))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Language names (the owner's format, 2026-11-01; DESIGN.md §6.5)

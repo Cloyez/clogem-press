@@ -7,6 +7,9 @@
     - Markdown and front matter pass through byte-for-byte unchanged: every
       legacy 16-char permalink, date, category, tag and body is preserved
       verbatim.
+    - Root-level `docs/README(.<lang>).md` maps to `content/index(.<lang>).md`
+      when no corresponding `index(.<lang>).md` already exists, so VuePress/vdoing
+      homepages render without manual renaming.
     - `.vuepress/public/` (when present and non-empty) copies to `<to>/public/`
       so legacy `/img/...` URLs keep working via `:content {:static-dir \"public\"}`.
     - `permalinks.edn` is populated in clogem-press's canonical ledger schema
@@ -192,6 +195,47 @@
 (defn- markdown-file?
   [rel]
   (str/ends-with? (u/lower (str rel)) ".md"))
+
+(def ^:private readme-filename-re
+  #"(?i)^readme(\.[A-Za-z0-9-]+)?\.md$")
+
+(defn- plan-content-files
+  "Map root-level `README(.<lang>).md` files to `index(.<lang>).md` when
+  `docs-root` does not already contain the corresponding `index(.<lang>).md`
+  (case-insensitively). Returns `{:files [[src dst-rel] ...] :renamed-files [...]}`."
+  [raw-files]
+  (let [root-lower (into #{}
+                         (comp (map second)
+                               (remove #(str/includes? % "/"))
+                               (map u/lower))
+                         raw-files)]
+    (loop [[[src rel] & more] raw-files
+           taken   root-lower
+           files   []
+           renamed []]
+      (if-not src
+        {:files         (vec (sort-by second files))
+         :renamed-files (vec (sort-by :from renamed))}
+        (if-let [[_ suffix] (and (not (str/includes? rel "/"))
+                                 (re-matches readme-filename-re rel))]
+          (let [dst-rel   (str "index" (or suffix "") ".md")
+                dst-lower (u/lower dst-rel)]
+            (if (contains? taken dst-lower)
+              (recur more taken (conj files [src rel]) renamed)
+              (recur more
+                     (conj taken dst-lower)
+                     (conj files [src dst-rel])
+                     (conj renamed {:from rel :to dst-rel}))))
+          (recur more taken (conj files [src rel]) renamed))))))
+
+(defn- nested-unnumbered-readme?
+  "True when `rel` is an unnumbered `README(.<lang>).md` at depth >= 1 outside
+  `_posts/` and `@pages/`."
+  [rel]
+  (and (str/includes? rel "/")
+       (not (str/starts-with? rel "_posts/"))
+       (not (str/starts-with? rel "@pages/"))
+       (boolean (re-matches readme-filename-re (last (str/split rel #"/"))))))
 
 ;; ---------------------------------------------------------------------------
 ;; JS/TS config parsing & audit
@@ -386,7 +430,11 @@
 
       (or (sequential? sidebar) (map? sidebar))
       (conj {:file rel :key :sidebar :value sidebar :status :removed
-             :note "Custom `sidebar` arrays/objects were removed (DESIGN.md §8); clogem-press always generates the sidebar from the directory tree."}))))
+             :note "Custom `sidebar` arrays/objects were removed (DESIGN.md §8); clogem-press always generates the sidebar from the directory tree."})
+
+      (nested-unnumbered-readme? rel)
+      (conj {:file rel :key :filename :value (last (str/split rel #"/")) :status :skipped
+             :note "clogem-press skips unnumbered `README.md` files in numbered directories unless renamed (e.g. `00.intro.md`) or turned into a Catalogue page."}))))
 
 (defn- index-page-fm?
   [rel fm]
@@ -560,7 +608,7 @@
   (str/join " " (map str p)))
 
 (defn- print-report!
-  [{:keys [docs-root to-dir copied-files copied-static permalinks giscus-markers
+  [{:keys [docs-root to-dir copied-files renamed-files copied-static permalinks giscus-markers
            plugins theme-keys front-matter-notes unsupported-containers
            config-written? ledger-written? giscus-map-path dry-run?]}]
   (println (str "clogem-press migrate" (when dry-run? " [dry-run]") ": "
@@ -569,6 +617,10 @@
                 (str/replace (str to-dir) "\\" "/")))
   (println (format "  content files : %d%s"
                    (count copied-files) (if dry-run? " (would copy to content/)" " copied to content/")))
+  (when (seq renamed-files)
+    (doseq [{:keys [from to]} renamed-files]
+      (println (format "  renamed       : %s → %s%s"
+                       from to (if dry-run? " (would rename)" "")))))
   (println (format "  static files  : %d%s"
                    (count copied-static)
                    (cond
@@ -658,7 +710,9 @@
         (fail! (str "target directory " to-dir " must not be the same as or inside source directory " from-dir ".")
                "Choose a separate target directory with --to <dir> to avoid a recursive copy."))
       (let [dry-run?      (boolean dry-run)
-            content-files (walk-files docs-root skipped-dirs)
+            raw-files     (walk-files docs-root skipped-dirs)
+            {:keys [files renamed-files]} (plan-content-files raw-files)
+            content-files files
             vp-public     (fs/path docs-root ".vuepress" "public")
             static-files  (if (fs/directory? vp-public)
                             (walk-files vp-public #{".git"})
@@ -701,6 +755,7 @@
               (fs/create-dirs par))
             (spit (fs/file giscus-dest) (format-giscus-map giscus-markers))))
         (let [result {:copied-files           (mapv second content-files)
+                      :renamed-files          renamed-files
                       :copied-static          (mapv second static-files)
                       :permalinks             permalinks
                       :giscus-markers         giscus-markers

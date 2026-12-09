@@ -389,6 +389,19 @@
 
 (defn ^{:org.babashka/cli
         {:error-fn option-error
+         :spec {:dir          {:desc "Parent directory holding the showcase sites." :default "showcase" :alias :d :ref "<dir>" :coerce :string}
+                :host         {:desc "Interface address to bind." :default "127.0.0.1" :ref "<host>" :coerce :string}
+                :port         {:desc "Starting port (0 binds OS-assigned ephemeral ports)." :default 4001 :alias :p :coerce :long :ref "<port>"}
+                :no-build     {:desc "Serve existing built output directories without building first." :coerce :boolean}
+                :no-search    {:desc "Build without search (no Pagefind index or search UI)." :coerce :boolean}
+                :no-highlight {:desc "Build without syntax highlighting (no Chroma)." :coerce :boolean}}}}
+  showcase
+  "Build and serve all showcase sites under a directory on separate local ports."
+  [opts]
+  ((requiring-resolve 'clogem.showcase/run!) (assoc opts :build-fn build)))
+
+(defn ^{:org.babashka/cli
+        {:error-fn option-error
          :spec (merge common-spec server-spec
                       {:out      {:desc out-desc :alias :o :ref "<dir>"}
                        :base     {:desc "Site base path, e.g. /project/; the site is served there." :ref "<path>"}
@@ -581,7 +594,7 @@
 
 (def ^:private tasks
   "Every task bb.edn runs, each wrapped once by `with-help`."
-  [#'build #'release #'dev #'serve #'doctor #'clean #'fm-fix
+  [#'build #'release #'dev #'serve #'showcase #'doctor #'clean #'fm-fix
    #'new #'edit-fm #'migrate #'theme #'indexnow #'fetch-tool #'test-cmd])
 
 (doseq [v tasks]

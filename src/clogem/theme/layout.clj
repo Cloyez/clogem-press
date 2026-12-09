@@ -162,39 +162,42 @@
 
 (defn article-info
   "vdoing's ArticleInfo line (D-P2-7): author, ISO date, categories and tags
-  linked to their index pages. `variant` supplies the author; `group` the
-  language-invariant facts."
+  linked to their index pages (omitted when `:content :category` / `:tag` is
+  false, matching vdoing's ArticleInfo.vue). `variant` supplies the author;
+  `group` the language-invariant facts."
   [{:keys [cfg] :as ctx} group variant]
   (let [{:keys [name link]} (author-of ctx variant)
-        cats (seq (:categories group))
-        tags (seq (:tags group))]
+        d    (u/iso-date (:date group))
+        cats (when (not (false? (get-in cfg [:content :category]))) (seq (:categories group)))
+        tags (when (not (false? (get-in cfg [:content :tag]))) (seq (:tags group)))]
     ;; D-P3-9: the meta line is chrome — indexed, its date matched every
     ;; page for `2026` and opened every excerpt, and its tags ran into the
     ;; words around them (`Localmarkdown`). Its categories and tags are
     ;; still captured, as filters: `data-pagefind-ignore` drops text, not
     ;; filters
-    [:p.clogem-meta
-     (pagefind ctx :data-pagefind-ignore)
-     (when name
-       [:span.clogem-meta__author {:title (i18n/tr ctx :page/author)}
-        (if link [:a {:href link} name] name)])
-     (when-let [d (u/iso-date (:date group))]
-       [:time.clogem-meta__date {:datetime d :title (i18n/tr ctx :page/date)} d])
-     (when cats
-       (into [:span.clogem-meta__cats {:title (i18n/tr ctx :page/categories)}]
-             (interpose " / "
-                        (for [c cats]
-                          (let [f (filter-attr ctx "category")]
-                            (if-let [h (index-href ctx :categories c)]
-                              [:a (merge {:href (href ctx h)} f) (category-label ctx c)]
-                              (if f [:span f (category-label ctx c)] (category-label ctx c))))))))
-     (when tags
-       (into [:span.clogem-meta__tags {:title (i18n/tr ctx :page/tags)}]
-             (for [t tags
-                   :let [f (filter-attr ctx "tag")]]
-               (if-let [h (index-href ctx :tags t)]
-                 [:a.clogem-tag (merge {:href (href ctx h)} f) (str t)]
-                 [:span.clogem-tag f (str t)]))))]))
+    (when (or name d cats tags)
+      [:p.clogem-meta
+       (pagefind ctx :data-pagefind-ignore)
+       (when name
+         [:span.clogem-meta__author {:title (i18n/tr ctx :page/author)}
+          (if link [:a {:href link} name] name)])
+       (when d
+         [:time.clogem-meta__date {:datetime d :title (i18n/tr ctx :page/date)} d])
+       (when cats
+         (into [:span.clogem-meta__cats {:title (i18n/tr ctx :page/categories)}]
+               (interpose " / "
+                          (for [c cats]
+                            (let [f (filter-attr ctx "category")]
+                              (if-let [h (index-href ctx :categories c)]
+                                [:a (merge {:href (href ctx h)} f) (category-label ctx c)]
+                                (if f [:span f (category-label ctx c)] (category-label ctx c))))))))
+       (when tags
+         (into [:span.clogem-meta__tags {:title (i18n/tr ctx :page/tags)}]
+               (for [t tags
+                     :let [f (filter-attr ctx "tag")]]
+                 (if-let [h (index-href ctx :tags t)]
+                   [:a.clogem-tag (merge {:href (href ctx h)} f) (str t)]
+                   [:span.clogem-tag f (str t)]))))])))
 
 (defn breadcrumbs
   "vdoing's breadcrumb line (D-P2-7): the primary's category path, each crumb

@@ -90,36 +90,39 @@
   card (P4-E1a), the update bar (date-desc — \"recently updated\" is the
   date until git dates arrive; \"More\" goes where `:theme :update-bar
   :more-article` says, Task E2), categories and tags with counts, then
-  E1b's `home-sidebar-b`. Under `postList: simple` the main column already
-  is the recent list — vdoing's UpdateArticle there, with its own \"More\"
-  — so there is no update bar."
+  E1b's `home-sidebar-b`. Under `postList: simple` or `postList: none`
+  there is no update bar (under `simple` the main column already is the
+  recent list; under `none` vdoing suppresses it too). Returns nil when
+  every section is empty."
   [{:keys [cfg lang model index-paths] :as ctx} mode]
-  [:aside.clogem-home-right
-   (identity/blogger-card ctx)
-   (let [recent (when (not= :simple mode) (take 10 (:posts model)))]
-     (when (seq recent)
-       [:section.clogem-updates
-        [:h2 (i18n/tr ctx :index/updates)]
-        (into [:ul.clogem-list] (map #(layout/article-row ctx (get-in model [:articles %])) recent))
-        (parity/more-article ctx)]))
-   ;; a card only when there is something to list: a site whose articles
-   ;; all carry `tags: []` gets no empty Tags box
-   (when-let [root (and (seq (:categories model)) (:categories index-paths))]
-     [:section.clogem-home-cats
-      [:h2 [:a {:href (layout/href ctx (model/site-url cfg lang root))} (i18n/tr ctx :index/categories)]]
-      (into [:ul.clogem-bar]
-            (for [[c ids] (:categories model)]
-              [:li [:a {:href (layout/href ctx (layout/index-href ctx :categories c))} (layout/category-label ctx c)]
-               [:span.clogem-bar__count (count ids)]]))])
-   (when-let [root (and (seq (:tags model)) (:tags index-paths))]
-     [:section.clogem-home-tags
-      [:h2 [:a {:href (layout/href ctx (model/site-url cfg lang root))} (i18n/tr ctx :index/tags)]]
-      (into [:ul.clogem-bar]
-            (for [[t ids] (:tags model)]
-              [:li [:a {:href (layout/href ctx (layout/index-href ctx :tags t))} (str t)]
-               [:span.clogem-bar__count (count ids)]]))])
-   ;; P4-E1b: vdoing's homeSidebarB, the right bar's last box
-   (modules/module ctx :home-sidebar-b :section)])
+  (let [blogger (identity/blogger-card ctx)
+        updates (let [recent (when (= :detailed mode) (take 10 (:posts model)))]
+                  (when (seq recent)
+                    [:section.clogem-updates
+                     [:h2 (i18n/tr ctx :index/updates)]
+                     (into [:ul.clogem-list] (map #(layout/article-row ctx (get-in model [:articles %])) recent))
+                     (parity/more-article ctx)]))
+        ;; a card only when there is something to list: a site whose articles
+        ;; all carry `tags: []` gets no empty Tags box
+        cats    (when-let [root (and (seq (:categories model)) (:categories index-paths))]
+                  [:section.clogem-home-cats
+                   [:h2 [:a {:href (layout/href ctx (model/site-url cfg lang root))} (i18n/tr ctx :index/categories)]]
+                   (into [:ul.clogem-bar]
+                         (for [[c ids] (:categories model)]
+                           [:li [:a {:href (layout/href ctx (layout/index-href ctx :categories c))} (layout/category-label ctx c)]
+                            [:span.clogem-bar__count (count ids)]]))])
+        tags    (when-let [root (and (seq (:tags model)) (:tags index-paths))]
+                  [:section.clogem-home-tags
+                   [:h2 [:a {:href (layout/href ctx (model/site-url cfg lang root))} (i18n/tr ctx :index/tags)]]
+                   (into [:ul.clogem-bar]
+                         (for [[t ids] (:tags model)]
+                           [:li [:a {:href (layout/href ctx (layout/index-href ctx :tags t))} (str t)]
+                            [:span.clogem-bar__count (count ids)]]))])
+        ;; P4-E1b: vdoing's homeSidebarB, the right bar's last box
+        home-sb (modules/module ctx :home-sidebar-b :section)
+        items   (remove nil? [blogger updates cats tags home-sb])]
+    (when (seq items)
+      (into [:aside.clogem-home-right] items))))
 
 (defn home
   "`ctx` carries :home-fm, :body (hiccup or nil), :ids (this page's slice),
@@ -127,6 +130,7 @@
   [{:keys [cfg home-fm body ids page total page-url] :as ctx}]
   (let [mode (post-list-mode home-fm)
         hide-right? (true? (:hideRightBar home-fm))
+        rbar (when-not hide-right? (right-bar ctx mode))
         ;; P4-E1a: one h1 per page — the banner's heroText is the h1 when
         ;; the main column has none, and then the fallback title goes
         ;; a raw-HTML `<h1` in the body counts too (P4-E1a.1 item 8c), but
@@ -155,7 +159,7 @@
      (layout/navbar ctx)
      ;; P4-E1a: vdoing's banner, on the first page only
      (identity/hero ctx hero-h1?)
-     (into [:div.clogem-shell {:class (if hide-right? "clogem-shell--single" "clogem-shell--home")}
+     (into [:div.clogem-shell {:class (if rbar "clogem-shell--home" "clogem-shell--single")}
             main]
-           (when-not hide-right? [(right-bar ctx mode)]))
+           (when rbar [rbar]))
      (layout/footer ctx))))

@@ -574,8 +574,8 @@
 
 (def author-keys
   "The keys of `:site :author`'s named shape, as `i18n/resolve-author` reads
-  them: keywords or strings."
-  #{:name :link "name" "link"})
+  them: keywords or strings (`:href` / `\"href\"` is vdoing's alias for `:link`)."
+  #{:name :link :href "name" "link" "href"})
 
 (def retired-keys
   "Keys a design revision removed, as {path → [message hint]}: their own
@@ -788,15 +788,15 @@
                        " (config.example.edn).")))))
 
 (defn- check-author!
-  "`:site :author` holds options only in its named shape — {:name … :link …},
-  keyword or string keys, as `i18n/resolve-author` reads it. A per-language
-  map ({:en \"Jane\" :zh-Hans \"简\"}) is user data, and a string is never
-  checked."
+  "`:site :author` holds options only in its named shape — {:name … :link …}
+  (or `:href`), keyword or string keys, as `i18n/resolve-author` reads it. A
+  per-language map ({:en \"Jane\" :zh-Hans \"简\"}) is user data, and a string
+  is never checked."
   [m path]
   (when (and (map? m) (or (contains? m :name) (contains? m "name")))
     (doseq [k (sort-by str (keys m))
             :when (not (contains? author-keys k))]
-      (warn-unknown! path k {:name :ok :link :ok}))))
+      (warn-unknown! path k {:name :ok :link :ok :href :ok}))))
 
 (defn- check-items!
   "Walk a vector of option maps against the `known-keys` entry `entry` at
