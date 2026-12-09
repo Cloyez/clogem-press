@@ -30,12 +30,15 @@
 
 (use-fixtures :once build-fixture)
 
+(defn- rel-path [root p]
+  (str/replace (str (fs/relativize root p)) "\\" "/"))
+
 (defn- pages
   "{rel-path → html} of every HTML page of the built demo."
   []
   (into (sorted-map)
         (for [p (fs/glob *out* "**.html")]
-          [(str (fs/relativize *out* p)) (slurp (fs/file p))])))
+          [(rel-path *out* p) (slurp (fs/file p))])))
 
 (defn- html [& parts] (slurp (fs/file (apply fs/path *out* parts))))
 
@@ -57,7 +60,7 @@
         (diag/collecting (cli/build {:site-dir (str dir) :no-write true})))
       (into (sorted-map)
             (for [p (fs/glob (fs/path dir "dist") "**.html")]
-              [(str (fs/relativize (fs/path dir "dist") p)) (slurp (fs/file p))]))
+              [(rel-path (fs/path dir "dist") p) (slurp (fs/file p))]))
       (finally (fs/delete-tree dir)))))
 
 ;; ---------------------------------------------------------------------------
@@ -176,14 +179,14 @@
     (testing "above 50rem the dropdown is as wide as its longest name, up to 22rem"
       (is (= "max-content" (decl ["not all and (max-width: 50rem)"] ".clogem-langs ul" "width")))
       (is (= "22rem" (decl ["not all and (max-width: 50rem)"] ".clogem-langs ul" "max-width"))))
-    (testing "the variant bar's links wrap, and no rule anywhere undoes it"
+    (testing "the inline article-language bar wraps on narrow screens, and no rule undoes it"
       (let [fw (for [r rules
-                     :when (some #(str/includes? % "clogem-variants__links") (:selectors r))
+                     :when (some #(str/includes? % "clogem-article-langs--inline") (:selectors r))
                      [p v] (:decls r)
                      :when (= p "flex-wrap")]
                  v)]
-        (is (seq fw))
-        (is (every? #{"wrap"} fw) (pr-str fw))))))
+        (is (= ["wrap" "wrap"] fw) (pr-str fw))
+        (is (= "0" ((cp/rule rules ".clogem-article-langs") "min-width")))))))
 
 (deftest the-desktop-navbar-css
   (let [css (slurp theme-css)
@@ -203,7 +206,7 @@
 ;; ---------------------------------------------------------------------------
 ;; 4. The menu toggle and the drawer
 
-(def ^:private one-lang {:langs {:locales {:zh-Hans nil :zh-Hant nil :ms nil :ta nil}}})
+(def ^:private one-lang {:langs {:locales {:zh-Hans nil :zh-Hant nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}})
 (def ^:private a-tree "---\ntitle: T\ndate: \"2026-02-01 00:00:00\"\npermalink: /pages/t00001/\n---\n\n# T\n\n## H2\n\nbody\n")
 
 (defn- toggles [page] (re-seq #"<details class=\"clogem-navbar__toggle\"[^>]*>" page))
@@ -474,7 +477,8 @@
   (let [rules (cp/parse (slurp theme-css))
         collapsing (filter #(some (fn [sel] (str/includes? sel "is-sidebar-collapsed")) (:selectors %)) rules)]
     (is (seq collapsing))
-    (is (every? #(some #{"not all and (max-width: 50rem)" "(min-width: 80rem)"} (:media %)) collapsing)
+    (is (every? #(some #{"not all and (max-width: 50rem)" "(min-width: 80rem)"
+                         "(min-width: 90rem)" "(min-width: 100rem)" "(min-width: 112rem)"} (:media %)) collapsing)
         (pr-str (map :selectors collapsing)))
     (is (some #(= ["(max-width: 50rem)"] (:media %))
               (filter #(some #{".clogem-sidebar-toggle"} (:selectors %)) rules))
@@ -672,3 +676,81 @@
     (testing "nav.js scrolls to the top (its 100 px threshold is checked in the browser, layout.test.mjs item 13)"
       (let [js (slurp "src/clogem/theme/resources/js/nav.js")]
         (is (str/includes? js "window.scrollTo({ top: 0 })"))))))
+
+;; ---------------------------------------------------------------------------
+;; 14. Widescreen symmetric grid & external article-language switcher rail
+
+(deftest widescreen-symmetric-grid-and-balanced-shells-css
+  (let [css   (slurp theme-css)
+        rules (cp/parse css)
+        of    (fn [q sel]
+                (into {} (for [r rules
+                               :when (and (= [q] (:media r)) (some #{sel} (:selectors r)))
+                               [p v] (:decls r)]
+                           [p v])))
+        art-sel ".clogem-shell:not(.clogem-shell--single, .clogem-shell--home, .is-sidebar-collapsed)"
+        single-rail-sel ".clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail)"
+        pure-single-sel ".clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail)"]
+    (testing "symmetric 3-track article grid keeps <main> dead-center at 90rem, 100rem, and 112rem"
+      (doseq [sel [art-sel single-rail-sel]]
+        (is (= {"max-width" "82rem" "gap" "1.75rem" "grid-template-columns" "16.5rem minmax(0, 1fr) 16.5rem"}
+               (of "(min-width: 90rem)" sel)) sel)
+        (is (= {"max-width" "90rem" "gap" "2rem" "grid-template-columns" "18rem minmax(0, 1fr) 18rem"}
+               (of "(min-width: 100rem)" sel)) sel)
+        (is (= {"max-width" "102rem" "gap" "2.25rem" "grid-template-columns" "18.5rem minmax(0, 1fr) 18.5rem"}
+               (of "(min-width: 112rem)" sel)) sel))
+      (is (= "2" ((of "(min-width: 90rem)" (str single-rail-sel " > .clogem-main")) "grid-column")))
+      (is (= "3" ((of "(min-width: 90rem)" (str single-rail-sel " > :is(.clogem-rail, .clogem-toc)")) "grid-column"))))
+    (testing "homepage with right sidebar widens and balances around viewport center"
+      (is (= {"max-width" "78rem" "gap" "1.75rem" "grid-template-columns" "3.5rem minmax(0, 1fr) 16.5rem"}
+             (of "(min-width: 90rem)" ".clogem-shell--home")))
+      (is (= {"max-width" "86rem" "gap" "2rem" "grid-template-columns" "5rem minmax(0, 1fr) 17rem"}
+             (of "(min-width: 100rem)" ".clogem-shell--home")))
+      (is (= {"max-width" "92rem" "gap" "2rem" "grid-template-columns" "6rem minmax(0, 1fr) 17.5rem"}
+             (of "(min-width: 112rem)" ".clogem-shell--home")))
+      (is (= "2" ((of "(min-width: 90rem)" ".clogem-shell--home > .clogem-main") "grid-column")))
+      (is (= "3" ((of "(min-width: 90rem)" ".clogem-shell--home > .clogem-home-right") "grid-column"))))
+    (testing "pure single-column pages widen cleanly across widescreen breakpoints"
+      (is (= "68rem" ((of "(min-width: 90rem)" pure-single-sel) "max-width")))
+      (is (= "74rem" ((of "(min-width: 100rem)" pure-single-sel) "max-width")))
+      (is (= "78rem" ((of "(min-width: 112rem)" pure-single-sel) "max-width"))))
+    (testing "contrast, fixed allowlist, and gzip budget remain intact"
+      (is (= [] (cp/failures css)))
+      (let [fixed (mapcat :selectors (filter #(some (fn [[p v]] (and (= "position" p) (= "fixed" v))) (:decls %)) rules))]
+        (is (every? #(re-find #"^\.clogem-(page-button|back-to-top)$" %) fixed) (pr-str fixed)))
+      (let [bs  (fs/read-all-bytes theme-css)
+            out (java.io.ByteArrayOutputStream.)]
+        (with-open [g (java.util.zip.GZIPOutputStream. out)] (.write g bs))
+        (is (<= (.size out) 12288) (str "theme.css gzipped: " (.size out)))))))
+
+(deftest external-article-lang-switcher-placement-and-rail
+  (let [ps (pages)]
+    (testing "the old in-article .clogem-variants paragraph is gone everywhere"
+      (is (not-any? #(str/includes? (val %) "clogem-variants") ps)))
+    (testing "multi-variant articles render inline and rail switchers outside <article> and .clogem-breadcrumbs"
+      (doseq [p [["pages" "643259" "index.html"]
+                 ["zh-Hans" "pages" "643259" "index.html"]
+                 ["pages" "c0nta1" "index.html"]
+                 ["pages" "284c67" "index.html"]]
+              :let [h (apply html p)
+                    art (re-find #"(?s)<article class=\"clogem-article.*?</article>" h)
+                    crumbs (re-find #"(?s)<nav [^>]*class=\"clogem-breadcrumbs\".*?</nav>" h)]]
+        (is (str/includes? h "clogem-article-langs--inline") (str p))
+        (is (str/includes? h "<div class=\"clogem-rail\"><nav ") (str p))
+        (is (str/includes? h "clogem-article-langs--rail") (str p))
+        (is (not (str/includes? (str art) "clogem-article-langs")) (str p ": never inside <article>"))
+        (is (not (str/includes? (str crumbs) "clogem-article-langs")) (str p ": never inside breadcrumbs"))
+        (is (< (str/index-of h "clogem-article-langs--inline") (str/index-of h "<article")) (str p))))
+    (testing "shell classes preserve clogem-shell--toc when TOC exists and add clogem-shell--rail only when TOC is absent"
+      (is (str/includes? (html "pages" "c0nta1" "index.html") "<div class=\"clogem-shell clogem-shell--toc\">"))
+      (is (str/includes? (html "pages" "284c67" "index.html") "<div class=\"clogem-shell clogem-shell--single clogem-shell--rail\">")))
+    (testing "single-language articles, homes, indexes, and catalogues render no article-language switcher"
+      (doseq [p [["pages" "cjk001" "index.html"]
+                 ["pages" "3ce486" "index.html"]
+                 ["index.html"]
+                 ["zh-Hans" "index.html"]
+                 ["categories" "index.html"]
+                 ["pages" "559f0f" "index.html"]]
+              :let [h (apply html p)]]
+        (is (not (str/includes? h "clogem-article-langs")) (str p))
+        (is (not (str/includes? h "clogem-rail")) (str p))))))

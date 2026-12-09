@@ -13,6 +13,7 @@
  :page/next            "Seterusnya"
  :page/edit            "Sunting halaman ini"
  :page/toc             "Dalam halaman ini"
+ :page/article-lang    "Bahasa artikel"
  :page/also-available  "Juga tersedia dalam {{lang}}"
  :page/fallback-notice "Dipaparkan dalam {{lang}} — belum diterjemahkan"
  :index/categories     "Kategori"
@@ -119,7 +120,12 @@
  ;; The language lists (2026-11-01; see en.edn). Awaiting native review
  ;; (CHANGELOG, Unreleased, "Needs native review").
  :lang/names                  {:en      "Bahasa Inggeris"
-                               :zh-Hans "Bahasa Cina Ringkas"
                                :zh-Hant "Bahasa Cina Tradisional"
+                               :zh-Hans "Bahasa Cina Ringkas"
+                               :fr      "Bahasa Perancis"
+                               :de      "Bahasa Jerman"
+                               :es      "Bahasa Sepanyol"
+                               :pt      "Bahasa Portugis"
+                               :it      "Bahasa Itali"
                                :ms      "Bahasa Melayu"
                                :ta      "Bahasa Tamil"}}

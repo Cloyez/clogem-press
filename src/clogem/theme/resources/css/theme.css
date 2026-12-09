@@ -1,34 +1,6 @@
-/* clogem-press default theme.
- *
- * vdoing's theming is verifiably just CSS custom properties plus classes
- * (DESIGN.md §1.2), so there is no build step here and never will be.
- *
- * Colour modes (Phase 4 B1, D-P4-2, D-P4-4). The classes are on <html>:
- * `theme-mode-*` and `theme-style-*`. The server stamps
- * `theme-mode-<:default-mode>`; the inline head script replaces it, before
- * the first paint, with the RESOLVED mode — light, dark or read (auto
- * becomes light or dark) — and sets <html data-mode> to the chosen one.
- * Without JS, `.theme-mode-auto` is the light palette plus the
- * `prefers-color-scheme: dark` block below, which must define exactly what
- * `.theme-mode-dark` defines (a test compares them).
- *
- * Every mode block defines vdoing's full variable set plus --accent,
- * --textColorSubtle (muted text) and (P4-B2a) the --error* colours of
- * Pagefind's error box. Text, link-hover, muted and accent reach WCAG AA
- * (4.5:1) on every surface (--bodyBg, --mainBg, --sidebarBg,
- * --customBlockBg, and the translucent --blurBg composited over the page
- * and over a card), and --codeColor on --codeBg, in both page styles;
- * `bb test` merges every rule that applies to <html>, in cascade order,
- * and checks every pair (test/clogem/css_palette.clj). Read mode's code block is
- * dark, as vdoing's is. Code blocks (Phase 4 C, §11.3 item 10) also take
- * --codeLineNumber (line numbers and the language label) and --codeHlBg (a
- * highlighted line): every Chroma token colour of highlight.css, the line
- * numbers and --codeColor reach 4.5:1 on both --codeBg and --codeHlBg
- * (highlight_test.clj).
- *
- * Selectors are unqualified (`.theme-mode-dark`): 0.2.0 put the classes on
- * <body>, and user CSS that qualified them with `body` must drop it.
- */
+/* clogem-press default theme — CSS custom properties + classes (DESIGN.md §1.2).
+ * Colour modes on <html>: theme-mode-* and theme-style-*. Every mode block
+ * defines the full palette at WCAG AA (4.5:1), verified by css_palette.clj. */
 
 :root, .theme-mode-light {
   --bodyBg: #f4f5f7;
@@ -74,7 +46,7 @@
   --errorBorder: #e8c4b4;
   --errorText: #9f1d1d;
   --shadowColor: rgba(0, 0, 0, 0.1);
-  --linesColor: rgba(50, 0, 0, 0.03);   /* lighter: the accent on pattern 1's crossings (B2b.1) */
+  --linesColor: rgba(50, 0, 0, 0.03);
   color-scheme: light;
 }
 
@@ -101,7 +73,7 @@
   color-scheme: dark;
 }
 
-/* the no-JS fallback for :auto — identical to .theme-mode-dark */
+/* No-JS fallback for :auto — identical to .theme-mode-dark */
 @media (prefers-color-scheme: dark) {
   .theme-mode-auto {
     --bodyBg: #22252b;
@@ -127,15 +99,10 @@
   }
 }
 
-/* P4-B2a: the line page style (vdoing's pageStyle: line) draws the page in
- * the card's colour, in every mode. After every mode block, which it ties
- * on specificity; print's html[class] (0,1,1) still wins. */
 .theme-style-line { --bodyBg: var(--mainBg); }
 
 * { box-sizing: border-box; }
 
-/* the background is the root's, so the very first frame (and any overscroll)
- * is in the mode */
 html {
   background: var(--bodyBg);
   color: var(--textColor);
@@ -143,12 +110,7 @@ html {
                "Helvetica Neue", Arial, sans-serif;
 }
 
-/* P4-B2b: every scroll into view — a #fragment (an id or an <a name>), a
- * focus move, scrollIntoView() — lands below the navbar. A margin on every
- * element outside the navbar, not a scroll-padding on the root, which
- * covered the navbar's own controls too, and Chromium centred one on focus,
- * moving the page (B2b.1). --navbarMeasured is the navbar's height, set by
- * js/nav.js: a long nav wraps */
+/* Scroll margin on elements outside the navbar (--navbarMeasured set by js/nav.js) */
 :root { --jumpOffset: calc(var(--navbarMeasured, var(--navbarHeight)) + 0.75rem); }
 :where(body *) { scroll-margin-top: var(--jumpOffset); }
 .clogem-navbar * { scroll-margin-top: 0; }
@@ -157,29 +119,18 @@ body {
   margin: 0;
   line-height: 1.7;
   overflow-wrap: break-word;
-  word-break: normal;   /* §6.9: CJK wraps between characters, Tamil must not
-                           break inside a grapheme cluster */
+  word-break: normal;
 }
 
-/* §6.9 — the two Chinese scripts need separate rules, because CSS :lang()
-   matches on the tag prefix and :lang(zh) alone would collapse them onto one
-   stack and produce visibly wrong shapes for one of the two.
-   :where() keeps them at zero specificity, so `code`, `pre` and `kbd` keep
-   the monospace stack on zh and ta pages (0.2.0 rendered code in PingFang or
-   Noto Sans Tamil there, because :lang(ta) outranked `code`). */
+/* Zero-specificity script font stacks so code/pre/kbd keep monospace */
 :where(:lang(zh-Hans)) { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
 :where(:lang(zh-Hant)) { font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif; }
 :where(:lang(ta)) {
   font-family: "Noto Sans Tamil", "Tamil Sangam MN", "Nirmala UI", Latha, Roboto, sans-serif;
-  line-height: 1.85;   /* taller than the Latin default — Tamil glyphs are tall */
+  line-height: 1.85;
 }
 
-/* P4-B2a (D-P4-9): one focus ring for everything focusable — links,
- * <summary>, buttons, heading anchors, Pagefind's trigger — in the accent,
- * which reaches 3:1 (WCAG 1.4.11) on every surface. Inside a code block
- * the ring is --codeFocusRing, the code's own colour: the accent on read
- * mode's dark block was 2.41:1. The scrollable <code> draws it inset,
- * since its <pre> clips. */
+/* Focus rings (WCAG 1.4.11 >= 3:1) */
 :focus-visible { outline: 2px solid var(--focusRing); outline-offset: 2px; }
 pre.clogem-code :focus-visible { outline-color: var(--codeFocusRing); }
 pre.clogem-code > code:focus-visible { outline-offset: -2px; }
@@ -187,25 +138,20 @@ pre.clogem-code > code:focus-visible { outline-offset: -2px; }
 a { color: var(--accent); text-decoration: none; }
 a:hover { color: var(--textLightenColor); text-decoration: underline; }
 
-/* WCAG 1.4.1: a link inside prose must not rely on colour alone — the accent
- * against body text is only about 1.9:1 — so prose links are underlined.
- * Navigation and chrome links are recognisable by place and need not be. */
+/* WCAG 1.4.1: prose links underlined */
 .clogem-content a:not(.header-anchor):not(.card-item),
 .clogem-catalogue__desc a, .clogem-feature a, .clogem-post-card__excerpt a {
   text-decoration: underline;
   text-underline-offset: 0.15em;
 }
 
-/* Icons (D-P4-6): `<svg class="clogem-icon"><use href="…icons.svg#name"/>`,
- * sized by the text around them and coloured by it (currentColor). */
 .clogem-icon {
   width: 1em; height: 1em; flex: none;
   vertical-align: -0.125em;
   overflow: visible;
 }
 
-/* P4-B2b: one row, --navbarHeight tall; a long nav wraps inside it. The
- * backdrop-filter makes it the containing block of anything fixed in it */
+/* Navbar */
 .clogem-navbar {
   display: flex; align-items: center; gap: 1rem;
   min-height: var(--navbarHeight); padding: 0 1.25rem;
@@ -219,7 +165,6 @@ a:hover { color: var(--textLightenColor); text-decoration: underline; }
 .clogem-navbar__nav { min-width: 0; }
 .clogem-navbar__nav > ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0 1rem; margin: 0; padding: 0; }
 .clogem-search { display: flex; }
-/* the drawer's toggle and the drawer (P4-B2b): see 50rem and below */
 .clogem-navbar__toggle { display: none; }
 .clogem-navbar__toggle > summary { display: flex; align-items: center; justify-content: center;
   width: 44px; height: 44px; font-size: 1.3rem; color: var(--textColor); list-style: none; cursor: pointer; }
@@ -235,8 +180,7 @@ a:hover { color: var(--textLightenColor); text-decoration: underline; }
 .clogem-navbar__menu { list-style: none; position: absolute; top: 100%; left: 0; min-width: 10rem; margin: 0;
   padding: 0.4rem 0.8rem; background: var(--mainBg); border: 1px solid var(--borderColor); border-radius: 6px; z-index: 20; }
 
-/* D-P4-3: the colour-mode menu button. The button shows the icon of the
- * mode in <html data-mode> (set by the head script); the menu lists all four. */
+/* Colour-mode disclosure menu */
 .clogem-mode { position: relative; }
 .clogem-mode[hidden], .clogem-mode__menu[hidden] { display: none; }
 .clogem-mode__button {
@@ -269,8 +213,7 @@ a:hover { color: var(--textLightenColor); text-decoration: underline; }
 .clogem-mode__menu button[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
 .clogem-navbar__menu li { padding: 0.2rem 0; }
 
-/* the list wraps: a long :label widened a 360 px page. P4-B2b: above 50rem
- * it is a dropdown, opened by the <details> before it */
+/* Site UI language switcher */
 .clogem-langs { position: relative; display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
 .clogem-langs__label { color: var(--textColorSubtle); font-size: 0.85rem; }
 .clogem-langs ul { list-style: none; display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; margin: 0; padding: 0; }
@@ -281,16 +224,14 @@ a:hover { color: var(--textLightenColor); text-decoration: underline; }
 .clogem-langs__toggle > summary::-webkit-details-marker { display: none; }
 .clogem-langs__toggle[open] .clogem-navbar__caret { transform: rotate(180deg); }
 @media not all and (max-width: 50rem) {
-  .clogem-langs { flex: none; }   /* shrunk, its summary overlapped the search trigger (B2b.1) */
+  .clogem-langs { flex: none; }
   .clogem-langs__toggle { display: block; }
   .clogem-langs__label, .clogem-langs__toggle:not([open]) + ul { display: none; }
   .clogem-langs ul { position: absolute; top: calc(100% + 0.6rem); inset-inline-end: 0; z-index: 20;
     flex-direction: column; flex-wrap: nowrap; min-width: 10rem; padding: 0.4rem 0.8rem;
     background: var(--mainBg); border: 1px solid var(--borderColor); border-radius: 6px;
-    width: max-content; max-width: 22rem; }   /* one line per name, "own (page's)" */
+    width: max-content; max-width: 22rem; }
 }
-/* the trigger is its icon alone (Pagefind's rules are (3,1,0); the dialog
- * has a .pf-trigger-shortcut too) */
 @media (max-width: 64rem) {
   pagefind-modal-trigger :is(.pf-trigger-text, .pf-trigger-shortcut) { display: none !important; }
   pagefind-modal-trigger .pf-trigger-btn { width: 36px !important; height: 36px !important;
@@ -309,22 +250,16 @@ a:hover { color: var(--textLightenColor); text-decoration: underline; }
   .clogem-shell { grid-template-columns: minmax(0, 1fr); }
   .clogem-sidebar { order: 2; }
 }
-/* P4-B2b: 50rem and below. Outside any scripting query, so a browser
- * without the feature gets them: the navbar of old, static, wrapping, every
- * link shown; jumps need no navbar offset */
+/* <= 50rem without scripting: static wrapping navbar */
 @media (max-width: 50rem) {
   :root { --jumpOffset: 0.75rem; }
   .clogem-navbar { position: static; flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0.5rem 1.25rem; }
   .clogem-navbar__brand { max-width: 100%; }
   .clogem-navbar__menu { position: static; }
-  /* the language list: a name a line, under its label, as in the drawer */
   .clogem-langs { flex-direction: column; align-items: flex-start; }
   .clogem-langs ul { flex-direction: column; }
 }
-/* with scripting: one sticky row (toggle, brand, search, mode) and a drawer
- * below it, shown while the toggle is open. Absolute, not fixed: the
- * navbar's backdrop-filter would size a fixed drawer to the navbar. A
- * failed js/nav.js leaves the toggle working, and the sidebar in place */
+/* <= 50rem with scripting: sticky row + drawer */
 @media (scripting: enabled) and (max-width: 50rem) {
   :root { --jumpOffset: calc(var(--navbarMeasured, var(--navbarHeight)) + 0.75rem); }
   .clogem-navbar { position: sticky; flex-wrap: nowrap; gap: 0.5rem; padding: 0 0.75rem; }
@@ -356,31 +291,62 @@ a:hover { color: var(--textLightenColor); text-decoration: underline; }
 }
 
 .clogem-main { min-width: 0; }
-/* focus lands here when the banner is dismissed (js/lang.js); the column
- * itself is not a control, so it draws no ring */
 .clogem-main[tabindex="-1"]:focus { outline: none; }
 .clogem-article h1 { margin-top: 0; }
 .clogem-meta { color: var(--textColorSubtle); font-size: 0.85rem; display: flex; gap: 1rem; flex-wrap: wrap; }
-/* muted rather than faded: opacity took the accent below AA */
 .clogem-langs a.is-untranslated { color: var(--textColorSubtle); }
 .clogem-visually-hidden {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
-.clogem-variants { font-size: 0.9rem; display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: baseline; }
-.clogem-variants__links { display: flex; flex-wrap: wrap; gap: 0.2rem 0.6rem; }   /* "own (page's)" names */
 
-/* D-P3-14: the "also available" note js/lang.js inserts at the top of the
- * main column — in the flow, so it moves the page down by its own height and
- * covers nothing */
+/* External per-article content language switcher (rail & inline) */
+.clogem-article-langs {
+  background: var(--mainBg); border: 1px solid var(--borderColor);
+  border-radius: 5px; font-size: 0.83rem; min-width: 0;
+}
+.clogem-article-langs--rail { padding: 0.6rem 0.75rem; flex: none; }
+.clogem-article-langs__head {
+  display: flex; align-items: center; gap: 0.35rem;
+  color: var(--textColorSubtle); font-size: 0.78rem; font-weight: 600;
+  margin-bottom: 0.35rem;
+}
+.clogem-article-langs__list {
+  list-style: none; margin: 0; padding: 0;
+  display: flex; flex-direction: column; gap: 0.15rem;
+  max-height: 12.5rem; overflow-y: auto; min-width: 0;
+}
+.clogem-article-langs__list > li { min-width: 0; }
+.clogem-article-langs__link {
+  display: block; padding: 0.18rem 0.45rem; border-radius: 4px;
+  border: 1px solid transparent; color: var(--textColor); line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.clogem-article-langs__link:hover {
+  background: var(--customBlockBg); color: var(--textLightenColor); text-decoration: none;
+}
+.clogem-article-langs__link.is-active {
+  background: var(--customBlockBg); color: var(--accent);
+  border-color: var(--accent); font-weight: 600;
+}
+.clogem-article-langs--inline {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.5rem;
+  margin: 0 0 1rem; padding: 0.4rem 0.65rem; background: var(--customBlockBg);
+}
+.clogem-article-langs--inline .clogem-article-langs__head { margin-bottom: 0; margin-inline-end: 0.15rem; }
+.clogem-article-langs--inline .clogem-article-langs__list {
+  flex-direction: row; flex-wrap: wrap; gap: 0.25rem 0.4rem;
+  max-height: none; overflow: visible;
+}
+.clogem-article-langs--inline .clogem-article-langs__link { padding: 0.12rem 0.45rem; }
+.clogem-article-langs--inline .clogem-article-langs__link.is-active { background: var(--mainBg); }
+
+/* D-P3-14: "also available" banner */
 .clogem-lang-banner {
   display: flex; align-items: center; gap: 0.75rem; margin: 0 0 1rem;
   padding: 0.5rem 0.75rem; border: 1px solid var(--borderColor);
   border-left: 3px solid var(--accent); border-radius: 4px; font-size: 0.9rem;
 }
-/* min-width:0 lets the text shrink below its longest word, and the link may
- * break anywhere: a long :label used to push the dismiss button off-screen
- * at 360 px */
 .clogem-lang-banner__text { flex: 1; min-width: 0; }
 .clogem-lang-banner__text a { overflow-wrap: anywhere; }
 .clogem-lang-banner__dismiss {
@@ -390,29 +356,22 @@ a:hover { color: var(--textLightenColor); text-decoration: underline; }
 }
 .clogem-lang-banner__dismiss:hover { border-color: var(--borderColor); }
 
-/* D-P3-15: the giscus widget below the article */
 .clogem-comments { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--borderColor); }
 
 .header-anchor { opacity: 0; margin-left: 0.35rem; text-decoration: none; }
 :is(h1, h2, h3, h4, h5, h6):hover .header-anchor { opacity: 0.5; }
-.header-anchor:focus-visible { opacity: 1; }   /* a ring on nothing is no ring */
+.header-anchor:focus-visible { opacity: 1; }
 
-/* Code blocks (§11.3 item 10). The <code> is the scroll box, not the <pre>,
- * so the language label and the copy button (both pinned to the <pre>'s
- * corner) stay put while wide code scrolls on its own — never the page.
- * Highlighted code is one `.line` per line; the <code> is a one-column
- * grid, so every line is as wide as the widest and a highlighted line's
- * background runs the whole scroll width. Line numbers are a CSS counter,
- * never text: nothing to copy, nothing for Pagefind to glue to the code. */
+/* Code blocks */
 pre.clogem-code {
   position: relative;
   background: var(--codeBg); color: var(--codeColor); padding: 0; border-radius: 6px;
   max-width: 100%; min-width: 0;
-  overflow: hidden;   /* a clipping box: its content never widens the layout */
+  overflow: hidden;
 }
 pre.clogem-code > code {
   display: grid; grid-template-columns: minmax(100%, max-content);
-  overflow-x: auto;   /* wide code scrolls inside its own box, never the page */
+  overflow-x: auto;
   padding: 0.9rem 1rem; counter-reset: clogem-ln;
 }
 pre.clogem-code[data-lang] > code, pre.clogem-code.has-copy > code { padding-top: 1.9rem; }
@@ -444,8 +403,6 @@ pre.clogem-code.ln-w6 .line::before { width: 6ch; }
 .clogem-copy.is-copied { color: var(--codeColor); }
 code, pre, kbd, samp { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
 code { font-size: 0.9em; }
-/* inline code sits in the text, so it takes the text's colours, not the
- * code block's (read mode's block is dark) */
 :not(pre) > code { background: var(--customBlockBg); padding: 0.1em 0.35em; border-radius: 3px; }
 
 table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
@@ -467,14 +424,13 @@ blockquote {
 
 img { max-width: 100%; height: auto; }
 
-/* ---- Phase 2: index pages, pagination, single-column shell ---- */
+/* Index pages, pagination, single-column shell */
 .clogem-shell--single { grid-template-columns: minmax(0, 1fr); }
 .clogem-bar { list-style: none; display: flex; flex-wrap: wrap; gap: 0.5rem; padding: 0; margin: 1rem 0; }
 .clogem-bar li { border: 1px solid var(--borderColor); border-radius: 999px; padding: 0.15rem 0.7rem; font-size: 0.9rem; }
 .clogem-bar li.is-active { border-color: var(--accent); }
 .clogem-bar__count { color: var(--textColorSubtle); margin-left: 0.35rem; font-size: 0.8rem; }
 .clogem-row time { color: var(--textColorSubtle); font-size: 0.85rem; white-space: nowrap; margin-inline-start: auto; }
-/* P4-E2.1/2: a row's title wraps, long words too; its badges (spans) keep one line, on its first */
 .clogem-row { align-items: baseline; }
 .clogem-row > span { white-space: nowrap; }
 .clogem-row > a { min-width: 0; }
@@ -483,7 +439,7 @@ img { max-width: 100%; height: auto; }
 .clogem-empty { color: var(--textColorSubtle); font-style: italic; }
 .clogem-archive-month h3 { font-size: 0.95rem; color: var(--textColorSubtle); margin: 1rem 0 0.25rem; }
 
-/* ---- Phase 2: sidebar tree ---- */
+/* Sidebar tree */
 .clogem-sidebar__dir > summary { cursor: pointer; font-weight: 600; padding: 0.2rem 0; list-style: none; }
 .clogem-sidebar__dir > summary::-webkit-details-marker { display: none; }
 .clogem-sidebar__caret { color: var(--textColorSubtle); font-size: 0.85em; margin-right: 0.3em; }
@@ -492,7 +448,7 @@ img { max-width: 100%; height: auto; }
 .clogem-sidebar__dir > ul { padding-left: 0.9rem; border-left: 1px solid var(--borderColor); margin-left: 0.3rem; }
 .clogem-sidebar .is-active-trail > summary { color: var(--accent); }
 
-/* ---- Phase 2: homepage ---- */
+/* Homepage */
 .clogem-shell--home { grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem); }
 @media (max-width: 50rem) { .clogem-shell--home { grid-template-columns: minmax(0, 1fr); } }
 .clogem-home-right { align-self: start; }
@@ -510,7 +466,7 @@ img { max-width: 100%; height: auto; }
 .clogem-tag::before { content: "#"; color: var(--textColorSubtle); }
 .clogem-meta__tags .clogem-tag { margin-right: 0.4rem; }
 
-/* ---- Phase 2: article chrome ---- */
+/* Article chrome */
 .clogem-breadcrumbs ol { list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; padding: 0; margin: 0 0 1rem; font-size: 0.85rem; color: var(--textColorSubtle); }
 .clogem-breadcrumbs li { display: inline-flex; align-items: center; gap: 0.35rem; }
 .clogem-breadcrumbs__sep { font-size: 0.9em; }
@@ -518,7 +474,6 @@ img { max-width: 100%; height: auto; }
 .clogem-prev-next { display: flex; justify-content: space-between; gap: 1rem; margin-top: 2rem; padding-top: 1rem; border-top: 1px solid var(--borderColor); }
 .clogem-prev-next__next { margin-left: auto; text-align: right; }
 .clogem-prev-next span { display: block; font-size: 0.75rem; color: var(--textColorSubtle); }
-/* P4-E2: vdoing's PageEdit */
 .clogem-page-edit { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-top: 1.5rem; font-size: 0.85rem; color: var(--textColorSubtle); }
 .clogem-page-edit__updated { margin-inline-start: auto; }
 .clogem-update-bar { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--borderColor); }
@@ -532,11 +487,7 @@ img { max-width: 100%; height: auto; }
   .clogem-navbar__repo-label { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
 }
 
-/* P4-B2b: vdoing's page buttons, fixed at the viewport's edges. The widest
- * shell is 80rem, so its gutter is (100vw - 80rem) / 2 + 1.25rem: 52px at
- * 84rem, 84px at 88rem. They show only from 84rem, 50px wide, then 80px —
- * never over a box (beside a classic scrollbar, a few px of the sidebar's
- * or the TOC's padding). Below the navbar and its drawer (z-index 10) */
+/* Viewport-edge page buttons (>= 84rem) and back-to-top */
 .clogem-page-button { display: none; }
 @media (min-width: 84rem) {
   .clogem-page-button { position: fixed; top: calc(50% - 35px); z-index: 5; display: flex; align-items: center;
@@ -549,8 +500,6 @@ img { max-width: 100%; height: auto; }
 }
 @media (min-width: 88rem) { .clogem-page-button { width: 80px; } }
 
-/* P4-B2b: back to top, as vdoing's (Buttons.vue), below the navbar and its
- * drawer (z-index 10). js/nav.js shows it past 100 px of scrolling */
 .clogem-back-to-top { position: fixed; right: 2rem; bottom: 2.5rem; z-index: 5; display: flex; align-items: center;
   justify-content: center; width: 2.2rem; height: 2.2rem; padding: 0; font: inherit; font-size: 1.1rem;
   color: var(--textColor); background: var(--blurBg); border: 0; border-radius: 50%;
@@ -559,7 +508,7 @@ img { max-width: 100%; height: auto; }
 .clogem-back-to-top[hidden] { display: none; }
 @media (max-width: 50rem) { .clogem-back-to-top { right: 1rem; bottom: 1.5rem; } }
 
-/* ---- Phase 2: catalogue pages ---- */
+/* Catalogue pages */
 .clogem-catalogue__header { margin-bottom: 1.5rem; }
 .clogem-catalogue__img { max-height: 12rem; border-radius: 8px; }
 .clogem-catalogue__desc { color: var(--textColorSubtle); }
@@ -572,29 +521,31 @@ img { max-width: 100%; height: auto; }
 .clogem-catalogue__sub { margin-top: 0.75rem; padding-left: 0.75rem; border-left: 2px solid var(--borderColor); }
 .clogem-catalogue__sub h4 { margin: 0.25rem 0; }
 
-/* ---- Phase 2: TOC bar ----
- * P4-B2b: beside a sidebar the TOC shows from 80rem, as vdoing's, in a
- * shell 18rem wider; below that the page is sidebar | main. Without a
- * sidebar it shows above 64rem, in the 62rem shell. */
-.clogem-shell--single.clogem-shell--toc { grid-template-columns: minmax(0, 1fr) minmax(11rem, 14rem); }
+/* Right rail (article language switcher + TOC) & widescreen layout */
+.clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail) { grid-template-columns: minmax(0, 1fr) minmax(11rem, 14rem); }
 @media (max-width: 64rem) {
-  .clogem-shell--single.clogem-shell--toc { grid-template-columns: minmax(0, 1fr); }
-  .clogem-shell--single > .clogem-toc { display: none; }
+  .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail) { grid-template-columns: minmax(0, 1fr); }
+  .clogem-shell--single > :is(.clogem-rail, .clogem-toc),
+  .clogem-shell--single > .clogem-rail > .clogem-toc { display: none; }
 }
-@media not all and (min-width: 80rem) { .clogem-shell--toc:not(.clogem-shell--single) > .clogem-toc { display: none; } }
+@media not all and (max-width: 64rem) {
+  .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail) .clogem-article-langs--inline { display: none; }
+}
+@media not all and (min-width: 80rem) {
+  .clogem-shell:not(.clogem-shell--single) > :is(.clogem-rail, .clogem-toc),
+  .clogem-shell:not(.clogem-shell--single) > .clogem-rail > .clogem-toc { display: none; }
+}
 @media (min-width: 80rem) {
-  .clogem-shell--toc:not(.clogem-shell--single) {
+  .clogem-shell:where(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) {
     grid-template-columns: minmax(14rem, 18rem) minmax(0, 1fr) minmax(11rem, 14rem);
     gap: 1.5rem; max-width: calc(var(--maxWidth) + 18rem);
   }
-  .clogem-shell--toc:not(.clogem-shell--single) > .clogem-toc { padding-right: 0.5rem; }
-  /* P4-B2b.1: :right-menu-bar false dropped the TOC; the article takes its
-   * room (584 px at 1280 in the 62rem shell), as vdoing's does */
+  .clogem-shell:where(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) > :is(.clogem-rail, .clogem-toc) { padding-right: 0.5rem; }
+  .clogem-shell:where(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) .clogem-article-langs--inline { display: none; }
   .clogem-shell--wide { max-width: calc(var(--maxWidth) + 18rem); }
 }
-/* P4-B2b: the sidebar's collapse button, first in the main column. Only
- * js/nav.js reveals it and sets `is-sidebar-collapsed`, and only above
- * 50rem does either take effect: the drawer always shows the sidebar */
+
+/* Sidebar collapse button */
 .clogem-sidebar-toggle { float: inline-start; display: inline-flex; align-items: center; justify-content: center;
   width: 1.75rem; height: 1.75rem; margin: -0.15rem 0.5rem 0 -0.35rem; padding: 0; font: inherit; font-size: 1rem;
   color: var(--textColorSubtle); background: none; border: 1px solid transparent; border-radius: 4px; cursor: pointer; }
@@ -606,19 +557,72 @@ img { max-width: 100%; height: auto; }
 @media not all and (max-width: 50rem) {
   .clogem-shell.is-sidebar-collapsed { grid-template-columns: minmax(0, 1fr); }
   .clogem-shell.is-sidebar-collapsed > .clogem-sidebar { display: none; }
-  /* widened past 50rem, the aside is in the drawer until js/nav.js moves it
-   * back: never laid out in the navbar, main keeps its column, and the
-   * reading position stays put (B2b.1) */
   .clogem-navbar__drawer > .clogem-sidebar { display: none; }
   .clogem-shell:not(.clogem-shell--single, .clogem-shell--home, .is-sidebar-collapsed):not(:has(> .clogem-sidebar)) > .clogem-main { grid-column: 2; }
 }
 @media (min-width: 80rem) {
-  .clogem-shell--toc.is-sidebar-collapsed:not(.clogem-shell--single) { grid-template-columns: minmax(0, 1fr) minmax(11rem, 14rem); }
+  .clogem-shell:is(.clogem-shell--toc, .clogem-shell--rail).is-sidebar-collapsed:not(.clogem-shell--single) { grid-template-columns: minmax(0, 1fr) minmax(11rem, 14rem); }
 }
-/* stuck, it stays clear of the back-to-top button's band */
+
+/* Widescreen symmetric 3-track article grid & balanced shells (>= 90rem / 100rem / 112rem) */
+@media (min-width: 90rem) {
+  .clogem-shell:not(.clogem-shell--single, .clogem-shell--home, .is-sidebar-collapsed),
+  .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail),
+  .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) {
+    max-width: 82rem; gap: 1.75rem;
+    grid-template-columns: 16.5rem minmax(0, 1fr) 16.5rem;
+  }
+  .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail) > .clogem-main,
+  .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) > .clogem-main { grid-column: 2; }
+  .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail) > :is(.clogem-rail, .clogem-toc),
+  .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) > :is(.clogem-rail, .clogem-toc) { grid-column: 3; }
+  .clogem-shell.is-sidebar-collapsed:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 72rem; }
+  .clogem-shell--home {
+    max-width: 78rem; gap: 1.75rem;
+    grid-template-columns: 3.5rem minmax(0, 1fr) 16.5rem;
+  }
+  .clogem-shell--home > .clogem-main { grid-column: 2; }
+  .clogem-shell--home > .clogem-home-right { grid-column: 3; }
+  .clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 68rem; }
+}
+@media (min-width: 100rem) {
+  .clogem-shell:not(.clogem-shell--single, .clogem-shell--home, .is-sidebar-collapsed),
+  .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail),
+  .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) {
+    max-width: 90rem; gap: 2rem;
+    grid-template-columns: 18rem minmax(0, 1fr) 18rem;
+  }
+  .clogem-shell--home {
+    max-width: 86rem; gap: 2rem;
+    grid-template-columns: 5rem minmax(0, 1fr) 17rem;
+  }
+  .clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 74rem; }
+}
+@media (min-width: 112rem) {
+  .clogem-shell:not(.clogem-shell--single, .clogem-shell--home, .is-sidebar-collapsed),
+  .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail),
+  .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) {
+    max-width: 102rem; gap: 2.25rem;
+    grid-template-columns: 18.5rem minmax(0, 1fr) 18.5rem;
+  }
+  .clogem-shell.is-sidebar-collapsed:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 76rem; }
+  .clogem-shell--home {
+    max-width: 92rem; gap: 2rem;
+    grid-template-columns: 6rem minmax(0, 1fr) 17.5rem;
+  }
+  .clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 78rem; }
+}
+
+.clogem-rail {
+  display: flex; flex-direction: column; gap: 0.85rem;
+  position: sticky; top: calc(var(--navbarMeasured, var(--navbarHeight)) + 1rem);
+  align-self: start; min-width: 0;
+  max-height: calc(100vh - var(--navbarMeasured, var(--navbarHeight)) - 6.2rem);
+}
 .clogem-toc { position: sticky; top: calc(var(--navbarMeasured, var(--navbarHeight)) + 1rem); align-self: start; font-size: 0.85rem;
   border-left: 1px solid var(--borderColor); padding-left: 0.75rem;
   max-height: calc(100vh - var(--navbarMeasured, var(--navbarHeight)) - 6.2rem); overflow-y: auto; }
+.clogem-rail > .clogem-toc { position: static; flex: 1 1 auto; min-height: 0; max-height: none; width: 100%; }
 .clogem-toc ul { list-style: none; margin: 0; padding: 0; }
 .clogem-toc li { padding: 0.15rem 0; }
 .clogem-toc li.level-3 { padding-left: 0.9rem; }
@@ -627,7 +631,7 @@ img { max-width: 100%; height: auto; }
 .clogem-toc a { color: var(--textColorSubtle); }
 .clogem-toc li.is-active > a { color: var(--accent); font-weight: 600; }
 
-/* ---- Phase 2: containers and card lists (class names mirror vdoing) ---- */
+/* Custom containers and card lists */
 .custom-block { margin: 1rem 0; padding: 0.6rem 1rem; border-left: 4px solid var(--borderColor); background: var(--customBlockBg); border-radius: 4px; }
 .custom-block-title, .custom-block.theorem > .title { font-weight: 700; margin: 0 0 0.3rem; }
 .custom-block.tip { border-color: var(--accent); }
@@ -652,19 +656,9 @@ img { max-width: 100%; height: auto; }
 .card-img-list .box-info { padding: 0.75rem; }
 .card-img-list .title { font-weight: 700; display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
 
-/* ---- Phase 4 B2a: page styles (vdoing pageStyle, §11.3 item 1) ----
- * `:theme :page-style` puts theme-style-card (the default) or
- * theme-style-line on <html>. The boxes are the main column of every page
- * kind, the sidebar, and the home page's right-bar sections and post
- * cards. Card: --mainBg cards on the page's --bodyBg (darker in light and
- * read, lighter in dark, as vdoing's), with vdoing's 5px radius and
- * shadows. Line: the same boxes, flat — a 1px border, no shadow — on a
- * page of the same colour (above). */
+/* Page styles: card and line */
 .clogem-main { background: var(--mainBg); border-radius: 5px; padding: 1.25rem 1.5rem; align-self: start; }
 @media (max-width: 50rem) { .clogem-main { padding: 1rem; } }
-/* P4-B2b: vdoing's contentBgStyle patterns (Page.vue), on the main column of
- * articles and catalogues (`:theme :content-bg-style` 1–6), in --linesColor
- * over the card. Longhands only: the card's `background` above stays */
 .clogem-main.clogem-bg-style-1 { background-image: linear-gradient(90deg, var(--linesColor) 3%, transparent 3%),
   linear-gradient(0deg, var(--linesColor) 3%, transparent 3%); background-position: center center; background-size: 20px 20px; }
 .clogem-main.clogem-bg-style-2 { background-image: repeating-linear-gradient(0deg, var(--linesColor) 0, var(--linesColor) 1px, transparent 0, transparent 50%); background-size: 30px 30px; }
@@ -674,9 +668,6 @@ img { max-width: 100%; height: auto; }
 .clogem-main.clogem-bg-style-6 { background-image: radial-gradient(var(--linesColor) 1px, transparent 1px); background-size: 10px 10px; }
 .clogem-home-right > section { background: var(--mainBg); border-radius: 5px; padding: 0.25rem 1rem 0.75rem; }
 .clogem-home-right > section + section { margin-top: 1rem; }
-/* P4-B2a.1: a home whose main column lists post cards is no box itself —
- * vdoing's post list is cards on the page, not cards in a card — and the
- * home's own text above the list is the card instead */
 html[class] .clogem-main.clogem-main--posts { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
 .clogem-main--posts > .clogem-content { background: var(--mainBg); border-radius: 5px; padding: 1.25rem 1.5rem; margin-bottom: 1rem; }
 @media (max-width: 50rem) { .clogem-main--posts > .clogem-content { padding: 1rem; } }
@@ -694,11 +685,7 @@ html[class] .clogem-main.clogem-main--posts { background: none; border: 0; borde
   border: 1px solid var(--borderColor); box-shadow: none;
 }
 
-/* ---- Phase 4 B1: Pagefind follows the mode (D-P4-5) ----
- * Pagefind's Component UI declares its --pf-* defaults on :root, and its
- * stylesheet is linked after this one; `html[class]` (0,1,1) outranks
- * `:root` (0,1,0) wherever it is, and every page's <html> has a class. The
- * modal, the trigger, results and filters all draw from these. */
+/* Pagefind Component UI custom properties */
 html[class] {
   --pf-text: var(--textColor);
   --pf-text-secondary: var(--textColorSubtle);
@@ -711,12 +698,8 @@ html[class] {
   --pf-hover: var(--customBlockBg);
   --pf-mark: var(--textColor);
   --pf-outline-focus: var(--focusRing);
-  /* P4-B2a: the focus ring (above), resolved per mode */
   --focusRing: var(--accent);
   --codeFocusRing: var(--codeColor);
-  /* P4-B2a: the rest of what Pagefind 1.5.2 reads. Its error colours fail
-   * AA (#dc2626 on #fef2f2 is 4.41:1), so they come from the palette;
-   * shadows and the backdrop are Pagefind's light values */
   --pf-error-bg: var(--errorBg);
   --pf-error-border: var(--errorBorder);
   --pf-error-text: var(--errorText);
@@ -727,8 +710,6 @@ html[class] {
   --pf-shadow-lg: 0 16px 48px rgba(0, 0, 0, 0.2);
   --pf-modal-backdrop: rgba(0, 0, 0, 0.5);
 }
-/* Pagefind keys its dark values to [data-pf-theme="dark"], which nothing
- * sets; these are they, at (0,1,1) so its later :root loses */
 html.theme-mode-dark {
   --pf-scroll-shadow: rgba(255, 255, 255, 0.1);
   --pf-shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.3);
@@ -746,10 +727,7 @@ html.theme-mode-dark {
   }
 }
 
-/* ---- Phase 4 B1: reduced motion and print (D-P4-4) ---- */
-/* B2b.1: js/nav.js sets clogem-loading until the page has loaded, so the
- * browser's own jump to a fresh load's #fragment is instant; every jump after
- * it — a click, a tap, a key, history — is smooth. Without JS, all are */
+/* Reduced motion & print */
 @media (prefers-reduced-motion: no-preference) { html:not(.clogem-loading) { scroll-behavior: smooth; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -760,8 +738,6 @@ html.theme-mode-dark {
 }
 
 @media print {
-  /* the light palette whatever the mode: html[class] outranks every
-   * .theme-mode-* block */
   html[class] {
     --bodyBg: #ffffff;
     --mainBg: #ffffff;
@@ -782,23 +758,20 @@ html.theme-mode-dark {
     --errorText: #b91c1c;
     color-scheme: light;
   }
-  .clogem-navbar, .clogem-sidebar, .clogem-toc, .clogem-mode, .clogem-search,
-  .clogem-comments, .clogem-lang-banner, .clogem-prev-next, .header-anchor,
-  .clogem-navbar__toggle, .clogem-navbar__drawer, .clogem-langs__toggle,
+  .clogem-navbar, .clogem-sidebar, .clogem-toc, .clogem-rail, .clogem-article-langs,
+  .clogem-mode, .clogem-search, .clogem-comments, .clogem-lang-banner, .clogem-prev-next,
+  .header-anchor, .clogem-navbar__toggle, .clogem-navbar__drawer, .clogem-langs__toggle,
   .clogem-sidebar-toggle, .clogem-page-button, .clogem-back-to-top,
   .clogem-hero, .clogem-title-badge { display: none !important; }
-  .clogem-shell, .clogem-shell--toc, .clogem-shell--single.clogem-shell--toc {
+  .clogem-shell, .clogem-shell--toc, .clogem-shell--rail,
+  .clogem-shell--single.clogem-shell--toc, .clogem-shell--single.clogem-shell--rail {
     display: block; max-width: none; padding: 0;
   }
-  /* P4-B2a: print draws no box, in either style — no shadow, no border, no
-   * radius, no padding — and no transition into that. Only the boxes: a
-   * highlighted code line keeps its inset accent bar, its only marker
-   * when backgrounds are not printed */
   html[class] :is(.clogem-main, .clogem-home-right > section, .clogem-post-card,
                   .clogem-main--posts > .clogem-content) {
     border: 0; padding: 0; border-radius: 0; box-shadow: none; transition: none;
   }
-  html[class] .clogem-main { background-image: none; }   /* no pattern */
+  html[class] .clogem-main { background-image: none; }
   .clogem-content a { text-decoration: underline; }
   pre.clogem-code, pre.clogem-code > code { white-space: pre-wrap; overflow: visible; }
   pre.clogem-code > code { display: block; }
@@ -806,9 +779,7 @@ html.theme-mode-dark {
   .clogem-page-edit__link, .clogem-update-bar { display: none !important; }
 }
 
-/* ---- Phase 4 E1a (§11.3 item 13): the title badge, vdoing's home banner
- * and the footer's lines; the opt-in rules are css/identity.css's. Auto is
- * white on #28282d; the action is --mainBg on --accent, never white */
+/* Title badge, hero banner & footer */
 .clogem-title-badge { width: auto; height: 1em; margin-inline-end: 0.3em; color: var(--accent); }
 .clogem-hero { position: relative; isolation: isolate; display: flex; flex-direction: column; align-items: center;
   gap: 0.75rem; padding: 3rem 1.25rem; text-align: center; color: #fff; --focusRing: #fff;

@@ -24,6 +24,11 @@
          {:en      {:label "English"        :html-lang "en"      :giscus "en"    :dir :ltr}
           :zh-Hans {:label "简体中文"        :html-lang "zh-Hans" :giscus "zh-CN" :dir :ltr}
           :zh-Hant {:label "繁體中文"        :html-lang "zh-Hant" :giscus "zh-TW" :dir :ltr}
+          :fr      nil
+          :de      nil
+          :es      nil
+          :pt      nil
+          :it      nil
           ;; giscus has no ms/ta locale, and data-lang is routed into the widget
           ;; iframe URL — an unroutable value 404s it. Mapping to "en" is
           ;; mandatory, not cosmetic (DESIGN.md §6.8, v2.1 V12).

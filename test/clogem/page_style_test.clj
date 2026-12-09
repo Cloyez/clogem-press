@@ -29,7 +29,8 @@
   {:site {:title "S"}
    :langs {:default :en :priority [:en :zh-Hans]
            :locales {:en {:label "English" :html-lang "en"}
-                     :zh-Hans {:label "简体中文" :html-lang "zh-Hans"}}}})
+                     :zh-Hans {:label "简体中文" :html-lang "zh-Hans"}
+                     :zh-Hant nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}})
 
 (def theme-css "src/clogem/theme/resources/css/theme.css")
 
@@ -167,7 +168,7 @@ html.theme-mode-dark { --f: 1; }
             :ms "Mod warna: {{mode}}" :ta "வண்ணப் பயன்முறை: {{mode}}"}
            (into {} (for [l [:en :zh-Hans :zh-Hant :ms :ta]] [l (:mode/current (i18n/theme-strings l))]))))
     (doseq [l [:ms :ta]]
-      (is (re-find #"(?m)^ ;; Awaiting native review.*B2a.*\n :mode/current"
+      (is (re-find #"(?m)^ ;; Awaiting native review.*B2a.*\r?\n :mode/current"
                    (slurp (str "src/clogem/theme/resources/i18n/" (name l) ".edn")))
           (str l ": marked for native review"))))
   (testing "mode.js re-applies the stored mode when the head script did not run"

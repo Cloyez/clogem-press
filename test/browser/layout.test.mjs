@@ -1608,7 +1608,7 @@ function pageButtonState() {
   const btns = [...document.querySelectorAll('a.clogem-page-button')].map((a) => ({
     cls: a.className, href: a.getAttribute('href'), shown: a.checkVisibility(), opacity: getComputedStyle(a).opacity,
     z: getComputedStyle(a).zIndex, ...r(a) }));
-  const boxes = ['.clogem-sidebar', '.clogem-main', '.clogem-toc'].map((s) => [s, document.querySelector(s)]).filter(([, e]) => e).map(([s, e]) => ({ s, ...r(e) }));
+  const boxes = ['.clogem-sidebar', '.clogem-main', '.clogem-rail', '.clogem-toc'].map((s) => [s, document.querySelector(s)]).filter(([, e]) => e).map(([s, e]) => ({ s, ...r(e) }));
   const visible = { prev: document.querySelector('.clogem-prev-next__prev')?.getAttribute('href'),
                     next: document.querySelector('.clogem-prev-next__next')?.getAttribute('href') };
   return { btns, boxes, visible, innerHeight };

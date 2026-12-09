@@ -159,7 +159,7 @@
 
 (deftest primary-is-the-first-available-priority-language
   (doseq [[langs expected] [[[:en :zh-Hans] :en]
-                            [[:zh-Hans :zh-Hant] :zh-Hans]
+                            [[:zh-Hans :zh-Hant] :zh-Hant]
                             [[:ta] :ta]
                             [[:ms :ta] :ms]]]
     (let [[groups _] (build (map #(entry {:lang % :title (name %)}) langs))

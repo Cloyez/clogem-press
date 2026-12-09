@@ -400,11 +400,15 @@
     [root site]))
 
 (deftest git-dates-come-from-one-log-pass
-  (let [[root site] (temp-repo "")]
+  (let [[root site] (temp-repo "")
+        ;; `"` is illegal in Windows NTFS file names; keep it on POSIX and test
+        ;; CJK + space + quote with `'` on Windows.
+        special     (if (fs/windows?) "x y'z.md" "x y\"z.md")
+        special-rel (str "content/04.中文/" special)]
     (try
       (spit (fs/file site "content" "a.md") "one")
       (fs/create-dirs (fs/path site "content" "04.中文"))
-      (spit (fs/file site "content" "04.中文" "x y\"z.md") "cjk")
+      (spit (fs/file site "content" "04.中文" special) "cjk")
       (spit (fs/file site "content" "old.md") "to be renamed")
       (git! root "2026-01-02T03:04:05+08:00" "add" "-A")
       (git! root "2026-01-02T03:04:05+08:00" "commit" "-q" "-m" "one")
@@ -417,17 +421,17 @@
         (is (= [] ws))
         (testing "two commits: the newer date, as the author wrote it"
           (is (= "2026-03-04T23:30:00-05:00" (ds "content/a.md"))))
-        (testing "a CJK name with a space and a double quote, raw (-z)"
-          (is (= "2026-01-02T03:04:05+08:00" (ds "content/04.中文/x y\"z.md"))))
+        (testing "a CJK name with a space and a quote, raw (-z)"
+          (is (= "2026-01-02T03:04:05+08:00" (ds special-rel))))
         (testing "a renamed file: the rename's date, under its new name only"
           (is (= "2026-05-06T07:08:09+01:00" (ds "content/new.md")))
           (is (= "2026-01-02T03:04:05+08:00" (ds "content/old.md"))
               "the rename commit does not list the old name; only the commit that added it does"))
         (testing "an untracked file has no date"
           (is (not (contains? ds "content/untracked.md"))))
-        (is (= #{"content/a.md" "content/04.中文/x y\"z.md" "content/old.md" "content/new.md"} (set (keys ds)))
+        (is (= #{"content/a.md" special-rel "content/old.md" "content/new.md"} (set (keys ds)))
             "site.edn is outside the content directory"))
-      (finally (fs/delete-tree root)))))
+      (finally (fs/delete-tree root {:force true})))))
 
 (deftest git-dates-for-a-site-in-a-subdirectory
   (let [[root site] (temp-repo "docs/site")]
@@ -439,7 +443,7 @@
       (let [[ds ws] (dates-of site root)]
         (is (= [] ws))
         (is (= {"content/a.md" "2026-02-03T04:05:06+01:00"} ds) "relative to the site, not the repository"))
-      (finally (fs/delete-tree root)))))
+      (finally (fs/delete-tree root {:force true})))))
 
 (deftest outside-git-shallow-and-failing-git
   (testing "not a repository: no dates, no warning"
@@ -475,7 +479,7 @@
           (is (nil? ds))
           (is (= [(str ":theme :last-updated: the site is in a shallow clone, which dates every file to its "
                        "newest commit; no last-updated dates are shown.")] ws)))
-        (finally (fs/delete-tree root) (fs/delete-tree clone)))))
+        (finally (fs/delete-tree root {:force true}) (fs/delete-tree clone {:force true})))))
   (testing "any other failure: one warning quoting git's first stderr line, no dates"
     (let [[cfg] (diag/collecting (config/load-config demo nil {:theme {:last-updated true}}))
           fake  (fn [_ args]
@@ -538,7 +542,7 @@
                        (str (page-edit-of (pages "pages/bbbbbb/index.html"))))))
         (testing "an uncommitted file has no date"
           (is (not (str/includes? (page-edit-of (pages "pages/cccccc/index.html")) "Last updated")))))
-      (finally (fs/delete-tree root)))))
+      (finally (fs/delete-tree root {:force true})))))
 
 ;; P4-E2.1 item 2: on POSIX a backslash is a file name's own character, not
 ;; a separator
@@ -554,7 +558,7 @@
               edit (page-edit-of (pages "pages/b5b5b5/index.html"))]
           (is (str/includes? edit "href=\"https://github.com/o/n/edit/main/content/01.G/02.back%5Cslash.md\"") edit)
           (is (str/includes? edit "<time datetime=\"2026-07-08T23:59:59+08:00\">") edit))
-        (finally (fs/delete-tree root))))))
+        (finally (fs/delete-tree root {:force true}))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Item 4: the update bar and moreArticle
@@ -627,7 +631,7 @@
 (deftest update-bar-options
   (testing ":more-article \"/tags/\" goes to the page language's tags; an article: false page has no bar"
     (let [{:keys [pages warnings]} (build-temp {:langs {:priority [:en :zh-Hans]
-                                                        :locales {:zh-Hant nil :ms nil :ta nil}}
+                                                        :locales {:zh-Hant nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}
                                                 :theme {:update-bar {:more-article "/tags/"}}}
                                                three-articles)]
       (is (= [] (filterv #(re-find #"update-bar|more-article" %) warnings)))
@@ -689,7 +693,8 @@
 
 (deftest page-class-goes-on-body-after-page-kind
   (let [{:keys [pages warnings diags]}
-        (build-temp {:langs {:priority [:en :zh-Hans] :locales {:zh-Hant nil :ms nil :ta nil}}}
+        (build-temp {:langs {:priority [:en :zh-Hans]
+                             :locales {:zh-Hant nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}}
                     {"index.md"            "---\npageClass: home-x\n---\n"
                      "@pages/archivesPage.md" "---\ntitle: Archives\npageClass: arch-x\n---\n"
                      "@pages/tagsPage.md"  "---\ntitle: Tags\npageClass: tags-x\n---\n"
@@ -792,7 +797,10 @@
     (is (str/starts-with? (slurp (fs/file *out* "assets" "logo.svg")) "<svg"))))
 
 (deftest navbar-variants
-  (let [one-lang {:langs {:priority [:en] :locales {:zh-Hans nil :zh-Hant nil :ms nil :ta nil}}}
+  (let [one-lang {:langs {:priority [:en]
+                          :locales {:zh-Hant nil :zh-Hans nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}}
+        two-lang {:langs {:priority [:en :zh-Hans]
+                          :locales {:zh-Hant nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}}
         files    {"01.A/01.one.md" (article "One" "/pages/one001/")}
         brand-re #"<a class=\"clogem-navbar__brand[^\"]*\" href=\"[^\"]*\">.*?</a>"]
     (testing "no :logo: the brand is as before"
@@ -811,12 +819,10 @@
     (testing "labels: Bitbucket by host, Source otherwise (in the page's language), :repo-label first"
       (let [label #(second (re-find #"clogem-navbar__repo-label\">([^<]*)<" (str %)))]
         (is (= "Bitbucket" (label ((:pages (build-temp (assoc one-lang :theme {:repo "https://bitbucket.org/b/s"}) files)) "index.html"))))
-        (let [{:keys [pages]} (build-temp {:langs {:priority [:en :zh-Hans] :locales {:zh-Hant nil :ms nil :ta nil}}
-                                           :theme {:repo "https://git.example/o/n"}} files)]
+        (let [{:keys [pages]} (build-temp (assoc two-lang :theme {:repo "https://git.example/o/n"}) files)]
           (is (= "Source" (label (pages "index.html"))))
           (is (= "源代码" (label (pages "zh-Hans/index.html")))))
-        (let [{:keys [pages]} (build-temp {:langs {:priority [:en :zh-Hans] :locales {:zh-Hant nil :ms nil :ta nil}}
-                                           :theme {:repo "o/n" :repo-label {:en "Code" :zh-Hans "代码"}}} files)]
+        (let [{:keys [pages]} (build-temp (assoc two-lang :theme {:repo "o/n" :repo-label {:en "Code" :zh-Hans "代码"}}) files)]
           (is (= "Code" (label (pages "index.html"))))
           (is (= "代码" (label (pages "zh-Hans/index.html")))))))
     (testing "a logo under --base gets the base; an https:// logo is left alone and not checked"
@@ -888,7 +894,8 @@
 
 (deftest the-404-page-under-a-base-a-static-override-and-the-sweep
   (let [site {:site {:title "S" :url "https://s.example" :base "/clogem-demo/"}
-              :langs {:priority [:en :zh-Hans] :locales {:zh-Hant nil :ms nil :ta nil}}}
+              :langs {:priority [:en :zh-Hans]
+                      :locales {:zh-Hant nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}}
         files {"01.A/01.one.md" (article "One" "/pages/one001/")}]
     (testing "--base /clogem-demo/: still dist/404.html, every link base-prefixed"
       (let [{:keys [pages]} (build-temp site files)
@@ -947,11 +954,13 @@
           (fs/create-dirs (fs/path dir "public"))
           (spit (fs/file dir "public" "404.html") "mine")
           (spit (fs/file dir "public" "404.HTML") "mine too")
-          (let [[_ ds] (diag/collecting
-                        (render/check-output-collisions!
-                         (cli/analyse (config/load-config (str dir) nil {:content {:write-front-matter false}}))))]
-            (is (some #(re-find #"(?i)404\.html" (:message %)) (diag/errors ds)) (pr-str ds))
-            (is (not-any? #(str/includes? (:message %) "404") (diag/warnings ds)) (pr-str (diag/warnings ds))))
+          (if (< (count (fs/list-dir (fs/path dir "public"))) 2)
+            (println "the-404-page-under-a-base-a-static-override-and-the-sweep (404.html+404.HTML): skipped — case-insensitive filesystem")
+            (let [[_ ds] (diag/collecting
+                          (render/check-output-collisions!
+                           (cli/analyse (config/load-config (str dir) nil {:content {:write-front-matter false}}))))]
+              (is (some #(re-find #"(?i)404\.html" (:message %)) (diag/errors ds)) (pr-str ds))
+              (is (not-any? #(str/includes? (:message %) "404") (diag/warnings ds)) (pr-str (diag/warnings ds)))))
           (finally (fs/delete-tree dir)))))))
 
 (deftest dev-and-serve-answer-a-miss-with-the-404-page
@@ -984,7 +993,7 @@
 
 (deftest a-404-link-is-marked-with-the-language-of-its-words
   (let [{:keys [pages]} (build-temp {:langs {:priority [:en :ja]
-                                             :locales {:zh-Hans nil :zh-Hant nil :ms nil :ta nil
+                                             :locales {:zh-Hant nil :zh-Hans nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil
                                                        :ja {:label "日本語" :html-lang "ja"}}}
                                      :i18n {:missing-key :silent}}
                                     {"01.A/01.one.md" (article "One" "/pages/one001/")})]

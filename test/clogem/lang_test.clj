@@ -36,8 +36,12 @@
         "pageComponent:\n  name: Catalogue\n  data:\n    path: 01.Guide\n---\n\nbody\n")
    "00.Catalogue/01.Guide.zh-Hans.md" (variant "指南目录")})
 
+(def ^:private five-lang-nil
+  {:fr nil :de nil :es nil :pt nil :it nil})
+
 (def ^:private url-site {:site {:title "S" :url "https://s.example"}
-                         :theme {:per-page 2}})
+                         :theme {:per-page 2}
+                         :langs {:locales five-lang-nil}})
 
 (defn- with-built
   "Build `files` under a temp site with `site-edn` (and site i18n overrides
@@ -104,7 +108,7 @@
 
 (deftest a-single-language-site-ships-nothing
   (with-built {"01.Guide/01.t.md" "---\ntitle: T\npermalink: /pages/t00001/\n---\n\nBody.\n"}
-    (merge url-site {:langs {:locales {:zh-Hans nil :zh-Hant nil :ms nil :ta nil}}})
+    (update-in url-site [:langs :locales] merge {:zh-Hans nil :zh-Hant nil :ms nil :ta nil})
     (fn [out]
       (doseq [uri ["/" "/pages/t00001/" "/categories/"]
               :let [h (html out uri)]]
@@ -244,6 +248,8 @@
             "inline, in <head>, right after the data it reads")
         (is (str/includes? head "Object.prototype.hasOwnProperty.call(a,p))location.replace(a[p].url)")
             "only to a language in the page's set; never `__proto__`")
+        (is (str/includes? head "!/[?&]variant=/.test(location.search)")
+            "an explicit ?variant=<lang> query parameter is never overridden by :redirect")
         (is (str/includes? head "p!==d.lang") "a preference equal to the page's language stays")
         (is (str/includes? head "catch(e){}") "blocked storage leaves the page alone")
         (is (str/includes? (unv head) lang-js) "the switcher still stores the choice"))
@@ -282,25 +288,46 @@
 ;; ---------------------------------------------------------------------------
 ;; P3-C.1 follow-ups
 
-(defn- variant-bar [h]
-  (re-find #"(?s)<p class=\"clogem-variants\".*?</p>" h))
+(defn- article-langs-nav [h]
+  (re-find #"(?s)<nav [^>]*class=\"clogem-article-langs clogem-article-langs--rail\"[^>]*>.*?</nav>" h))
 
-(deftest variant-bar-links-are-a-language-choice
-  (testing "§11.2 item 47: every variant-bar link carries data-clogem-lang, so a
-            click stores the choice — under :redirect the link to the bare
-            primary used to bounce straight back to the stored language"
+(defn- article-entry
+  "Visible text of the link to `l` inside an article-language switcher."
+  [h l]
+  (some-> (re-find (re-pattern (str "(?s)<a [^>]*data-article-lang=\"" l "\"[^>]*>(.*?)</a>")) h)
+          second
+          (str/replace #"<[^>]+>" "")))
+
+(deftest article-lang-switcher-is-decoupled-from-site-preference
+  (testing "external per-article switcher lists all available variants without data-clogem-lang"
     (with-built corpus (assoc url-site :i18n {:preference :redirect})
       (fn [out]
-        (let [zh (variant-bar (html out "/zh-Hans/pages/t00001/"))]
-          (is (re-find #"<a data-clogem-lang=\"en\" href=\"/pages/t00001/\" hreflang=\"en\"><span lang=\"en\">English</span> \(英文\)</a>" zh)
-              "the link back to the bare primary, named as the switcher names it")
-          (is (str/includes? zh "data-clogem-lang=\"ta\" href=\"/ta/pages/t00001/\"")))
-        (let [en (variant-bar (html out "/pages/t00001/"))]
-          (doseq [l ["zh-Hans" "zh-Hant" "ta"]]
-            (is (str/includes? en (str "data-clogem-lang=\"" l "\"")) l))))))
-  (testing "lang.js stores a click on either kind of link"
+        (doseq [uri ["/" "/pages/t00001/" "/zh-Hans/pages/t00001/" "/pages/o00001/" "/pages/c00001/"]]
+          (is (not (str/includes? (html out uri) "clogem-variants")) uri))
+        (let [zh-page (html out "/zh-Hans/pages/t00001/")
+              zh      (article-langs-nav zh-page)
+              en-page (html out "/pages/t00001/")
+              en      (article-langs-nav en-page)]
+          (is (some? zh))
+          (is (some? en))
+          (is (not (str/includes? zh "data-clogem-lang")))
+          (is (not (str/includes? en "data-clogem-lang")))
+          (is (= ["en" "zh-Hant" "zh-Hans" "ta"]
+                 (map second (re-seq #"data-article-lang=\"([^\"]+)\"" zh)))
+              "all available variants in priority order, active included")
+          (is (re-find #"<a aria-current=\"true\" class=\"clogem-article-langs__link is-active\" data-article-dir=\"ltr\" data-article-html-lang=\"zh-Hans\" data-article-lang=\"zh-Hans\" href=\"/zh-Hans/pages/t00001/\" hreflang=\"zh-Hans\"><span lang=\"zh-Hans\">简体中文</span></a>" zh))
+          (is (re-find #"<a class=\"clogem-article-langs__link\" data-article-dir=\"ltr\" data-article-html-lang=\"en\" data-article-lang=\"en\" href=\"/pages/t00001/\" hreflang=\"en\"><span lang=\"en\">English</span> \(英文\)</a>" zh))
+          (is (not (str/includes? (str (re-find #"(?s)<article.*?</article>" en-page)) "clogem-article-langs"))
+              "strictly outside <article>")
+          (is (not (str/includes? (str (re-find #"(?s)<nav [^>]*class=\"clogem-breadcrumbs\".*?</nav>" en-page)) "clogem-article-langs"))
+              "strictly outside .clogem-breadcrumbs"))
+        (testing "absent on single-language articles, catalogues, homes, and indexes"
+          (doseq [uri ["/" "/zh-Hans/" "/categories/" "/pages/o00001/" "/pages/u00001/" "/pages/c00001/"]]
+            (is (not (str/includes? (html out uri) "clogem-article-langs")) uri))))))
+  (testing "lang.js writes PREF only from the site-wide .clogem-langs switcher"
     (let [js (slurp (fs/file "src/clogem/theme/resources/js/lang.js"))]
-      (is (str/includes? js "t.closest(\".clogem-langs a[data-clogem-lang], .clogem-variants a[data-clogem-lang]\")")))))
+      (is (str/includes? js "t.closest(\".clogem-langs a[data-clogem-lang]\")"))
+      (is (not (str/includes? js "clogem-variants"))))))
 
 (deftest the-redirect-runs-before-any-stylesheet
   (testing "a parser-blocking inline script waits for the stylesheets above it,
@@ -369,26 +396,31 @@
       (testing "and the navbar switcher listing the same label wraps too"
         (is (re-find #"\.clogem-langs ul \{[^}]*flex-wrap: wrap" css))
         (is (re-find #"\.clogem-langs \{[^}]*min-width: 0" css)))
-      (testing "and so do the variant bar's links, each \"own (page's)\" since
-                2026-11-01: four of them overflowed a 320 px Tamil page by 33 px"
-        (is (re-find #"\.clogem-variants__links \{[^}]*flex-wrap: wrap" css))))))
+      (testing "and so does the inline article-language bar on narrow viewports"
+        (is (re-find #"\.clogem-article-langs--inline \{[^}]*flex-wrap: wrap" css))
+        (is (re-find #"\.clogem-article-langs__link \{[^}]*overflow-wrap: anywhere" css))))))
 
 ;; ---------------------------------------------------------------------------
 ;; The language lists' names (the owner's format, 2026-11-01)
 
 (def ^:private theme-langs ["en" "zh-Hans" "zh-Hant" "ms" "ta"])
+(def ^:private all-theme-langs ["en" "zh-Hant" "zh-Hans" "fr" "de" "es" "pt" "it" "ms" "ta"])
+
+(defn- theme-edn
+  [l]
+  (clojure.edn/read-string (slurp (str "src/clogem/theme/resources/i18n/" l ".edn"))))
 
 (defn- theme-names
   "`:lang/names` of the theme's string file for `l`."
   [l]
-  (:lang/names (clojure.edn/read-string (slurp (str "src/clogem/theme/resources/i18n/" l ".edn")))))
+  (:lang/names (theme-edn l)))
 
 (defn- switcher [h]
   (re-find #"(?s)<nav aria-label=\"[^\"]+\" class=\"clogem-langs\">.*?</ul></nav>" h))
 
 (defn- entry
-  "The text of the link to `l` in `h` (a switcher or a variant bar), with
-  its visually-hidden notice and its tags removed."
+  "The text of the link to `l` in `h` (a switcher), with its visually-hidden
+  notice and its tags removed."
   [h l]
   (some-> (re-find (re-pattern (str "(?s)<a [^>]*data-clogem-lang=\"" l "\"[^>]*>(.*?)</a>")) h)
           second
@@ -396,12 +428,27 @@
           (str/replace #"<[^>]+>" "")))
 
 (deftest each-language-is-named-by-its-own-name-then-the-pages
-  (testing "every theme string file names the five theme languages"
-    (doseq [l theme-langs
-            :let [names (theme-names l)]]
-      (is (= (set (map keyword theme-langs)) (set (keys names))) l)
+  (testing "every built-in theme string file names all ten theme languages and defines :page/article-lang"
+    (doseq [l all-theme-langs
+            :let [edn   (theme-edn l)
+                  names (:lang/names edn)]]
+      (is (= (set (map keyword all-theme-langs)) (set (keys names))) l)
       (is (every? #(and (string? %) (not (str/blank? %))) (vals names)) l)
-      (is (= (count names) (count (set (vals names)))) (str l ": no two languages share a name"))))
+      (is (= (count names) (count (set (vals names)))) (str l ": no two languages share a name"))
+      (is (not (str/blank? (str (:page/article-lang edn)))) (str l ": :page/article-lang"))))
+  (testing "a 10-language build formats every language entry across all ten home pages"
+    (with-built {"index.md" "# Home\n"} (dissoc url-site :langs)
+      (fn [out]
+        (let [home #(switcher (html out (if (= "en" %) "/" (str "/" % "/"))))]
+          (doseq [p all-theme-langs
+                  l all-theme-langs
+                  :when (not= p l)
+                  :let [label (get-in config/default-locales [(keyword l) :label])
+                        other (get (theme-names p) (keyword l))
+                        want  (if (= (str/lower-case label) (str/lower-case other))
+                                label
+                                (str label " (" other ")"))]]
+            (is (= want (entry (home p) l)) (str p " → " l)))))))
   (with-built corpus url-site
     (fn [out]
       (let [home #(switcher (html out (if (= "en" %) "/" (str "/" % "/"))))]
@@ -424,11 +471,12 @@
         (testing "the own name carries its lang; the link and its bracket are in the page's language"
           (is (str/includes? (home "en") "hreflang=\"zh-Hans\"><span lang=\"zh-Hans\">简体中文</span> (Simplified Chinese)</a>"))
           (is (not (re-find #"<a [^>]*\slang=" (home "en")))))
-        (testing "the variant bar's links are named the same way"
-          (let [bar (variant-bar (html out "/pages/t00001/"))]
-            (is (= "简体中文 (Simplified Chinese)" (entry bar "zh-Hans")))
-            (is (= "தமிழ் (Tamil)" (entry bar "ta"))))
-          (is (= "English (ஆங்கிலம்)" (entry (variant-bar (html out "/ta/pages/t00001/")) "en"))))))))
+        (testing "the external article-language switcher's links are named the same way"
+          (let [bar (article-langs-nav (html out "/pages/t00001/"))]
+            (is (= "English" (article-entry bar "en")))
+            (is (= "简体中文 (Simplified Chinese)" (article-entry bar "zh-Hans")))
+            (is (= "தமிழ் (Tamil)" (article-entry bar "ta"))))
+          (is (= "English (ஆங்கிலம்)" (article-entry (article-langs-nav (html out "/ta/pages/t00001/")) "en"))))))))
 
 (deftest a-site-names-the-languages-in-its-own-strings
   (testing "the site's i18n/<lang>.edn merges into :lang/names: one name
@@ -473,7 +521,7 @@
   (testing "a whole word, case-insensitively: the :label's own case does not
             matter; a name inside a longer word (中文 in 繁體中文), or one
             followed by a combining mark (தமிழ in தமிழ்), is not held"
-    (with-built corpus (assoc url-site :langs {:locales {:zh-Hans {:label "简体中文 (simplified chinese)"}}})
+    (with-built corpus (update-in url-site [:langs :locales] merge {:zh-Hans {:label "简体中文 (simplified chinese)"}})
       (fn [out]
         (let [en (switcher (html out "/"))]
           (is (= "简体中文 (simplified chinese)" (entry en "zh-Hans")))
@@ -482,9 +530,9 @@
       :strings {:en {:lang/names {:zh-Hant "中文" :ta "தமிழ"}}})
     (testing "case folds beyond ASCII; a combining mark before the name, or a
               digit after it, makes it part of a longer word"
-      (with-built corpus (assoc url-site :langs {:locales {:ms {:label "Малайский"}
-                                                           :ta {:label "செந்தமிழ்"}
-                                                           :en {:label "English2"}}})
+      (with-built corpus (update-in url-site [:langs :locales] merge {:ms {:label "Малайский"}
+                                                                      :ta {:label "செந்தமிழ்"}
+                                                                      :en {:label "English2"}})
         (fn [out]
           (let [en (switcher (html out "/"))]
             (is (= "Малайский" (entry en "ms")) "МАЛАЙСКИЙ is held: (?u)")
@@ -494,8 +542,8 @@
                   :zh-Hans {:lang/names {:en "English"}}})))
   (testing "a :label that already holds the name, as a whole word, is not
             glossed again; \"Malay\" is not a word of \"Malaysia\""
-    (with-built corpus (assoc url-site :langs {:locales {:zh-Hans {:label "简体中文 (Simplified Chinese)"}
-                                                         :ms      {:label "Bahasa Melayu (Malaysia, Singapura)"}}})
+    (with-built corpus (update-in url-site [:langs :locales] merge {:zh-Hans {:label "简体中文 (Simplified Chinese)"}
+                                                                    :ms      {:label "Bahasa Melayu (Malaysia, Singapura)"}})
       (fn [out]
         (let [en (switcher (html out "/"))]
           (is (= "简体中文 (Simplified Chinese)" (entry en "zh-Hans")))

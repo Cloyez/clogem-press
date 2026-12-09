@@ -56,7 +56,7 @@
       (binding [diag/*sink* (atom [])
                 search/*env* env]
         (f dir (fs/path dir "dist")))
-      (finally (fs/delete-tree dir)))))
+      (finally (fake/delete-tree! dir)))))
 
 (defn- build!
   [dir out & [extra]]
@@ -110,7 +110,7 @@
     (let [cfg (cfg-of dir)]
       (testing "XDG_CACHE_HOME, then ~/.cache"
         (binding [search/*env* {"XDG_CACHE_HOME" "/x/cache"}]
-          (is (= (str (fs/path "/x/cache" "clogem-press" "tools" "pagefind" "1.5.2" "p"))
+          (is (= (str (fs/absolutize (fs/path "/x/cache" "clogem-press" "tools" "pagefind" "1.5.2" "p")))
                  (str (search/tool-dir cfg "p")))))
         (binding [search/*env* {}]
           (is (= (str (fs/path (System/getProperty "user.home") ".cache" "clogem-press" "tools"))
@@ -119,7 +119,7 @@
         (let [cfg (assoc-in cfg [:tools :cache-dir] ".tools")]
           (is (= (str (fs/path dir ".tools")) (str (search/cache-root cfg))))
           (binding [search/*env* {"CLOGEM_TOOLS_DIR" "/env/tools"}]
-            (is (= "/env/tools" (str (search/cache-root cfg)))))))))))
+            (is (= (str (fs/absolutize "/env/tools")) (str (search/cache-root cfg)))))))))))
 
 (deftest search-config-is-validated
   (testing "an unknown provider, font option or a single-string sha256 is a config error"
@@ -159,12 +159,13 @@
           sha  (search/sha256-hex tgz)
           plat (search/platform)]
       (with-server tgz (fn [url hits]
-        (let [cfg (cfg-of dir {:tools {:cache-dir "cache" :pagefind {:url url :sha256 {plat sha}}}})
-              bin (search/ensure-binary! cfg)]
-          (is (= (str (fs/path dir "cache" "pagefind" "1.5.2" plat "pagefind_extended")) bin))
+        (let [cfg      (cfg-of dir {:tools {:cache-dir "cache" :pagefind {:url url :sha256 {plat sha}}}})
+              bin      (search/ensure-binary! cfg)
+              bin-name (search/binary-name plat)]
+          (is (= (str (fs/path dir "cache" "pagefind" "1.5.2" plat bin-name)) bin))
           (is (fs/executable? bin))
           (is (= 1 @hits))
-          (is (= #{"pagefind_extended" search/stamp-name}
+          (is (= #{bin-name search/stamp-name}
                  (set (map (comp str fs/file-name) (fs/list-dir (fs/parent bin)))))
               "only the binary and its stamp are kept: no tarball, no staging directory")
           (is (= #{plat (str plat ".lock")}
@@ -519,13 +520,15 @@
   (with-site {} {} (fn [dir _]
     (let [target (fs/path dir "victim")
           _      (spit (fs/file target) "not a binary")
-          _      (fs/set-posix-file-permissions target "rw-------")
+          _      (when-not (fs/windows?)
+                   (fs/set-posix-file-permissions target "rw-------"))
           tgz    (fake/symlink-tarball! (fs/path dir "tgz") (str target))]
       (with-server tgz (fn [url _]
         (let [e (fetch-error (cfg-for dir url (search/sha256-hex tgz)))]
           (is (re-find #"is a symbolic link" (str (ex-message e))) (ex-message e))
-          (is (= "rw-------" (fs/posix->str (fs/posix-file-permissions target)))
-              "the link's target was never chmod-ed")
+          (when-not (fs/windows?)
+            (is (= "rw-------" (fs/posix->str (fs/posix-file-permissions target)))
+                "the link's target was never chmod-ed"))
           (is (not (fs/exists? (search/tool-dir (cfg-for dir url "") (search/platform)))))))))))))
 
 (deftest tar-is-fed-on-stdin-and-a-missing-tar-is-reported
@@ -535,7 +538,10 @@
       (with-server tgz (fn [url _]
         (testing "a path with a colon, which `tar -xzf <path>` reads as host:path
                   — the shape of every Windows drive letter"
-          (let [cfg (cfg-of dir {:tools {:cache-dir "C:cache" :pagefind {:url url :sha256 {(search/platform) sha}}}})]
+          ;; On Windows, `dir` already contains a drive-letter colon (`C:\...`),
+          ;; and `:` is illegal in a subdirectory name.
+          (let [sub (if (fs/windows?) "cache-colon" "C:cache")
+                cfg (cfg-of dir {:tools {:cache-dir sub :pagefind {:url url :sha256 {(search/platform) sha}}}})]
             (is (fs/executable? (search/ensure-binary! cfg)))))
         (testing "no tar on PATH"
           (binding [search/*tar* "clogem-no-such-tar"]
@@ -549,22 +555,26 @@
 
 (deftest clogem-pagefind-is-relative-to-the-working-directory
   (with-site {} {} (fn [dir _]
-    (let [bin (fake/fake-pagefind! (fs/path dir "bin"))
-          rel (str (fs/relativize (fs/cwd) bin))
-          cfg (cfg-of dir)]
+    (let [bin        (fake/fake-pagefind! (fs/path dir "bin"))
+          bin-name   (str (fs/file-name bin))
+          same-root? (= (.getRoot (fs/absolutize (fs/cwd)))
+                        (.getRoot (fs/absolutize bin)))
+          target     (if same-root? bin (str (fs/absolutize "bb.edn")))
+          rel        (str (fs/relativize (fs/cwd) target))
+          cfg        (cfg-of dir)]
       (is (not (fs/absolute? rel)))
       (binding [search/*env* {"CLOGEM_PAGEFIND" rel}]
-        (is (= bin (search/ensure-binary! cfg)) "resolved against the cwd, not the site"))
-      (binding [search/*env* {"CLOGEM_PAGEFIND" "bin/pagefind_extended"}]
+        (is (= target (search/ensure-binary! cfg)) "resolved against the cwd, not the site"))
+      (binding [search/*env* {"CLOGEM_PAGEFIND" (str "bin/" bin-name)}]
         (let [e (fetch-error cfg)]
-          (is (str/includes? (ex-message e) (str "checked " (fs/path (fs/cwd) "bin" "pagefind_extended")))
+          (is (str/includes? (ex-message e) (str "checked " (fs/path (fs/cwd) "bin" bin-name)))
               (str "the absolute path checked is printed: " (ex-message e)))
           (is (re-find #"does not exist" (ex-message e)))))
       (binding [search/*env* {"CLOGEM_PAGEFIND" (str (fs/path dir "bin"))}]
         (let [e (fetch-error cfg)]
           (is (re-find #"which is a directory" (ex-message e)) (ex-message e))))
       (testing ":tools :pagefind :path stays relative to the site"
-        (is (= bin (search/ensure-binary! (assoc-in cfg [:tools :pagefind :path] "bin/pagefind_extended"))))))))))
+        (is (= bin (search/ensure-binary! (assoc-in cfg [:tools :pagefind :path] (str "bin/" bin-name))))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; When it runs (D-P3-8)
@@ -574,9 +584,17 @@
     (fn [dir out]
       (let [bin (fake/fake-pagefind! (fs/path dir "bin"))]
         (spit (fs/file dir "site.edn") (pr-str (pagefind-site bin)))
-        (let [printed (build! dir out)]
-          (is (= ["--site" (str (fs/absolutize out)) "--output-subdir" "pagefind"]
-                 (fake/args-of bin)))
+        (let [printed (build! dir out)
+              args    (fake/args-of bin)
+              abs-out (fs/absolutize out)]
+          (is (= 4 (count args)) (pr-str args))
+          (is (= ["--site" (str abs-out) "--output-path"] (subvec args 0 3)) (pr-str args))
+          (is (= abs-out (fs/parent (nth args 3))) (pr-str args))
+          (is (str/starts-with? (str (fs/file-name (nth args 3))) ".pagefind-staging-") (pr-str args))
+          (is (fs/regular-file? (fs/path out "pagefind" "pagefind-entry.json")))
+          (is (empty? (filter #(str/starts-with? (str (fs/file-name %)) ".pagefind-")
+                              (fs/list-dir out)))
+              "no .pagefind-* staging or retired directories remain in out")
           (is (str/includes? printed "search index →") printed)
           (is (str/includes? printed "(2 languages, 3 pages)") "read back from pagefind-entry.json"))
         (testing "--no-search skips it"
@@ -596,15 +614,63 @@
 (deftest a-failing-pagefind-fails-the-build-after-dist-is-written
   (with-site {"01.Guide/01.t.md" article} {}
     (fn [dir out]
-      (let [bin (fake/fake-pagefind! (fs/path dir "bin") :exit 3)]
-        (spit (fs/file dir "site.edn") (pr-str (pagefind-site bin)))
+      (let [bad  (fake/fake-pagefind! (fs/path dir "bin-bad") :exit 3)
+            good (fake/fake-pagefind! (fs/path dir "bin-good"))]
+        (spit (fs/file dir "site.edn") (pr-str (pagefind-site bad)))
         (let [e (build-error dir out)]
           (is (some? e))
           (is (= 1 (:babashka/exit (ex-data e))))
           (is (re-find #"Pagefind exited 3" (ex-message e)))
           (is (str/includes? (ex-message e) "boom") "Pagefind's own output is in the message")
           (is (fs/exists? (fs/path out "index.html"))
-              "the known limitation (§11.2): dist/ is already written"))))))
+              "the known limitation (§11.2): dist/ is already written")
+          (is (empty? (filter #(str/starts-with? (str (fs/file-name %)) ".pagefind-")
+                              (fs/list-dir out)))
+              "failed staging dir is cleaned up"))
+        (testing "a subsequent failing run leaves a pre-existing pagefind/ intact"
+          (spit (fs/file dir "site.edn") (pr-str (pagefind-site good)))
+          (build! dir out)
+          (let [prev (slurp (fs/file out "pagefind" "pagefind-entry.json"))]
+            (spit (fs/file dir "site.edn") (pr-str (pagefind-site bad)))
+            (let [e (build-error dir out)]
+              (is (= 1 (:babashka/exit (ex-data e))))
+              (is (= prev (slurp (fs/file out "pagefind" "pagefind-entry.json")))
+                  "the previous index stays live when staging fails")
+              (is (empty? (filter #(str/starts-with? (str (fs/file-name %)) ".pagefind-")
+                                  (fs/list-dir out)))))))))))
+
+(deftest concurrent-builds-with-search-do-not-clobber-pagefind
+  (with-site {"01.Guide/01.t.md" article} {}
+    (fn [dir out]
+      (let [bin-a (fake/fake-pagefind! (fs/path dir "bin-a") :sleep-ms 80)
+            bin-b (fake/fake-pagefind! (fs/path dir "bin-b") :sleep-ms 80)]
+        (spit (fs/file dir "site.edn") (pr-str (pagefind-site bin-a)))
+        (build! dir out)
+        (let [cfg-a (cfg-of dir {:out (str out) :search {:provider :pagefind} :tools {:pagefind {:path bin-a}}})
+              cfg-b (cfg-of dir {:out (str out) :search {:provider :pagefind} :tools {:pagefind {:path bin-b}}})]
+          (dotimes [round 2]
+            (let [run-one (fn [cfg]
+                            (future
+                              (try
+                                (binding [diag/*sink* (atom [])
+                                          search/*env* {}]
+                                  [:ok (search/run! cfg)])
+                                (catch Throwable t
+                                  [:err t]))))
+                  fa      (run-one cfg-a)
+                  fb      (run-one cfg-b)
+                  [ra rb] [@fa @fb]]
+              (is (= :ok (first ra)) (str "round " round " worker A failed: " (second ra)))
+              (is (= :ok (first rb)) (str "round " round " worker B failed: " (second rb)))
+              (is (map? (second ra)))
+              (is (map? (second rb)))
+              (let [entry-file (fs/path out "pagefind" "pagefind-entry.json")]
+                (is (fs/regular-file? entry-file))
+                (let [parsed (json/parse-string (slurp (fs/file entry-file)) true)]
+                  (is (map? (:languages parsed)))))
+              (is (empty? (filter #(str/starts-with? (str (fs/file-name %)) ".pagefind-")
+                                  (fs/list-dir out)))
+                  (str "round " round ": zero .pagefind-* work dirs remain")))))))))
 
 (deftest doctor-does-not-run-search
   (with-site {"01.Guide/01.t.md" article} {}
@@ -626,7 +692,8 @@
   (with-site {} {} (fn [dir _]
     (let [bin (fake/fake-pagefind! (fs/path dir "bin"))]
       (spit (fs/file dir "site.edn") (pr-str {:tools {:pagefind {:path bin}}}))
-      (is (= (str bin "\n") (with-out-str (cli/fetch-tool {:site-dir (str dir)}))))))))
+      (is (= (str bin "\n")
+             (str/replace (with-out-str (cli/fetch-tool {:site-dir (str dir)})) "\r\n" "\n"))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; A reused out dir (§11.2 item 46)
@@ -735,10 +802,10 @@
       (testing "homes, index and other pages carry none — so Pagefind skips them"
         (doseq [parts [[] ["zh-Hant"] ["categories"] ["tags"] ["archives"] ["ms" "categories"]]]
           (is (not (str/includes? (apply html out parts) "data-pagefind-body")) (pr-str parts))))
-      (testing "chrome inside the body is ignored: heading anchors, the variant bar"
+      (testing "chrome is ignored: heading anchors and the external article-language switcher"
         (let [h (html out "pages" "t00001")]
           (is (re-find #"<a aria-hidden=\"true\" class=\"header-anchor\" data-pagefind-ignore=\"\" href=" h))
-          (is (str/includes? h "<p class=\"clogem-variants\" data-pagefind-ignore=\"\">"))))
+          (is (re-find #"<nav aria-label=\"[^\"]+\" class=\"clogem-article-langs clogem-article-langs--inline\" data-pagefind-ignore=\"\">" h))))
       (testing "and the fallback marker on a catalogue row"
         (is (re-find #"<span class=\"clogem-fallback\" data-pagefind-ignore=\"\""
                      (html out "pages" "c00001")))))))
@@ -799,9 +866,10 @@
     (let [cfg (cfg-of dir)]
       (is (= "zh-TW" (search/ui-lang cfg :zh-Hant)) "Traditional strings, not zh.json's Simplified")
       (is (= "zh-Hans" (search/ui-lang cfg :zh-Hans)))
-      (is (= "ms" (search/ui-lang cfg :ms)))
+      (doseq [[k want] [[:en "en"] [:fr "fr"] [:de "de"] [:es "es"] [:pt "pt"] [:it "it"] [:ms "ms"] [:ta "ta"]]]
+        (is (= want (search/ui-lang cfg k)) (str k)))
       (is (= "zh-TW" (search/ui-lang (assoc-in cfg [:langs :locales :zh-Hant :html-lang] "zh-Hant-HK") :zh-Hant)))
-      (is (every? search/builtin-ui? ["en" "zh-Hans" "zh-TW" "ta"]))
+      (is (every? search/builtin-ui? ["en" "zh-Hans" "zh-TW" "fr" "de" "es" "pt" "it" "ta"]))
       (is (not (search/builtin-ui? "ms")) "Pagefind 1.5.2 ships no Malay")
       (is (search/builtin-ui? "pt-BR") "language-region falls back to language")))))
 
@@ -962,12 +1030,12 @@
   (with-markup
     (fn [out]
       (doseq [[parts own others]
-              [[[]                        "English"       ["zh-hans" "zh-hant" "ms" "ta"]]
+              [[[]                        "English"       ["zh-hant" "zh-hans" "ms" "ta"]]
                [["zh-Hans"]               "简体中文"       ["en" "zh-hant" "ms" "ta"]]
                [["zh-Hant" "pages" "t00001"] "繁體中文"    ["en" "zh-hans" "ms" "ta"]]
-               [["ms"]                    "Bahasa Melayu" ["en" "zh-hans" "zh-hant" "ta"]]
-               [["ta" "pages" "t00001"]   "தமிழ்"          ["en" "zh-hans" "zh-hant" "ms"]]
-               [["tags"]                  "English"       ["zh-hans" "zh-hant" "ms" "ta"]]]
+               [["ms"]                    "Bahasa Melayu" ["en" "zh-hant" "zh-hans" "ta"]]
+               [["ta" "pages" "t00001"]   "தமிழ்"          ["en" "zh-hant" "zh-hans" "ms"]]
+               [["tags"]                  "English"       ["zh-hant" "zh-hans" "ms" "ta"]]]
               :let [d (merge-attr (apply html out parts))]]
         (testing (pr-str parts)
           (is (= own (get d "own")) "its own language's label, as the switcher shows the current one")
@@ -978,7 +1046,7 @@
                 page-lang (if (#{:tags} page-lang) :en page-lang)
                 names     (:lang/names (i18n/theme-strings page-lang))
                 label     (fn [k] (get-in config/default-locales [k :label]))
-                want      (for [k (remove #{page-lang} [:en :zh-Hans :zh-Hant :ms :ta])]
+                want      (for [k (remove #{page-lang} [:en :zh-Hant :zh-Hans :ms :ta])]
                             (str (label k) " (" (get names k) ")"))]
             (is (= want (map #(get % "label") (get d "langs")))))))
       (testing "the owner's example, on the Simplified Chinese home"

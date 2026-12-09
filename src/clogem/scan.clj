@@ -42,10 +42,13 @@
   spellings a human reaches for when the configured code is something else."
   {"zh" ["zh" "zh-CN" "zh-TW" "zh-HK" "zh-SG" "zh-MO" "zh-Hans-CN" "zh-Hant-TW"]
    "en" ["en" "en-US" "en-GB" "en-SG" "en-AU"]
-   "ms" ["ms" "ms-MY" "ms-SG"]
-   "ta" ["ta" "ta-IN" "ta-SG" "ta-LK"]
+   "fr" ["fr" "fr-FR" "fr-CA" "fr-BE" "fr-CH"]
+   "de" ["de" "de-DE" "de-AT" "de-CH"]
+   "es" ["es" "es-ES" "es-MX" "es-AR" "es-419"]
    "pt" ["pt" "pt-BR" "pt-PT"]
-   "es" ["es" "es-ES" "es-MX"]})
+   "it" ["it" "it-IT" "it-CH"]
+   "ms" ["ms" "ms-MY" "ms-SG"]
+   "ta" ["ta" "ta-IN" "ta-SG" "ta-LK"]})
 
 (defn- configured-codes
   "Lower-cased configured language codes."
@@ -227,6 +230,11 @@
 ;; ---------------------------------------------------------------------------
 ;; Walking
 
+(defn- unix-rel
+  [root p]
+  (cond-> (str (fs/relativize root p))
+    (= "\\" java.io.File/separator) (str/replace "\\" "/")))
+
 (defn- relative-segments
   [root p]
   (vec (map str (fs/components (fs/relativize root p)))))
@@ -235,7 +243,7 @@
   [cfg root p {:keys [categories dir-key depth]}]
   (let [filename (fs/file-name p)
         parsed   (parse-filename cfg filename)
-        rel      (str (fs/relativize root p))]
+        rel      (unix-rel root p)]
     (cond
       (:error parsed) (do (diag/error! rel (:error parsed) (:hint parsed)) nil)
       (:skip parsed)  (do (diag/warn! rel (:skip parsed)) nil)
@@ -262,7 +270,7 @@
                   segs     (str/split filename #"\." -1)
                   body0    (vec (butlast segs))
                   last-seg (peek body0)
-                  rel      (str (fs/relativize root p))]
+                  rel      (unix-rel root p)]
               (if (not= "md" (u/lower (last segs)))
                 (do (diag/warn! rel "not a markdown file") nil)
                 (let [lang-hit (when (>= (count body0) 2) (config/lang-for-suffix cfg last-seg))
@@ -332,7 +340,7 @@
                         :else
                         (let [{:keys [order title numbered?]} (parse-dirname nm)]
                           (when (and (not numbered?) (>= depth 1))
-                            (diag/warn! (str (fs/relativize root d))
+                            (diag/warn! (unix-rel root d)
                                         (str "directory `" nm "` has no number prefix; "
                                              "vdoing requires numbering below level 1 — "
                                              "it will sort after numbered siblings.")))
@@ -344,7 +352,7 @@
                            ;; drops these; they never reach the model.
                            {:kind :dir :dir-key dir-key :order order
                             :base-title title :title title
-                            :path (str d) :rel-path (str (fs/relativize root d))
+                            :path (str d) :rel-path (unix-rel root d)
                             :depth depth}
                            (walk d (inc depth)
                                  (conj categories title)

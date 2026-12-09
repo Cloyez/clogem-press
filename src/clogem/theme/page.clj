@@ -23,6 +23,7 @@
       [:main.clogem-main (layout/content-bg ctx)
        (layout/sidebar-toggle ctx)
        (layout/breadcrumbs ctx group)
+       (layout/article-lang-switcher ctx "clogem-article-langs--inline")
        ;; D-P3-9: only an article's own body is indexed; once any page
        ;; carries data-pagefind-body, Pagefind skips every page that does
        ;; not, so homes, index and pagination pages drop out by themselves
@@ -32,7 +33,6 @@
         [:h1 (identity/title-badge ctx (:permalink group))
          (layout/result-title ctx (:title variant)) (layout/title-tag ctx variant)]
         (layout/article-info ctx group variant)
-        (layout/variant-bar ctx)
         ;; P4-E1b: vdoing's pageT, above the content
         (modules/page-slot ctx :page-t)
         [:div.clogem-content (layout/search-terms ctx group) content-hiccup]]

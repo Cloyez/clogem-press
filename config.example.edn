@@ -51,16 +51,21 @@
          ;; this design diverges from every generator surveyed, and it exists so
          ;; an article with no English version is still reachable at its
          ;; identity URL.
-         :priority [:en :zh-Hans :zh-Hant :ms :ta]
-         ;; The five defaults are always merged in; to run a site with FEWER
-         ;; languages set the unwanted ones to nil: {:ms nil :ta nil}.
+         :priority [:en :zh-Hant :zh-Hans :fr :de :es :pt :it :ms :ta]
+         ;; The ten defaults are always merged in; to run a site with FEWER
+         ;; languages set the unwanted ones to nil: {:fr nil :de nil :ms nil :ta nil}.
          ;; :label is the language's own name. The switcher and the variant
          ;; bar add its name in the page's language, from :lang/names in the
          ;; strings: "简体中文 (Simplified Chinese)" (DESIGN.md §6.5).
          :locales
          {:en      {:label "English"       :html-lang "en"      :giscus "en"    :dir :ltr :og "en_US"}
-          :zh-Hans {:label "简体中文"       :html-lang "zh-Hans" :giscus "zh-CN" :dir :ltr :og "zh_CN"}
           :zh-Hant {:label "繁體中文"       :html-lang "zh-Hant" :giscus "zh-TW" :dir :ltr :og "zh_TW"}
+          :zh-Hans {:label "简体中文"       :html-lang "zh-Hans" :giscus "zh-CN" :dir :ltr :og "zh_CN"}
+          :fr      {:label "Français"      :html-lang "fr"      :giscus "fr"    :dir :ltr :og "fr_FR"}
+          :de      {:label "Deutsch"       :html-lang "de"      :giscus "de"    :dir :ltr :og "de_DE"}
+          :es      {:label "Español"       :html-lang "es"      :giscus "es"    :dir :ltr :og "es_ES"}
+          :pt      {:label "Português"     :html-lang "pt"      :giscus "pt"    :dir :ltr :og "pt_PT"}
+          :it      {:label "Italiano"      :html-lang "it"      :giscus "it"    :dir :ltr :og "it_IT"}
           ;; :giscus for ms/ta MUST be "en". giscus has no locale for either,
           ;; and data-lang is routed into the widget's iframe URL — an
           ;; unroutable value 404s the iframe and NO comment widget renders.
@@ -466,9 +471,10 @@
  :seo {:sitemap true :hreflang true
        :x-default :primary      ; x-default → the bare identity URL; the only value
        :feeds   true            ; /feed.xml + /<lang>/feed.xml, Atom (§6.6)
-       :indexnow {:enabled false :key nil}   ; the push is Phase 5; :enabled true
-                                              ; warns: no effect in 0.3.0. The key
-                                              ; file is a <key>.txt in :static-dir.
+       :indexnow {:enabled false :key nil}   ; `bb indexnow` submits URLs from the built
+                                              ; sitemap.xml to IndexNow when :enabled is true.
+                                              ; :key must match ^[A-Za-z0-9-]{8,128}$ and match
+                                              ; the trimmed contents of <static-dir>/<key>.txt.
        ;; §11.3 item 15: the search consoles' meta-tag method, on every page —
        ;; a string, or a vector of them for several owners. Each is the tag's
        ;; content attribute. (The file method: put the file in :static-dir.)

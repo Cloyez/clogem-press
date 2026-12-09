@@ -10,6 +10,7 @@
  :page/next            "Next"
  :page/edit            "Edit this page"
  :page/toc             "On this page"
+ :page/article-lang    "Article language"
  :page/also-available  "Also available in {{lang}}"
  :page/fallback-notice "Shown in {{lang}} — not yet translated"
  :index/categories     "Categories"
@@ -112,7 +113,12 @@
  ;; fallback chain: with no name here, the :label stands alone. A site that
  ;; adds a language adds its name to the map in i18n/<lang>.edn.
  :lang/names                  {:en      "English"
-                               :zh-Hans "Simplified Chinese"
                                :zh-Hant "Traditional Chinese"
+                               :zh-Hans "Simplified Chinese"
+                               :fr      "French"
+                               :de      "German"
+                               :es      "Spanish"
+                               :pt      "Portuguese"
+                               :it      "Italian"
                                :ms      "Malay"
                                :ta      "Tamil"}}

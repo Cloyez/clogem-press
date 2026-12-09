@@ -12,6 +12,7 @@
  :page/next            "下一篇"
  :page/edit            "編輯此頁"
  :page/toc             "本頁目錄"
+ :page/article-lang    "文章語言"
  :page/also-available  "另有 {{lang}} 版本"
  :page/fallback-notice "目前顯示的是{{lang}}版本 — 尚未翻譯"
  :index/categories     "分類"
@@ -107,7 +108,12 @@
  ;; 語言列表（2026-11-01）：其他語言寫作它自己的 :label，後接括號裡本檔案給它的
  ;; 名稱，例如 "English (英文)"（見 en.edn）。
  :lang/names                  {:en      "英文"
-                               :zh-Hans "簡體中文"
                                :zh-Hant "繁體中文"
+                               :zh-Hans "簡體中文"
+                               :fr      "法文"
+                               :de      "德文"
+                               :es      "西班牙文"
+                               :pt      "葡萄牙文"
+                               :it      "義大利文"
                                :ms      "馬來文"
                                :ta      "坦米爾文"}}

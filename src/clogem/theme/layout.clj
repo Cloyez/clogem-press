@@ -670,12 +670,16 @@
      (icons/icon ctx :chevron-left {:class "is-expanded"})
      (icons/icon ctx :chevron-right {:class "is-collapsed"})]))
 
+(defn- right-menu-bar?
+  [cfg]
+  (not (false? (get-in cfg [:theme :right-menu-bar]))))
+
 (defn toc?
-  "Does the page render the TOC bar (and js/toc.js)? Only when it has
-  entries and `:theme :right-menu-bar` (vdoing's `rightMenuBar`) is not
-  false. Headings keep their ids and anchors either way."
+  "Does the page render the TOC bar? Only when it has entries and
+  `:theme :right-menu-bar` (vdoing's `rightMenuBar`) is not false.
+  Headings keep their ids and anchors either way."
   [{:keys [cfg toc]}]
-  (boolean (and (seq toc) (not (false? (get-in cfg [:theme :right-menu-bar]))))))
+  (boolean (and (seq toc) (right-menu-bar? cfg))))
 
 (defn toc
   "The right-hand TOC bar (D-P2-9): one link per entry of ctx :toc, levelled
@@ -690,16 +694,61 @@
               [:li {:class (str "level-" level)}
                [:a {:href href} text]]))]]))
 
+(defn article-langs?
+  "Does this page render the external per-article content language switcher?
+  True on multi-variant article pages (never catalogues, homes, or indexes)."
+  [{:keys [cfg group page-kind]}]
+  (boolean
+   (and group
+        (= :article page-kind)
+        (nil? (:page-component group))
+        (> (count (filter #(contains? (:variants group) %) (config/lang-keys cfg))) 1))))
+
+(defn article-lang-switcher
+  "External per-article content language switcher, rendered outside
+  `<article>` and outside `.clogem-breadcrumbs`: in the right-hand rail on
+  desktop (`clogem-article-langs--rail`) and inline above `<article>` on
+  narrow viewports (`clogem-article-langs--inline`). Lists every available
+  variant of the article in `(config/lang-keys cfg)` order, including the
+  currently displayed variant, without `data-clogem-lang` so switching
+  article content language never overwrites the site display language."
+  [{:keys [cfg lang group] :as ctx} modifier-class]
+  (when (article-langs? ctx)
+    (let [avail (filter #(contains? (:variants group) %) (config/lang-keys cfg))
+          label (i18n/tr ctx :page/article-lang)]
+      [:nav (merge (pagefind ctx :data-pagefind-ignore)
+                   {:aria-label label
+                    :class (str "clogem-article-langs"
+                                (when modifier-class (str " " modifier-class)))})
+       [:div.clogem-article-langs__head
+        (icons/icon ctx :languages)
+        [:span.clogem-article-langs__title label]]
+       (into [:ul.clogem-article-langs__list]
+             (for [l avail
+                   :let [active? (= l lang)]]
+               [:li
+                [:a (cond-> {:class (str "clogem-article-langs__link" (when active? " is-active"))
+                             :href (href ctx (model/variant-url cfg group l))
+                             :hreflang (config/html-lang cfg l)
+                             :data-article-lang (name l)
+                             :data-article-html-lang (config/html-lang cfg l)
+                             :data-article-dir (name (or (:dir (config/locale cfg l)) :ltr))}
+                      active? (assoc :aria-current "true"))
+                 (lang-label ctx l)]]))])))
+
 (defn shell
   "The page body between navbar and footer: the sidebar tree when the page
-  has one, the main column, and the TOC bar when the page has headings.
-  `clogem-shell--wide`: a sidebar page whose TOC `:right-menu-bar false`
-  dropped."
+  has one, the main column, and the right-hand rail (article language
+  switcher and/or TOC bar). `clogem-shell--wide`: a sidebar page whose TOC
+  `:right-menu-bar false` dropped."
   [{:keys [cfg] :as ctx} main]
   (let [sb (sidebar ctx)
-        tc (toc ctx)]
+        tc (toc ctx)
+        al (when (right-menu-bar? cfg)
+             (article-lang-switcher ctx "clogem-article-langs--rail"))]
     [:div.clogem-shell (cond-> {:class (str/join " " (remove nil? [(when-not sb "clogem-shell--single")
                                                                    (when tc "clogem-shell--toc")
+                                                                   (when (and al (not tc)) "clogem-shell--rail")
                                                                    ;; P4-B2b.1: the TOC dropped by
                                                                    ;; `:right-menu-bar false`, its
                                                                    ;; room goes to the article from 80rem
@@ -711,28 +760,7 @@
                          (assoc :data-clogem-collapsed ""))
      sb
      main
-     tc]))
-
-(defn variant-bar
-  "Per-article language buttons — plain links between separate documents."
-  [{:keys [cfg lang group] :as ctx}]
-  (let [others (->> (config/lang-keys cfg)
-                    (filter #(and (not= % lang) (contains? (:variants group) %))))]
-    (when (seq others)
-      [:p.clogem-variants
-       (pagefind ctx :data-pagefind-ignore)
-       [:span (i18n/tr ctx :page/also-available
-                       {:lang (str/join ", " (map #(get-in cfg [:langs :locales % :label]) others))})]
-       (into [:span.clogem-variants__links]
-             (for [l others]
-               [:a {:href (href ctx (model/variant-url cfg group l))
-                    :hreflang (config/html-lang cfg l)
-                    ;; D-P3-13, §11.2 item 47: a language choice like the
-                    ;; switcher's — without it, under :redirect, the link to
-                    ;; the bare primary bounced straight back
-                    :data-clogem-lang (name l)}
-                ;; named as the switcher names it (2026-11-01)
-                (lang-label ctx l)]))])))
+     (if al [:div.clogem-rail al tc] tc)]))
 
 (defn pagination
   "Previous / `Page n of total` / next. `url-for` maps a page number to its
@@ -797,16 +825,25 @@
                        (str/includes? (str (:class (second %))) "clogem-code"))
                  (tree-seq sequential? seq content))))
 
+(defn- group-has-code?
+  "Does another variant of a multi-language article contain a fenced or raw
+  code block, so dynamic article-language switching needs `js/code.js`?"
+  [{:keys [group] :as ctx}]
+  (boolean
+   (and (article-langs? ctx)
+        (some #(re-find #"(?m)^ {0,3}(?:`{3,}|~{3,})|<pre\b" (str (:body %)))
+              (vals (:variants group))))))
+
 (defn code-head
   "§11.3 item 10: js/code.js and what it needs — the button's strings in
   the page's language and the sprite's `copy` and `check` icons — on a page
-  with a code block (`:has-code?` in `ctx`, set by whoever built the
-  page's content), unless :highlight :copy-button is false. The button
+  with a code block (`:has-code?` in `ctx`, or another variant of a
+  multi-language article), unless :highlight :copy-button is false. The button
   itself is created by the script, and only where the clipboard API
   exists, so a page without JS has no dead button, and neither Pagefind
   nor a feed has anything to index."
   [{:keys [cfg] :as ctx}]
-  (when (and (highlight/copy-button? cfg) (:has-code? ctx))
+  (when (and (highlight/copy-button? cfg) (or (:has-code? ctx) (group-has-code? ctx)))
     (list
      [:script {:type "application/json" :id "clogem-code-data"}
       (h/raw (script-json {:copy   (i18n/tr ctx :code/copy)
@@ -874,7 +911,7 @@
   (str "(function(){try{var p=localStorage.getItem(\"clogem-lang\"),"
        "d=JSON.parse(document.getElementById(\"clogem-lang-data\").textContent),"
        "a=d.alternates;"
-       "if(p&&p!==d.lang&&Object.prototype.hasOwnProperty.call(a,p))location.replace(a[p].url)}"
+       "if(!/[?&]variant=/.test(location.search)&&p&&p!==d.lang&&Object.prototype.hasOwnProperty.call(a,p))location.replace(a[p].url)}"
        "catch(e){}})();"))
 
 (defn lang-head
@@ -1234,8 +1271,8 @@
       (when (comments? ctx)
         [:script {:src (asset-href ctx "js/comments.js") :defer true}])
       ;; vendored vanilla scroll-spy (D-P2-9); no CDN, no deps — deferred,
-      ;; and only on a page that renders a TOC for it to spy on
-      (when (toc? ctx)
+      ;; on pages with a TOC or multi-language articles that may swap one in
+      (when (or (toc? ctx) (and (article-langs? ctx) (right-menu-bar? cfg)))
         [:script {:src (asset-href ctx "js/toc.js") :defer true}])
       (code-head ctx)
       ;; §11.3 item 14: LAST — the provider's script is the page's least

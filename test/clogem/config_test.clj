@@ -29,6 +29,8 @@
 (deftest defaults-are-applied
   (let [[cfg _] (with-site {})]
     (is (= :en (config/default-lang cfg)))
+    (is (= [:en :zh-Hant :zh-Hans :fr :de :es :pt :it :ms :ta] (config/lang-keys cfg))
+        "ten built-in languages, Traditional Chinese before Simplified Chinese")
     (is (= "content" (get-in cfg [:content :dir])))
     (is (true? (config/write-front-matter? cfg)))))
 
@@ -45,10 +47,10 @@
 (deftest priority-is-made-total
   (let [[cfg _] (with-site {:langs {:priority [:ta]}})]
     (is (= :ta (first (config/lang-keys cfg))))
-    (is (= 5 (count (config/lang-keys cfg))) "missing locales are appended")))
+    (is (= 10 (count (config/lang-keys cfg))) "missing locales are appended")))
 
 (deftest default-must-be-a-configured-locale
-  (let [[_ ds] (with-site {:langs {:default :fr}})]
+  (let [[_ ds] (with-site {:langs {:default :ja}})]
     (is (some #(re-find #":langs :default" (:message %)) (diag/errors ds)))))
 
 ;; ---------------------------------------------------------------------------
@@ -66,10 +68,10 @@
     (is (some #(re-find #"no :giscus mapping" (:message %)) (diag/errors ds)))))
 
 (deftest giscus-defaults-map-ms-and-ta-to-en
-  (is (= "en" (get-in config/default-locales [:ms :giscus])))
-  (is (= "en" (get-in config/default-locales [:ta :giscus])))
-  (is (= "zh-CN" (get-in config/default-locales [:zh-Hans :giscus])))
-  (is (= "zh-TW" (get-in config/default-locales [:zh-Hant :giscus])))
+  (is (= {:en "en" :zh-Hant "zh-TW" :zh-Hans "zh-CN"
+          :fr "fr" :de "de" :es "es" :pt "pt" :it "it"
+          :ms "en" :ta "en"}
+         (update-vals config/default-locales :giscus)))
   (testing "every default is one giscus actually routes"
     (doseq [[k v] config/default-locales]
       (is (contains? config/giscus-available-languages (:giscus v)) (str k)))))
@@ -196,7 +198,7 @@
   build."
   []
   (let [dir (fs/create-temp-dir {:prefix "clogem-badcfg"})]
-    (spit (fs/file dir "site.edn") (pr-str {:langs {:default :fr}}))
+    (spit (fs/file dir "site.edn") (pr-str {:langs {:default :ja}}))
     (fs/create-dirs (fs/path dir "content" "01.Guide"))
     (spit (fs/file (fs/path dir "content" "01.Guide" "01.a.md")) "# A\n\nbody\n")
     dir))
@@ -272,14 +274,28 @@
             asserted here instead (this is what catches a missing
             :container/theorem)"
     (let [[cfg _] (with-site {})
-          en (set (keys (clogem.i18n/theme-strings :en)))]
+          langs   (config/lang-keys cfg)
+          lang-ks (set langs)
+          en      (set (keys (clogem.i18n/theme-strings :en)))]
+      (is (= [:en :zh-Hant :zh-Hans :fr :de :es :pt :it :ms :ta] langs))
       (is (seq en))
-      (doseq [l (config/lang-keys cfg)]
-        (let [ks (set (keys (clogem.i18n/theme-strings l)))]
+      (is (contains? en :page/article-lang))
+      (doseq [l langs]
+        (let [m     (clogem.i18n/theme-strings l)
+              ks    (set (keys m))
+              names (:lang/names m)]
           (is (empty? (clojure.set/difference en ks))
               (str l " is missing " (pr-str (clojure.set/difference en ks))))
           (is (empty? (clojure.set/difference ks en))
-              (str l " has keys en lacks: " (pr-str (clojure.set/difference ks en)))))))))
+              (str l " has keys en lacks: " (pr-str (clojure.set/difference ks en))))
+          (is (and (string? (:page/article-lang m)) (not (str/blank? (:page/article-lang m))))
+              (str l " :page/article-lang"))
+          (is (= lang-ks (set (keys names)))
+              (str l " :lang/names must cover all 10 built-in languages"))
+          (is (every? #(and (string? %) (not (str/blank? %))) (vals names))
+              (str l " :lang/names values must be non-blank strings"))
+          (is (= 10 (count (set (vals names))))
+              (str l " :lang/names values must be 10 distinct strings")))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Phase 2 defaults and locale removal
@@ -296,8 +312,8 @@
 
 (deftest an-explicit-nil-removes-a-default-locale
   (testing "deep-merge lets nil win, and normalize-langs honours it — the only
-            way a site can have fewer than the five default languages"
-    (let [[cfg ds] (with-site {:langs {:locales {:zh-Hant nil :ms nil :ta nil}}})]
+            way a site can have fewer than the ten default languages"
+    (let [[cfg ds] (with-site {:langs {:locales {:zh-Hant nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}})]
       (is (= [:en :zh-Hans] (config/lang-keys cfg)))
       (is (nil? (config/lang-for-suffix cfg "ms")) "…so `01.Timing.ms.md` is a title again")
       (is (empty? (diag/errors ds))))))
@@ -307,7 +323,9 @@
 
 (deftest og-locales-default-to-language-territory
   (let [[cfg ds] (with-site {})]
-    (is (= {:en "en_US" :zh-Hans "zh_CN" :zh-Hant "zh_TW" :ms "ms_MY" :ta "ta_IN"}
+    (is (= {:en "en_US" :zh-Hant "zh_TW" :zh-Hans "zh_CN"
+            :fr "fr_FR" :de "de_DE" :es "es_ES" :pt "pt_PT" :it "it_IT"
+            :ms "ms_MY" :ta "ta_IN"}
            (into {} (map (fn [l] [l (config/og-locale cfg l)])) (config/lang-keys cfg))))
     (is (empty? (diag/errors ds))))
   (testing "D-P3-2: `zh_Hans` and a bare `en` are not Open Graph locales"
@@ -331,7 +349,7 @@
       (is (= [:ta :ms :en] (config/fallback-chain cfg :ta)))
       (is (empty? (diag/errors ds)))))
   (testing "D-P3-7: anything but configured languages and :site-default is a config error"
-    (doseq [bad [[:fr] [:site-default "en"] :en '(:en) [:zh-hans]]]
+    (doseq [bad [[:ja] [:site-default "en"] :en '(:en) [:zh-hans]]]
       (let [[cfg ds] (with-site {:i18n {:fallback bad}})]
         (is (some #(re-find #":i18n :fallback" (:message %)) (diag/errors ds)) (pr-str bad))
         (is (= [:site-default :en] (get-in cfg [:i18n :fallback])) "repaired to the default")))))
@@ -525,8 +543,14 @@
       (is (not-any? #(str/includes? % ":theme :blogger") ms))
       (is (not-any? #(str/includes? % ":theme :footer") ms))
       (is (some #(= ":theme :bodyBgImg is vdoing's spelling; clogem-press reads :theme :body-bg-img. It is ignored." %) ms))
-      (is (some #(= ":seo :indexnow :enabled true has no effect in 0.3.0; nothing is pushed to IndexNow." %) ms))
-      (is (= 3 (count ms)) (pr-str ms)))))
+      ;; Phase 5: :seo :indexnow is implemented and validated by check-indexnow!
+      ;; (no longer "has no effect") — here :key "k" is invalid, :site :url is
+      ;; missing, and :content :static-dir is missing (3 warnings)
+      (is (not-any? #(str/includes? % "has no effect") ms))
+      (is (some #(str/includes? % ":seo :indexnow :key") ms))
+      (is (some #(= ":seo :indexnow :enabled true requires :site :url." %) ms))
+      (is (some #(str/includes? % ":content :static-dir is not set") ms))
+      (is (= 5 (count ms)) (pr-str ms)))))
 
 (deftest unknown-keys-name-the-path-and-the-nearest-known-key
   (let [[_ ds] (with-site {:footr 1
@@ -682,3 +706,101 @@
   (is (= [":analytics :providr is not an analytics option and is ignored."
           ":i18n :fallbak is not an i18n option and is ignored."]
          (sort (warning-messages {:analytics {:providr :none} :i18n {:fallbak [:en]}})))))
+
+;; ---------------------------------------------------------------------------
+;; Phase 5 — IndexNow config validation
+
+(defn- with-site-files
+  "Create a temp site with `edn` as site.edn and extra `{rel-path content}` files,
+  then load its config."
+  [edn extra-files]
+  (let [dir (fs/create-temp-dir {:prefix "clogem-ix-cfg"})]
+    (spit (fs/file dir "site.edn") (pr-str edn))
+    (doseq [[rel content] extra-files
+            :let [f (fs/path dir rel)]]
+      (fs/create-dirs (fs/parent f))
+      (spit (fs/file f) content))
+    (try (diag/collecting (config/load-config (str dir)))
+         (finally (fs/delete-tree dir)))))
+
+(deftest indexnow-config-validation
+  (let [good-key "AbCd1234-efgh5678"]
+    (testing "disabled or nil :enabled is completely quiet"
+      (doseq [ix [{:enabled false :key nil}
+                  {:enabled false :key "bad"}
+                  {:enabled nil :key nil}]]
+        (let [[cfg ds] (with-site {:seo {:indexnow ix}})]
+          (is (empty? (diag/errors ds)))
+          (is (empty? (diag/warnings ds)) (pr-str ds))
+          (is (not (true? (get-in cfg [:seo :indexnow :enabled])))))))
+
+    (testing "non-boolean :enabled warns and repairs to false"
+      (let [[cfg ds] (with-site {:seo {:indexnow {:enabled "yes" :key good-key}}})]
+        (is (empty? (diag/errors ds)))
+        (is (= 1 (count (diag/warnings ds))) (pr-str ds))
+        (is (str/includes? (:message (first (diag/warnings ds))) ":seo :indexnow :enabled"))
+        (is (false? (get-in cfg [:seo :indexnow :enabled])))))
+
+    (testing "valid enabled config with matching <static-dir>/<key>.txt emits 0 warnings"
+      (let [[cfg ds] (with-site-files
+                       {:site {:url "https://example.com"}
+                        :content {:static-dir "public"}
+                        :seo {:indexnow {:enabled true :key good-key}}}
+                       {(str "public/" good-key ".txt") (str good-key "\n")})]
+        (is (empty? (diag/errors ds)))
+        (is (empty? (diag/warnings ds)) (pr-str ds))
+        (is (true? (get-in cfg [:seo :indexnow :enabled])))))
+
+    (testing "invalid or blank :key warns"
+      (doseq [bad-key [nil "" "short" "has spaces!" "bad_underscore"]]
+        (let [[_ ds] (with-site-files
+                       {:site {:url "https://example.com"}
+                        :content {:static-dir "public"}
+                        :seo {:indexnow {:enabled true :key bad-key}}}
+                       {})
+              ws (mapv :message (diag/warnings ds))]
+          (is (empty? (diag/errors ds)))
+          (is (= 1 (count ws)) (pr-str [bad-key ws]))
+          (is (str/includes? (first ws) ":seo :indexnow :key")))))
+
+    (testing "missing :site :url warns"
+      (let [[_ ds] (with-site-files
+                     {:content {:static-dir "public"}
+                      :seo {:indexnow {:enabled true :key good-key}}}
+                     {(str "public/" good-key ".txt") good-key})
+            ws (mapv :message (diag/warnings ds))]
+        (is (empty? (diag/errors ds)))
+        (is (= [":seo :indexnow :enabled true requires :site :url."] ws))))
+
+    (testing "missing :content :static-dir warns"
+      (let [[_ ds] (with-site {:site {:url "https://example.com"}
+                               :seo {:indexnow {:enabled true :key good-key}}})
+            ws (mapv :message (diag/warnings ds))]
+        (is (empty? (diag/errors ds)))
+        (is (= 1 (count ws)) (pr-str ws))
+        (is (str/includes? (first ws) (str good-key ".txt")))
+        (is (str/includes? (first ws) ":content :static-dir"))))
+
+    (testing "missing <static-dir>/<key>.txt warns with expected path and key"
+      (let [[_ ds] (with-site-files
+                     {:site {:url "https://example.com"}
+                      :content {:static-dir "public"}
+                      :seo {:indexnow {:enabled true :key good-key}}}
+                     {"public/.keep" ""})
+            ws (mapv :message (diag/warnings ds))]
+        (is (empty? (diag/errors ds)))
+        (is (= 1 (count ws)) (pr-str ws))
+        (is (str/includes? (first ws) (str good-key ".txt")))
+        (is (str/includes? (first ws) good-key))))
+
+    (testing "mismatched <static-dir>/<key>.txt warns with expected path and key"
+      (let [[_ ds] (with-site-files
+                     {:site {:url "https://example.com"}
+                      :content {:static-dir "public"}
+                      :seo {:indexnow {:enabled true :key good-key}}}
+                     {(str "public/" good-key ".txt") "different-key-9999\n"})
+            ws (mapv :message (diag/warnings ds))]
+        (is (empty? (diag/errors ds)))
+        (is (= 1 (count ws)) (pr-str ws))
+        (is (str/includes? (first ws) (str good-key ".txt")))
+        (is (str/includes? (first ws) good-key))))))

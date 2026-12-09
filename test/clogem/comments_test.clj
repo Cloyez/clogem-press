@@ -20,6 +20,11 @@
   {"01.Guide/01.t.md"         "---\ntitle: T\ndate: \"2026-02-01 00:00:00\"\npermalink: /pages/t00001/\n---\n\nBody.\n"
    "01.Guide/01.t.zh-Hans.md" (variant "简")
    "01.Guide/01.t.zh-Hant.md" (variant "繁")
+   "01.Guide/01.t.fr.md"      (variant "Titre")
+   "01.Guide/01.t.de.md"      (variant "Titel")
+   "01.Guide/01.t.es.md"      (variant "Título")
+   "01.Guide/01.t.pt.md"      (variant "Título PT")
+   "01.Guide/01.t.it.md"      (variant "Titolo")
    "01.Guide/01.t.ms.md"      (variant "Tajuk")
    "01.Guide/01.t.ta.md"      (variant "தலைப்பு")
    ;; the primary says no: no variant gets a widget
@@ -74,8 +79,15 @@
 (deftest every-variant-opens-the-same-thread
   (with-built corpus site
     (fn [out]
-      (doseq [[uri lang] [["/pages/t00001/" "en"] ["/zh-Hans/pages/t00001/" "zh-CN"]
-                          ["/zh-Hant/pages/t00001/" "zh-TW"] ["/ms/pages/t00001/" "en"]
+      (doseq [[uri lang] [["/pages/t00001/" "en"]
+                          ["/zh-Hant/pages/t00001/" "zh-TW"]
+                          ["/zh-Hans/pages/t00001/" "zh-CN"]
+                          ["/fr/pages/t00001/" "fr"]
+                          ["/de/pages/t00001/" "de"]
+                          ["/es/pages/t00001/" "es"]
+                          ["/pt/pages/t00001/" "pt"]
+                          ["/it/pages/t00001/" "it"]
+                          ["/ms/pages/t00001/" "en"]
                           ["/ta/pages/t00001/" "en"]]
               :let [h (html out uri) tags (giscus-tags h)]]
         (testing uri
@@ -274,27 +286,42 @@
       (is (str/includes? css "\n.theme-mode-read {"))
       (is (not (str/includes? css "body.theme-mode-"))))))
 
+(defn- find-python3
+  "A working Python 3 executable on PATH (skipping Windows' Microsoft Store
+  `python3` alias stub, which exits 9009)."
+  []
+  (some (fn [exe]
+          (when-let [bin (some-> (fs/which exe) str)]
+            (let [{:keys [exit out]} (try (p/shell {:out :string :err :string :continue true} bin "--version")
+                                          (catch Exception _ {:exit 1}))]
+              (when (and (zero? exit) (str/starts-with? (str out) "Python 3"))
+                bin))))
+        ["python3" "python"]))
+
 (defn- check-giscus
   "Run .github/scripts/check_giscus.py over `out`: [exit-code output]."
-  [out]
+  [py out]
   (let [r (p/shell {:out :string :err :string :continue true}
-                   "python3" ".github/scripts/check_giscus.py" (str out) "/"
-                   "en=en" "zh-Hans=zh-CN" "zh-Hant=zh-TW" "ms=en" "ta=en")]
+                   py ".github/scripts/check_giscus.py" (str out) "/"
+                   "en=en" "zh-Hant=zh-TW" "zh-Hans=zh-CN"
+                   "fr=fr" "de=de" "es=es" "pt=pt" "it=it"
+                   "ms=en" "ta=en")]
     [(:exit r) (str (:out r) (:err r))]))
 
 (deftest check-giscus-accepts-an-identity-with-comments-off
   (testing "CI's one-thread-per-identity check: a group with no script on any
             variant is `comment: false` on the primary and passes; a group
             where only some variants carry one still fails"
-    (if-not (fs/which "python3")
-      (is (nil? (System/getenv "CI")) "python3 is required on CI")
+    (if-let [py (find-python3)]
       (with-built corpus site
         (fn [out]
-          (let [[code msg] (check-giscus out)]
+          (let [[code msg] (check-giscus py out)]
             (is (zero? code) msg)
             (is (str/includes? msg "1 with comments off") msg))
           (let [f (fs/file out "zh-Hans" "pages" "t00001" "index.html")]
             (spit f (str/replace (slurp f) #"<script [^>]*src=\"https://giscus\.app/client\.js\"[^>]*></script>" ""))
-            (let [[code msg] (check-giscus out)]
+            (let [[code msg] (check-giscus py out)
+                  norm (cond-> msg (= "\\" java.io.File/separator) (str/replace "\\" "/"))]
               (is (not (zero? code)))
-              (is (str/includes? msg "zh-Hans/pages/t00001/index.html: 0 giscus scripts, expected exactly one") msg))))))))
+              (is (str/includes? norm "zh-Hans/pages/t00001/index.html: 0 giscus scripts, expected exactly one") msg)))))
+      (is (nil? (System/getenv "CI")) "python3 is required on CI"))))

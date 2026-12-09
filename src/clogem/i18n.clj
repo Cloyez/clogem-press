@@ -194,7 +194,7 @@
 
 (def ^:private theme-langs
   "The languages the theme ships string files for."
-  [:en :zh-Hans :zh-Hant :ms :ta])
+  [:en :zh-Hant :zh-Hans :fr :de :es :pt :it :ms :ta])
 
 (defn theme-keys
   "Every key some theme string file defines."

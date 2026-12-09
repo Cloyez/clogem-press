@@ -448,7 +448,8 @@
 ;; ---------------------------------------------------------------------------
 ;; Temp sites
 
-(def ^:private one-lang {:langs {:locales {:zh-Hans nil :zh-Hant nil :ms nil :ta nil}}})
+(def ^:private one-lang
+  {:langs {:locales {:zh-Hant nil :zh-Hans nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}})
 
 (def ^:private a-toc-article
   "---\ntitle: T\ndate: \"2026-02-01 00:00:00\"\npermalink: /pages/t00001/\n---\n\n# T\n\n## Alpha\n\nbody\n")
@@ -490,8 +491,8 @@
         (is (empty? (diag/errors ds)) (pr-str (diag/errors ds)))
         (assoc (into {}
                      (for [p (fs/glob dist "**.html")]
-                       [(str (fs/relativize dist p)) (slurp (fs/file p))]))
-               :clogem/dist (set (map #(str (fs/relativize dist %)) (fs/glob dist "**")))
+                       [(str/replace (str (fs/relativize dist p)) "\\" "/") (slurp (fs/file p))]))
+               :clogem/dist (set (map #(str/replace (str (fs/relativize dist %)) "\\" "/") (fs/glob dist "**")))
                :clogem/warnings (into (mapv :message (diag/warnings ds))
                                       (map second (re-seq #"(?m)^warning: (.*)$" (str err))))))
       (finally (fs/delete-tree dir)))))
@@ -594,7 +595,8 @@
 
 (deftest languages-and-the-base
   (let [ps (build-temp {:site {:title "S" :base "/my docs/"}
-                        :langs {:priority [:en :zh-Hans :zh-Hant] :locales {:ms nil :ta nil}}
+                        :langs {:priority [:en :zh-Hans :zh-Hant]
+                                :locales {:fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}
                         :search {:provider :none}
                         :theme {:html-modules {:page-t {:en "<a href=\"{{base}}a/\">en</a>" :zh-Hans ""}}}}
                        {"index.md" "# Home\n" "01.Guide/01.t.md" a-toc-article
@@ -608,7 +610,8 @@
       (is (str/includes? (ps "zh-Hant/pages/t00001/index.html") "<a href=\"/my%20docs/a/\">en</a>")))))
 
 (deftest a-language-off-the-chain-gets-nothing
-  (let [ps (build-temp (assoc one-lang :langs {:priority [:en :zh-Hans] :locales {:zh-Hant nil :ms nil :ta nil}}
+  (let [ps (build-temp (assoc one-lang :langs {:priority [:en :zh-Hans]
+                                               :locales {:zh-Hant nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}
                               :theme {:html-modules {:page-t {:zh-Hans "<p>m-page-t</p>"}}})
                        {"index.md" "# Home\n" "01.Guide/01.t.md" a-toc-article
                         "01.Guide/01.t.zh-Hans.md" (str/replace a-toc-article "title: T" "title: T 简")})]
@@ -648,8 +651,8 @@
         (diag/collecting ((requiring-resolve 'clogem.render/build!) cfg model))
         {:pages (into (sorted-map)
                       (for [p (fs/glob out "**.html")]
-                        [(str (fs/relativize out p)) (slurp (fs/file p))]))
-         :files (set (map #(str (fs/relativize out %)) (fs/glob out "**")))})
+                        [(str/replace (str (fs/relativize out p)) "\\" "/") (slurp (fs/file p))]))
+         :files (set (map #(str/replace (str (fs/relativize out %)) "\\" "/") (fs/glob out "**")))})
       (finally (fs/delete-tree out)))))
 
 (deftest with-search-on-every-wrapper-is-ignored-by-pagefind
@@ -787,7 +790,8 @@
       (is (not (str/includes? (ps "404.html") "clogem-window")))
       (is (not (str/includes? (ps "404.html") "window.js"))))
     (testing "the close button is named in the page's language"
-      (let [zh (build-temp (assoc one-lang :langs {:priority [:en :zh-Hans] :locales {:zh-Hant nil :ms nil :ta nil}}
+      (let [zh (build-temp (assoc one-lang :langs {:priority [:en :zh-Hans]
+                                                   :locales {:zh-Hant nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}
                                   :theme {:html-modules {:window-lb "<p>w</p>"}})
                            {"index.md" "# Home\n" "index.zh-Hans.md" "# 首页\n"})]
         (is (= "关闭" (second (re-find close-re (zh "zh-Hans/index.html")))))
@@ -799,7 +803,8 @@
                         "<div class=\"clogem-module clogem-module--window-rb\"><p>w</p></div></div></body></html>"))))
 
 (deftest window-js-ships-and-is-linked-only-where-a-window-renders
-  (let [per-lang (build-temp (assoc one-lang :langs {:priority [:en :zh-Hans] :locales {:zh-Hant nil :ms nil :ta nil}}
+  (let [per-lang (build-temp (assoc one-lang :langs {:priority [:en :zh-Hans]
+                                                     :locales {:zh-Hant nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}
                                     :theme {:html-modules {:window-lb {:en "<p>w</p>" :zh-Hans ""}}})
                              {"index.md" "# Home\n" "index.zh-Hans.md" "# 首页\n"
                               "01.Guide/01.t.md" a-toc-article})]

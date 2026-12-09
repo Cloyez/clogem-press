@@ -9,6 +9,7 @@
  :page/next            "下一篇"
  :page/edit            "编辑此页"
  :page/toc             "本页目录"
+ :page/article-lang    "文章语言"
  :page/also-available  "另有 {{lang}} 版本"
  :page/fallback-notice "当前显示的是{{lang}}版本 — 尚未翻译"
  :index/categories     "分类"
@@ -104,7 +105,12 @@
  ;; 语言列表（2026-11-01）：其他语言写作它自己的 :label，后接括号里本文件给它的
  ;; 名称，例如 "English (英文)"（见 en.edn）。
  :lang/names                  {:en      "英文"
-                               :zh-Hans "简体中文"
                                :zh-Hant "繁体中文"
+                               :zh-Hans "简体中文"
+                               :fr      "法文"
+                               :de      "德文"
+                               :es      "西班牙文"
+                               :pt      "葡萄牙文"
+                               :it      "意大利文"
                                :ms      "马来文"
                                :ta      "泰米尔文"}}

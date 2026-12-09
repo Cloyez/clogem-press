@@ -808,9 +808,11 @@
 
 (deftest a-one-language-site-has-no-switcher
   (let [[m uris html] (temp-tree {"01.Guide/01.t.md" a-tree}
-                                 {:langs {:locales {:zh-Hans nil :zh-Hant nil :ms nil :ta nil}}})]
+                                 {:langs {:locales {:zh-Hant nil :zh-Hans nil
+                                                    :fr nil :de nil :es nil :pt nil :it nil
+                                                    :ms nil :ta nil}}})]
     (is (= [:en] (config/lang-keys (:cfg m))))
-    (is (not-any? #(re-find #"^/(zh-Hans|zh-Hant|ms|ta)/" %) uris))
+    (is (not-any? #(re-find #"^/(zh-Hant|zh-Hans|fr|de|es|pt|it|ms|ta)/" %) uris))
     (is (not (str/includes? (html "/pages/t00001/") "clogem-langs")))))
 
 (deftest a-dangling-nav-permalink-is-base-only-and-a-doctor-warning
@@ -1045,27 +1047,38 @@
             (is (re-find #"malformed YAML" (str (:message (first errs)))) rel)
             (is (str/ends-with? (str (:path (first errs))) (last (str/split rel #"/"))) rel)))))))
 
+(defn- case-sensitive-fs?
+  []
+  (let [d (fs/create-temp-dir {:prefix "clogem-case"})]
+    (try
+      (spit (fs/file d "a") "a")
+      (not (fs/exists? (fs/path d "A")))
+      (finally (fs/delete-tree d)))))
+
 (deftest two-spellings-of-one-language-are-an-error
-  (testing "fix C: index.zh-Hant.md beside index.ZH-HANT.md is an analyse error naming both"
-    (with-cli-site {"01.Guide/01.t.md" a-tree
-                    "index.zh-Hant.md" "---\n---\n\nCANONICAL\n"
-                    "index.ZH-HANT.md" "---\n---\n\nUPPER\n"}
-      (fn [dir out]
-        (let [errs (doctor-errors dir)]
-          (is (= 1 (count errs)) (pr-str (map :message errs)))
-          (is (re-find #"two files claim to be the zh-Hant version of index\.md: index\.zh-Hant\.md and index\.ZH-HANT\.md"
-                       (str (:message (first errs))))))
-        (let [e (build-fails dir out true)]
-          (is (= 1 (:babashka/exit (ex-data e))))
-          (is (not (fs/exists? out)))))))
-  (testing "…the same for @pages/"
-    (with-cli-site {"01.Guide/01.t.md" a-tree
-                    "@pages/tagsPage.ms.md" "---\ntitle: A\n---\n"
-                    "@pages/tagsPage.MS.md" "---\ntitle: B\n---\n"}
-      (fn [dir _]
-        (let [errs (doctor-errors dir)]
-          (is (= 1 (count errs)))
-          (is (re-find #"@pages/tagsPage\.ms\.md and @pages/tagsPage\.MS\.md" (str (:message (first errs))))))))))
+  (if-not (case-sensitive-fs?)
+    (println "two-spellings-of-one-language-are-an-error: skipped on case-insensitive filesystem")
+    (do
+      (testing "fix C: index.zh-Hant.md beside index.ZH-HANT.md is an analyse error naming both"
+        (with-cli-site {"01.Guide/01.t.md" a-tree
+                        "index.zh-Hant.md" "---\n---\n\nCANONICAL\n"
+                        "index.ZH-HANT.md" "---\n---\n\nUPPER\n"}
+          (fn [dir out]
+            (let [errs (doctor-errors dir)]
+              (is (= 1 (count errs)) (pr-str (map :message errs)))
+              (is (re-find #"two files claim to be the zh-Hant version of index\.md: index\.zh-Hant\.md and index\.ZH-HANT\.md"
+                           (str (:message (first errs))))))
+            (let [e (build-fails dir out true)]
+              (is (= 1 (:babashka/exit (ex-data e))))
+              (is (not (fs/exists? out)))))))
+      (testing "…the same for @pages/"
+        (with-cli-site {"01.Guide/01.t.md" a-tree
+                        "@pages/tagsPage.ms.md" "---\ntitle: A\n---\n"
+                        "@pages/tagsPage.MS.md" "---\ntitle: B\n---\n"}
+          (fn [dir _]
+            (let [errs (doctor-errors dir)]
+              (is (= 1 (count errs)))
+              (is (re-find #"@pages/tagsPage\.ms\.md and @pages/tagsPage\.MS\.md" (str (:message (first errs))))))))))))
 
 (deftest the-all-count-equals-the-rows-it-lists
   (testing "fix D: 5 articles, 2 tagged — \"All\" counts the 5 rows the overview lists"
@@ -1327,7 +1340,7 @@
           (is (nil? (canonical html)))
           (is (empty? (hreflangs html)))
           (is (= ["en_US"] (metas "og:locale" html)) "H: og:locale names a language, not a URL")
-          (is (= #{"zh_CN" "zh_TW" "ms_MY" "ta_IN"}
+          (is (= #{"zh_TW" "zh_CN" "fr_FR" "de_DE" "es_ES" "pt_PT" "it_IT" "ms_MY" "ta_IN"}
                  (set (metas "og:locale:alternate" (slurp (fs/file out "index.html")))))
               "…and so does og:locale:alternate")
           (is (not (str/includes? html "application/atom+xml"))))
@@ -1479,10 +1492,11 @@
     (with-strings {"en" {:site/banner "Hi"} "ta" {:site/banner "வணக்கம்"}}
       (fn [dir _]
         (let [ws (filter #(re-find #"site-added" %) (map :message (doctor-warnings dir)))]
-          (is (= ["site-added UI string key `:site/banner` is defined in i18n/en.edn, i18n/ta.edn but missing for zh-Hans, zh-Hant, ms."]
+          (is (= ["site-added UI string key `:site/banner` is defined in i18n/en.edn, i18n/ta.edn but missing for zh-Hant, zh-Hans, fr, de, es, pt, it, ms."]
                  ws))))))
   (testing "a complete site-added key and theme overrides are quiet"
-    (with-strings (into {} (for [l ["en" "zh-Hans" "zh-Hant" "ms" "ta"]] [l {:site/banner "x" :page/toc "y"}]))
+    (with-strings (into {} (for [l ["en" "zh-Hant" "zh-Hans" "fr" "de" "es" "pt" "it" "ms" "ta"]]
+                             [l {:site/banner "x" :page/toc "y"}]))
       (fn [dir _]
         (is (empty? (doctor-warnings dir)))))))
 

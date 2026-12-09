@@ -13,7 +13,7 @@
             [clogem.scan :as scan]))
 
 (def cfg
-  "Built-in defaults: all five languages, :en default. No site.edn is read."
+  "Built-in defaults: all ten languages, :en default. No site.edn is read."
   (first (diag/collecting (config/load-config "test/fixtures/__no_such_site__"))))
 
 (defn- parse [fname] (scan/parse-filename cfg fname))
@@ -32,6 +32,12 @@
            ["01.a.ZH-hAnS.md"        1  "a"           :zh-Hans]
            ["01.a.ta.md"             1  "a"           :ta]
            ["01.a.TA.md"             1  "a"           :ta]
+           ["01.a.fr.md"             1  "a"           :fr]
+           ["01.a.FR.md"             1  "a"           :fr]
+           ["01.a.de.md"             1  "a"           :de]
+           ["01.a.es.md"             1  "a"           :es]
+           ["01.a.pt.md"             1  "a"           :pt]
+           ["01.a.it.md"             1  "a"           :it]
            ;; numbers need not be consecutive, and gaps are recommended
            ["30.deep.md"             30 "deep"        nil]
            ;; a dotted title survives intact
@@ -47,16 +53,18 @@
         (is (= lang  (:lang r))  (str fname " → lang"))))))
 
 (deftest design-6-1-worked-error-rows
-  (testing "the table's error rows, with the suggestion each names"
-    (doseq [[fname suggestion] [["01.article.zh-Hanz.md"    "zh-Hans"]
+  (testing "the table's error rows, with the suggestion each names
+            (ties break toward the earliest in :langs :priority — now zh-Hant)"
+    (doseq [[fname suggestion] [["01.article.zh-Hanz.md"    "zh-Hant"]
                                 ["01.article.en-us.md"      "en"]
                                 ["01.article.ta-IN.md"      "ta"]
-                                ["01.article.zh-han.md"     "zh-Hans"]
-                                ["01.article.zh-hsna.md"    "zh-Hans"]
+                                ["01.article.zh-han.md"     "zh-Hant"]
+                                ["01.article.zh-hsna.md"    "zh-Hant"]
+                                ["01.article.zhhans.md"     "zh-Hans"]
                                 ["01.article.zh-hant-hk.md" "zh-Hant"]
                                 ;; 0.1.1: all-caps authors (§6.1 lists ZH-HANS as valid)
                                 ["01.article.ZH-HANT-HK.md" "zh-Hant"]
-                                ["01.article.ZH-HSNA.md"    "zh-Hans"]
+                                ["01.article.ZH-HSNA.md"    "zh-Hant"]
                                 ["01.article.EN-NZ.md"      "en"]]]
       (let [r (parse fname)]
         (is (:error r) fname)
@@ -74,7 +82,7 @@
     (let [r (parse "01.article.zh-Hanz.md")]
       (is (:error r))
       (is (re-find #"zh-Hanz" (:error r)))
-      (is (re-find #"did you mean `zh-Hans`" (:hint r))
+      (is (re-find #"did you mean `zh-Hant`" (:hint r))
           "the suggestion is the whole point — a bare error would be worse than a warning")))
 
   (testing "the confusables set derived from :langs (no hyphen needed)"
@@ -120,16 +128,29 @@
         "a lower-case script typo, distance 2 from zh-Hans, so rule (b) never caught it")
     (doseq [fname ["01.a.zh-hant-hk.md" "01.a.zh-hans-sg.md" "01.a.zh-Hans-sg.md"]]
       (is (:error (parse fname)) (str fname " — a configured script anchors the region case-insensitively")))
-    (is (nil? (:error (parse "01.a.fr-CA.md"))) "`fr` is not a configured primary, so it is a title")
+    (doseq [[fname want] [["01.a.fr-CA.md" "fr"]
+                          ["01.a.de-AT.md" "de"]
+                          ["01.a.it-CH.md" "it"]
+                          ["01.a.es-MX.md" "es"]
+                          ["01.a.es-AR.md" "es"]
+                          ["01.a.pt-BR.md" "pt"]]]
+      (let [r (parse fname)]
+        (is (:error r) fname)
+        (is (re-find (re-pattern (str "did you mean `" want "`")) (str (:hint r))) fname)))
+    (is (:error (parse "01.a.es-419.md")) "3-digit region near-miss for es")
+    (is (nil? (:error (parse "01.a.ja-JP.md"))) "`ja` is not a configured primary, so it is a title")
     (is (nil? (:error (parse "01.a.en-passant.md"))) "`passant` is neither script- nor region-shaped"))
   (testing "the suggestion still names the intended code"
     (is (re-find #"did you mean `ta`" (:hint (parse "01.article.ta-IN.md"))))
-    (is (re-find #"did you mean `zh-Hans`" (:hint (parse "01.article.zh-han.md"))))))
+    (is (re-find #"did you mean `zh-Hant`" (:hint (parse "01.article.zh-han.md"))))
+    (is (re-find #"did you mean `zh-Hans`" (:hint (parse "01.article.zhhans.md"))))))
 
 (deftest rule-c-reads-the-original-case
   (testing "fix 8: ordinary lower-case hyphenated titles are not language tags"
     (doseq [[fname title] [["01.en-dash.md" "en-dash"] ["01.ta-da.md" "ta-da"]
                            ["01.ms-word.md" "ms-word"] ["01.en-bloc.md" "en-bloc"]
+                           ["01.de-facto.md" "de-facto"] ["01.es-modules.md" "es-modules"]
+                           ["01.it-ops.md" "it-ops"]
                            ["01.a.en-dash.md" "a.en-dash"] ["01.zh-dash.md" "zh-dash"]]]
       (let [r (parse fname)]
         (is (nil? (:error r)) (str fname ": " (:error r)))

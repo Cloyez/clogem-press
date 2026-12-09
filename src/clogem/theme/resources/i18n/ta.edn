@@ -11,6 +11,7 @@
  :page/next            "அடுத்தது"
  :page/edit            "இந்தப் பக்கத்தைத் திருத்து"
  :page/toc             "இந்தப் பக்கத்தில்"
+ :page/article-lang    "கட்டுரை மொழி"
  :page/also-available  "{{lang}} மொழியிலும் உள்ளது"
  :page/fallback-notice "{{lang}} மொழியில் காட்டப்படுகிறது — இன்னும் மொழிபெயர்க்கப்படவில்லை"
  :index/categories     "பிரிவுகள்"
@@ -117,7 +118,12 @@
  ;; The language lists (2026-11-01; see en.edn). Awaiting native review
  ;; (CHANGELOG, Unreleased, "Needs native review").
  :lang/names                  {:en      "ஆங்கிலம்"
-                               :zh-Hans "எளிதாக்கப்பட்ட சீனம்"
                                :zh-Hant "பாரம்பரிய சீனம்"
+                               :zh-Hans "எளிதாக்கப்பட்ட சீனம்"
+                               :fr      "பிரெஞ்சு"
+                               :de      "ஜெர்மன்"
+                               :es      "ஸ்பானிஷ்"
+                               :pt      "போர்த்துகீசியம்"
+                               :it      "இத்தாலியன்"
                                :ms      "மலாய்"
                                :ta      "தமிழ்"}}

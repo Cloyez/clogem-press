@@ -281,8 +281,8 @@
 ;; ---------------------------------------------------------------------------
 ;; Temp sites
 
-(def ^:private one-lang {:langs {:locales {:zh-Hans nil :zh-Hant nil :ms nil :ta nil}}})
-(def ^:private two-langs {:langs {:priority [:en :zh-Hans] :locales {:zh-Hant nil :ms nil :ta nil}}})
+(def ^:private one-lang {:langs {:locales {:zh-Hans nil :zh-Hant nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}})
+(def ^:private two-langs {:langs {:priority [:en :zh-Hans] :locales {:zh-Hant nil :fr nil :de nil :es nil :pt nil :it nil :ms nil :ta nil}}})
 
 (defn- article
   ([permalink date] (article permalink date "T"))
@@ -310,8 +310,8 @@
         (is (not (str/includes? (str err) "error:")) (str err))
         {:pages (into (sorted-map)
                       (for [p (fs/glob dist "**.html")]
-                        [(str (fs/relativize dist p)) (slurp (fs/file p))]))
-         :dist (set (map #(str (fs/relativize dist %)) (fs/glob dist "**")))
+                        [(str/replace (str (fs/relativize dist p)) "\\" "/") (slurp (fs/file p))]))
+         :dist (set (map #(str/replace (str (fs/relativize dist %)) "\\" "/") (fs/glob dist "**")))
          :sprite (slurp (fs/file dist "clogem" "icons.svg"))
          :css (when (fs/exists? (fs/path dist "clogem" "css" "identity.css"))
                 (slurp (fs/file dist "clogem" "css" "identity.css")))
@@ -837,8 +837,8 @@
         (diag/collecting ((requiring-resolve 'clogem.render/build!) cfg model))
         {:pages (into (sorted-map)
                       (for [p (fs/glob out "**.html")]
-                        [(str (fs/relativize out p)) (slurp (fs/file p))]))
-         :files (set (map #(str (fs/relativize out %)) (fs/glob out "**")))})
+                        [(str/replace (str (fs/relativize out p)) "\\" "/") (slurp (fs/file p))]))
+         :files (set (map #(str/replace (str (fs/relativize out %)) "\\" "/") (fs/glob out "**")))})
       (finally (fs/delete-tree out)))))
 
 (deftest the-demo-shows-the-identity

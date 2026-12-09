@@ -30,7 +30,7 @@
 ;; Defaults
 
 (def default-locales
-  "The five languages of DESIGN.md §6. `:giscus` is mandatory rather than
+  "The ten built-in languages of DESIGN.md §6. `:giscus` is mandatory rather than
   decorative: giscus routes `data-lang` into the widget's iframe URL, so an
   unroutable value 404s the widget rather than falling back (§6.8, V12). Neither
   `ms` nor `ta` is in giscus's availableLanguages, so both MUST map to `en`.
@@ -39,8 +39,13 @@
   and Facebook's locale list has no script-subtag forms, so zh-Hans and zh-Hant
   map to the territories whose script they use, not to `zh_Hans`/`zh_Hant`."
   {:en      {:label "English"       :html-lang "en"      :giscus "en"    :dir :ltr :og "en_US"}
-   :zh-Hans {:label "简体中文"       :html-lang "zh-Hans" :giscus "zh-CN" :dir :ltr :og "zh_CN"}
    :zh-Hant {:label "繁體中文"       :html-lang "zh-Hant" :giscus "zh-TW" :dir :ltr :og "zh_TW"}
+   :zh-Hans {:label "简体中文"       :html-lang "zh-Hans" :giscus "zh-CN" :dir :ltr :og "zh_CN"}
+   :fr      {:label "Français"      :html-lang "fr"      :giscus "fr"    :dir :ltr :og "fr_FR"}
+   :de      {:label "Deutsch"       :html-lang "de"      :giscus "de"    :dir :ltr :og "de_DE"}
+   :es      {:label "Español"       :html-lang "es"      :giscus "es"    :dir :ltr :og "es_ES"}
+   :pt      {:label "Português"     :html-lang "pt"      :giscus "pt"    :dir :ltr :og "pt_PT"}
+   :it      {:label "Italiano"      :html-lang "it"      :giscus "it"    :dir :ltr :og "it_IT"}
    :ms      {:label "Bahasa Melayu" :html-lang "ms"      :giscus "en"    :dir :ltr :og "ms_MY"}
    :ta      {:label "தமிழ்"          :html-lang "ta"      :giscus "en"    :dir :ltr :og "ta_IN"}})
 
@@ -78,7 +83,7 @@
   {:site    {:title "clogem-press site" :url "" :base "/"}
    :generator {}
    :langs   {:default  :en
-             :priority [:en :zh-Hans :zh-Hant :ms :ta]
+             :priority [:en :zh-Hant :zh-Hans :fr :de :es :pt :it :ms :ta]
              :locales  default-locales}
    :i18n    {:strings-dir "i18n"
              :prefix-default? false
@@ -149,7 +154,7 @@
   [{:keys [default priority locales] :as langs}]
   (let [;; deep-merge lets an explicit nil win, so `{:locales {:ms nil}}`
         ;; REMOVES a default locale — the only way a site can have fewer
-        ;; than the five defaults
+        ;; than the ten defaults
         locales  (into {}
                        (comp (remove (fn [[_ v]] (nil? v)))
                              (map (fn [[k v]] [k (merge {:dir :ltr
@@ -837,19 +842,6 @@
          (doseq [k (sort-by str (keys m))]
            (check-keys! (get m k) (conj path k))))))
    nil))
-
-(defn- check-no-effect!
-  "Settings config.example.edn documents whose implementation is still to
-  come: set to anything but their default, they warn that they have no
-  effect in this version rather than being silently ignored. Only
-  `:seo :indexnow` is left (htmlModules is P4-E1b's `check-html-modules!`)."
-  [cfg]
-  (let [v (generator-version)]
-    (when (true? (get-in cfg [:seo :indexnow :enabled]))
-      (diag/warn! nil (str ":seo :indexnow :enabled true has no effect in " v
-                           "; nothing is pushed to IndexNow.")
-                  "The IndexNow push is planned for Phase 5 (DESIGN.md §8).")))
-  cfg)
 
 (defn- check-comments-keys!
   "A `:mapping` other than :permalink is a warning: it asks for a thread
@@ -1752,7 +1744,7 @@
 ;; off: 0.2.0 accepted (and ignored) all three, so a site that set one must
 ;; not start failing.
 
-(declare site-url-root site-host)
+(declare site-url-root site-host static-dir)
 
 (def analytics-providers
   "`:analytics :provider` values (D-13)."
@@ -1946,6 +1938,70 @@
               (assoc-in cfg [:content :static-dir] nil))
           (assoc-in cfg [:content :static-dir] s))))))
 
+(def ^:private indexnow-key-re
+  "IndexNow key grammar (kept local so `clogem.config` does not depend on
+  `clogem.indexnow`, which requires `clogem.config`): 8 to 128 ASCII letters,
+  digits, or hyphens."
+  #"^[A-Za-z0-9-]{8,128}$")
+
+(defn- check-indexnow!
+  "Phase 5 (§6.10, §8): `:seo :indexnow`. Under `:enabled` nil or false, nothing
+  is read and nothing is said. A non-boolean `:enabled` warns and switches
+  IndexNow off. When `:enabled` is true, validates `:key`, `:site :url` (with
+  a host), and `<static-dir>/<key>.txt`; runs after `check-static-dir!` so
+  `(static-dir cfg)` reflects the validated path."
+  [cfg]
+  (let [ix      (get-in cfg [:seo :indexnow])
+        enabled (when (map? ix) (:enabled ix))]
+    (cond
+      (or (nil? enabled) (false? enabled))
+      cfg
+
+      (not (boolean? enabled))
+      (do (diag/warn! nil (str ":seo :indexnow :enabled is " (pr-str enabled)
+                               ", but it must be true or false; IndexNow is off.")
+                      "Set :seo :indexnow :enabled to true or false.")
+          (assoc-in cfg [:seo :indexnow :enabled] false))
+
+      :else
+      (let [k          (:key ix)
+            valid-key? (and (string? k) (boolean (re-matches indexnow-key-re k)))
+            sdir       (static-dir cfg)]
+        (when-not valid-key?
+          (diag/warn! nil (str ":seo :indexnow :key is " (pr-str k)
+                               ", but IndexNow requires an 8–128 character string of ASCII letters, digits, or hyphens.")
+                      "Generate a key matching ^[A-Za-z0-9-]{8,128}$ and set :seo :indexnow :key."))
+        (cond
+          (nil? (site-url-root cfg))
+          (diag/warn! nil ":seo :indexnow :enabled true requires :site :url."
+                      "Set :site :url to the deployed origin (e.g. \"https://example.github.io\").")
+
+          (nil? (site-host cfg))
+          (diag/warn! nil (str ":seo :indexnow :enabled true needs a host in :site :url, and "
+                               (pr-str (site-url-root cfg)) " has none it can use.")
+                      "Write the deployed origin, e.g. \"https://example.github.io\"."))
+        (cond
+          (nil? sdir)
+          (let [fname (if valid-key? (str k ".txt") "<key>.txt")]
+            (diag/warn! nil (str ":seo :indexnow :enabled true requires `" fname
+                                 "` to be served at the site root, but :content :static-dir is not set.")
+                        (str "Set :content :static-dir \"public\" and place `" fname
+                             "` there containing the key.")))
+
+          valid-key?
+          (let [kf (fs/path sdir (str k ".txt"))]
+            (if-not (fs/regular-file? kf)
+              (diag/warn! nil (str ":seo :indexnow key file is missing: expected `" kf
+                                   "` containing `" k "`.")
+                          (str "Create `" kf "` whose contents are `" k "` so search engines can verify ownership."))
+              (let [actual (try (str/trim (slurp (fs/file kf)))
+                                (catch Exception _ nil))]
+                (when (not= k actual)
+                  (diag/warn! nil (str ":seo :indexnow key file `" kf
+                                       "` does not match :seo :indexnow :key (expected `" k "`).")
+                              (str "Update `" kf "` so its contents are `" k "`.")))))))
+        cfg))))
+
 (defn- validate!
   [{:keys [langs comments generator] :as cfg}]
   (let [{:keys [locales priority default default-declared]} langs]
@@ -1996,7 +2052,7 @@
     (when (< (count priority) (count locales))
       (diag/warn! nil ":langs :priority does not cover every locale; missing ones were appended.")))
   (-> cfg check-theme! check-floor! check-fallback! check-site-url! check-x-default! check-search!
-      check-i18n-comments! check-out-dir! check-no-effect! check-highlight! check-page-chrome!
+      check-i18n-comments! check-out-dir! check-highlight! check-page-chrome!
       ;; Phase 4 Task E1 (P4-E1a)
       check-identity!
       ;; Task E1b
@@ -2004,7 +2060,9 @@
       ;; Task E2
       check-article-parity!
       ;; Task F; the static directory after the output directory it must avoid
-      check-analytics! check-verification! check-static-dir!))
+      check-analytics! check-verification! check-static-dir!
+      ;; Phase 5: after check-static-dir! so (static-dir cfg) is validated
+      check-indexnow!))
 
 (defn- map-paths
   "Every path in `m` whose value is a map, outermost first."
