@@ -80,10 +80,22 @@ export async function startDev(t, args) {
   state.stop = async () => {
     const child = state.child;
     if (child && child.exitCode === null && child.signalCode === null) {
-      child.kill('SIGTERM');
-      await new Promise((r) => { child.on('exit', r); setTimeout(r, 5000); });
+      if (process.platform === 'win32' && child.pid) {
+        await new Promise((r) => {
+          const tk = spawn('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' });
+          tk.on('close', r);
+          tk.on('error', r);
+        });
+      } else {
+        child.kill('SIGTERM');
+      }
+      await new Promise((r) => {
+        if (child.exitCode !== null || child.signalCode !== null) return r();
+        child.on('exit', r);
+        setTimeout(r, 5000);
+      });
     }
-    await rm(site, { recursive: true, force: true });
+    await rm(site, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
   await cp(path.join(repo, 'examples', 'demo-site'), site, {
     recursive: true,

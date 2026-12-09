@@ -74,7 +74,7 @@
       (reset-dev-failures!)
       (binding [tools/*env* {"CLOGEM_CHROMA" bin}]
         (f dir (fs/path dir "dist") bin))
-      (finally (fs/delete-tree dir)))))
+      (finally (fake/delete-tree! dir)))))
 
 (defn- build!
   "`bb build` in-process: {:result :out :err} or {:error ex :err}."
@@ -220,7 +220,7 @@
 ;; ---------------------------------------------------------------------------
 ;; 4. highlight.css: the transform, golden, and contrast
 
-(defn- golden-css [] (slurp (fs/file fixtures "highlight.css")))
+(defn- golden-css [] (str/replace (slurp (fs/file fixtures "highlight.css")) "\r\n" "\n"))
 
 (defn- generated-css []
   (hl/css-from-rules {:light (hl/style-rules (slurp (fs/file fixtures "github.css")))
@@ -571,10 +571,12 @@
               (finally (fs/delete-tree cache)))))
         (testing "an unusable CLOGEM_CHROMA is the error build fails with"
           (let [noexec (fs/path dir ".fake-bin" "chroma-noexec")]
-            (fs/copy bin noexec)
-            ;; a binary of its own: the listing is cached per sha256
-            (spit (fs/file noexec) "\n# noexec\n" :append true)
-            (fs/set-posix-file-permissions noexec "rw-r--r--")
+            (if (fs/windows?)
+              (spit (fs/file noexec) "not an executable binary\n")
+              (do (fs/copy bin noexec)
+                  ;; a binary of its own: the listing is cached per sha256
+                  (spit (fs/file noexec) "\n# noexec\n" :append true)
+                  (fs/set-posix-file-permissions noexec "rw-r--r--")))
             (binding [tools/*env* {"CLOGEM_CHROMA" (str noexec)}]
               (let [{:keys [error err]} (doctor! dir)]
                 (is (= 1 (:babashka/exit (ex-data error))))
@@ -593,7 +595,8 @@
         dest (fs/path dir (tools/binary-name tools/chroma plat))]
     (fs/create-dirs dir)
     (fs/copy bin dest)
-    (fs/set-posix-file-permissions dest "rwxr-xr-x")
+    (when-not (fs/windows?)
+      (fs/set-posix-file-permissions dest "rwxr-xr-x"))
     (spit (fs/file dir tools/stamp-name)
           (pr-str {:archive-sha256 (tools/expected-sha256 tools/chroma {} plat)
                    :binary-sha256  (tools/sha256-hex dest)}))
@@ -729,8 +732,10 @@
     (with-site {"01.Guide/01.a.md" (article "A" "/pages/aaaaa1/" "```clojure\n(a)\n```\n")}
       (fn [dir out bin]
         (let [noexec (fs/path dir ".fake-bin" "chroma-noexec")]
-          (fs/copy bin noexec)
-          (fs/set-posix-file-permissions noexec "rw-r--r--")
+          (if (fs/windows?)
+            (spit (fs/file noexec) "not an executable binary\n")
+            (do (fs/copy bin noexec)
+                (fs/set-posix-file-permissions noexec "rw-r--r--")))
           (binding [tools/*env* {"CLOGEM_CHROMA" (str noexec)}]
             (let [{:keys [error]} (build! dir out)
                   msg (str (ex-message error))]
@@ -1010,10 +1015,11 @@
 (defn- fresh-copy!
   "A copy of `bin` no one has hashed yet: `binary-sha` memoises per binary."
   [bin dir]
-  (let [b (fs/path dir (str "chroma-" (random-uuid)))]
+  (let [b (fs/path dir (str "chroma-" (random-uuid) (when (fs/windows?) ".exe")))]
     (fs/copy bin b)
     (spit (fs/file b) (str "\n# " (random-uuid) "\n") :append true)
-    (fs/set-posix-file-permissions b "rwxr-xr-x")
+    (when-not (fs/windows?)
+      (fs/set-posix-file-permissions b "rwxr-xr-x"))
     (str b)))
 
 (deftest doctor-reports-an-unreadable-chroma-from-the-env-or-path-cleanly

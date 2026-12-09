@@ -328,9 +328,13 @@ export default async function (t) {
     } finally {
       if (server && server.exitCode === null) {
         server.kill('SIGTERM');
-        await new Promise((r) => { server.on('exit', r); setTimeout(r, 5000); });
+        await new Promise((r) => {
+          if (server.exitCode !== null || server.signalCode !== null) return r();
+          server.on('exit', r);
+          setTimeout(r, 5000);
+        });
       }
-      await rm(site, { recursive: true, force: true });
+      await rm(site, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
   }
 

@@ -489,8 +489,10 @@
                         clogem.tools/ensure-binary!            boom
                         clogem.search/ensure-binary!           boom
                         clogem.test-runner/run                 boom]
-            (doseq [[v task] [[#'cli/build "build"] [#'cli/dev "dev"] [#'cli/serve "serve"]
+            (doseq [[v task] [[#'cli/build "build"] [#'cli/release "release"] [#'cli/dev "dev"] [#'cli/serve "serve"]
                               [#'cli/doctor "doctor"] [#'cli/clean "clean"] [#'cli/fm-fix "fm-fix"]
+                              [#'cli/new "new"] [#'cli/edit-fm "edit-fm"] [#'cli/migrate "migrate"]
+                              [#'cli/theme "theme"] [#'cli/indexnow "indexnow"]
                               [#'cli/fetch-tool "fetch-tool"] [#'cli/test-cmd "test"]]
                     flag ["--help" "-h"]]
               (testing (str task " " flag)

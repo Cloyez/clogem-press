@@ -153,7 +153,9 @@
   is a warning that it is unsafe and unused, and is dropped all the same."
   [cfg]
   (let [content  (config/content-dir cfg)
-        rel-name (fn [p] (str (fs/relativize content p)))
+        rel-name (fn [p]
+                   (cond-> (str (fs/relativize content p))
+                     (= "\\" java.io.File/separator) (str/replace "\\" "/")))
         resolved (for [rel  (site-file-rels cfg)
                        lang (config/lang-keys cfg)
                        :let [lf (localized-file cfg rel lang)]

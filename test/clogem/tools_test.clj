@@ -25,7 +25,7 @@
                    diag/*sink* (atom [])
                    *err* (java.io.StringWriter.)]
            (f dir))
-         (finally (fs/delete-tree dir)))))
+         (finally (fake/delete-tree! dir)))))
 
 (defn- serve
   "Serve `archive` at any path on a random local port, answering after
@@ -214,10 +214,12 @@
            (fs/create-dirs (fs/parent bin))
            (spit (fs/file bin) "#!/bin/sh\necho mine\n")
            (testing "the environment variable, relative to the working directory"
-             (let [rel (str (fs/relativize (fs/cwd) bin))]
+             (let [same-root? (= (.getRoot (fs/absolutize (fs/cwd))) (.getRoot (fs/absolutize bin)))
+                   target     (if same-root? bin (fs/absolutize "bb.edn"))
+                   rel        (str (fs/relativize (fs/cwd) target))]
                (is (not (fs/absolute? rel)) rel)
                (binding [tools/*env* {(:env tool) rel}]
-                 (is (= (str bin)
+                 (is (= (str target)
                         (str (fs/normalize (fs/absolutize (tools/ensure-binary! tool (cfg-for dir tool "http://127.0.0.1:1/x" nil))))))))))
            (testing ":tools <id> :path, relative to the site"
              (let [cfg (first (diag/collecting
@@ -353,7 +355,7 @@
                         (pr-str {:archive-sha256 (tools/expected-sha256 tool cfg plat)
                                  :binary-sha256  (tools/sha256-hex bin)}))
                   (is (= (str bin "\n")
-                         (with-out-str (cli/fetch-tool {:site-dir (str dir) :tool "fswatcher"})))))))))))))
+                         (str/replace (with-out-str (cli/fetch-tool {:site-dir (str dir) :tool "fswatcher"})) "\r\n" "\n"))))))))))))
 
 (deftest fetch-tool-takes-a-tool
   (with-dir
@@ -362,7 +364,7 @@
         (fs/create-dirs (fs/parent bin))
         (spit (fs/file bin) "#!/bin/sh\n")
         (spit (fs/file dir "site.edn") (pr-str {:tools {:chroma {:path "bin/chroma"}}}))
-        (is (= (str bin "\n") (with-out-str (cli/fetch-tool {:site-dir (str dir) :tool "chroma"}))))
+        (is (= (str bin "\n") (str/replace (with-out-str (cli/fetch-tool {:site-dir (str dir) :tool "chroma"})) "\r\n" "\n")))
         (let [e (try (cli/fetch-tool {:site-dir (str dir) :tool "nope"}) nil
                      (catch clojure.lang.ExceptionInfo e e))]
           (is (= "clogem-press: fetch-tool: unknown tool \"nope\"; the tools are chroma, fswatcher, pagefind."

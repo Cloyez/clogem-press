@@ -100,7 +100,7 @@
 
 (defn read-pages "Every language's words, by tag." [] (into {} (for [t tags] [t (read-page t)])))
 
-(defn icon-svg [] (slurp (str (fs/path here "clogem-press.svg"))))
+(defn icon-svg [] (str/replace (slurp (str (fs/path here "clogem-press.svg"))) "\r\n" "\n"))
 
 ;; ---------------------------------------------------------------------------
 ;; The words: checked, then turned into markup (text is always escaped)

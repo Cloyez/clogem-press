@@ -64,6 +64,12 @@
   #{"en" "zh-Hant" "zh-Hans"})
 (def ^:private system-langs ["pt-BR" "es-ES"])
 
+(defn- slurp-lf
+  "Read a repository text file with LF line endings so assertions work on
+  Windows CRLF checkouts as well as POSIX LF checkouts."
+  [p]
+  (str/replace (slurp p) "\r\n" "\n"))
+
 (def ^:private words
   "Each language's words, read here, not through the generator."
   (into {} (for [l langs] [l (edn/read-string (slurp (str "support/i18n/" l ".edn")))])))
@@ -1119,7 +1125,7 @@
 (deftest the-privacy-note-is-the-approved-one
   ;; the owner approved its wording on 2026-10-26: each file says so above it
   (doseq [l langs]
-    (is (re-find #";; approved by the owner \(2026-10-26\): a change to it needs their approval again\n\s*\{:id\s+\"privacy\"" (slurp (str "support/i18n/" l ".edn"))) l))
+    (is (re-find #";; approved by the owner \(2026-10-26\): a change to it needs their approval again\n\s*\{:id\s+\"privacy\"" (slurp-lf (str "support/i18n/" l ".edn"))) l))
   (testing "it names every tool the generator downloads, and how they are checked"
     (doseq [l langs :let [text (body-text (str (section-html (html l) "privacy")))]]
       (doseq [s ["Chroma" "Pagefind" "fswatcher" "bb fetch-tool" "bb dev" "SHA-256" "~/.cache/clogem-press/tools"
@@ -1178,14 +1184,14 @@
 (deftest every-new-file-says-what-covers-it
   (doseq [f (concat ["support/support_page.clj" "test/clogem/support_page_test.clj" "support/fonts.edn"]
                     (for [l langs] (str "support/i18n/" l ".edn")))]
-    (is (str/starts-with? (slurp f) ";; Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).\n") f))
-  (is (str/starts-with? (slurp ".github/workflows/support-page.yml") "# Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).\n"))
+    (is (str/starts-with? (slurp-lf f) ";; Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).\n") f))
+  (is (str/starts-with? (slurp-lf ".github/workflows/support-page.yml") "# Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).\n"))
   (is (not (fs/exists? "support/page.edn")) "English lives in support/i18n/en.edn")
   (testing "the code adapted from the hub carries its MIT notice too: the generator, this file's
            `git!` and `stand-in!` (portal_test.clj's), the workflow's `publish` (portal.yml's)"
     (doseq [[f c] [["support/support_page.clj" ";;"] ["test/clogem/support_page_test.clj" ";;"]
                    [".github/workflows/support-page.yml" "#"]]
-            :let [src (slurp f)]]
+            :let [src (slurp-lf f)]]
       (is (str/includes? src (str c "   Copyright 2026 EchoJustus\n")) f)
       (is (str/includes? src "Permission is hereby granted, free of charge") f)
       (is (str/includes? src "The above copyright notice and this permission notice shall be included") f)
@@ -1295,7 +1301,7 @@
           (is (every? #(str/starts-with? % "github.com ") lines)))))))
 
 (deftest the-font-step
-  (let [sh (slurp "support/fonts.sh")]
+  (let [sh (slurp-lf "support/fonts.sh")]
     (testing "bash, strict, with the notice"
       (is (str/starts-with? sh "#!/usr/bin/env bash\n# Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).\n"))
       (is (re-find #"(?m)^set -euo pipefail$" sh))
@@ -1377,6 +1383,20 @@
       (spit (fs/file fonts "OFL-LXGW-WenKai.txt") "Copyright LXGW. SIL Open Font License 1.1\n"))
     {:root root :remote remote :seed seed :work work}))
 
+(defn- bash-exe
+  "Find a native bash executable. On Windows, plain `bash` on PATH often
+  resolves to WSL's System32\\bash.exe, which drops Windows env vars and
+  cannot use Windows temp paths; prefer Git for Windows's bash.exe."
+  []
+  (if (fs/windows?)
+    (or (when-let [g (fs/which "git")]
+          (let [root (fs/parent (fs/parent g))]
+            (some #(when (fs/regular-file? %) (str %))
+                  [(fs/path root "bin" "bash.exe")
+                   (fs/path root "usr" "bin" "bash.exe")])))
+        "bash")
+    "bash"))
+
 (defn- publish!
   "The publishing step's script, run in `work` as the runner would, with the
   remote pointed at the stand-in. `key` stands in for the secret: no SSH is
@@ -1388,7 +1408,7 @@
               :extra-env (merge (into {} (for [[k v] env] [(name k) (str v)]))
                                 {"REMOTE" remote "DEPLOY_KEY" key "RUNNER_TEMP" tmp "GITHUB_OUTPUT" (str (fs/path tmp "output"))
                                  "GIT_CONFIG_GLOBAL" "/dev/null" "GIT_CONFIG_NOSYSTEM" "1"})}
-             "bash" "-e" "-c" run)))
+             (bash-exe) "-e" "-c" (str/replace run "\r\n" "\n"))))
 
 (defn- tree [remote] (set (str/split-lines (git! remote "ls-tree" "-r" "--name-only" "gh-pages"))))
 (defn- show [remote path] (git! remote "show" (str "gh-pages:" path)))
@@ -1430,7 +1450,8 @@
             newer (git! remote "rev-parse" "gh-pages")
             wmark (show remote "wmark-pro/index.html")]
         (spit hook "#!/bin/sh\nif [ ! -f refused-once ]; then touch refused-once; echo 'refused for the test' >&2; exit 1; fi\n")
-        (fs/set-posix-file-permissions hook "rwxr-xr-x")
+        (when-not (fs/windows?)
+          (fs/set-posix-file-permissions hook "rwxr-xr-x"))
         (let [r (publish! s)]
           (is (zero? (:exit r)) (str (:out r) (:err r)))
           (is (str/includes? (:out r) "attempt 1 of 3"))

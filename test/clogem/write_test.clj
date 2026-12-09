@@ -22,6 +22,7 @@
             [clogem.fake-tools :as fake]
             [clogem.render :as render]
             [clogem.search :as search]
+            [clogem.theme-ops :as theme-ops]
             [clogem.theme.page :as page]
             [clogem.util :as u]))
 
@@ -353,7 +354,7 @@
 (defn- dead-pid
   "The PID of a process that has already exited."
   []
-  (let [proc (p/process ["true"])]
+  (let [proc (p/process (if (fs/windows?) ["cmd" "/c" "exit" "0"] ["true"]))]
     @proc
     (.pid ^Process (:proc proc))))
 
@@ -865,3 +866,152 @@
           (is (re-find #"is a broken symlink where a directory now belongs" (str (ex-message e)))
               (ex-message e)))
         (is (fs/sym-link? link) "the link is left as it was")))))
+
+;; ---------------------------------------------------------------------------
+;; Phase 5 known limitations (§11.3) & theme namespace overrides
+
+(defn- make-mini-site!
+  "Write a minimal site at `site` with `{rel-path content}` under `content/`."
+  [site files & [site-edn]]
+  (fs/create-dirs (fs/path site "content"))
+  (spit (fs/file site "site.edn")
+        (pr-str (merge {:site {:title "Mini" :url "https://mini.example"}
+                        :search {:provider :none}
+                        :highlight {:provider :none}
+                        :content {:write-front-matter false}}
+                       site-edn)))
+  (doseq [[rel content] files
+          :let [p (fs/path site "content" rel)]]
+    (fs/create-dirs (fs/parent p))
+    (spit (fs/file p) content))
+  site)
+
+(deftest the-stale-sweep-runs-in-a-symlinked-out-dir
+  (with-temp-dir
+    (fn [d]
+      (let [site    (make-mini-site!
+                     (fs/path d "site")
+                     {"01.Guide/01.keep.md" "---\ntitle: Keep\npermalink: /pages/keep01/\n---\n\nKept body.\n"
+                      "01.Guide/02.drop.md" "---\ntitle: Drop\npermalink: /pages/drop01/\n---\n\nDropped body.\n"})
+            real    (fs/path d "www" "site")
+            out     (fs/path d "dist")
+            outside (fs/path d "outside")]
+        (fs/create-dirs real)
+        (fs/create-dirs outside)
+        (fs/create-sym-link out real)
+        (build! site {:out (str out)})
+        (is (fs/exists? (fs/path real "pages" "keep01" "index.html")))
+        (is (fs/exists? (fs/path real "pages" "drop01" "index.html")))
+        ;; Remove one article and plant a stale theme file, a non-HTML file,
+        ;; and symlinks below `out` pointing outside.
+        (fs/delete (fs/path site "content" "01.Guide" "02.drop.md"))
+        (spit (fs/file real "clogem" "stale-theme.txt") "from an earlier theme")
+        (spit (fs/file real "CNAME") "mini.example")
+        (spit (fs/file outside "secret.html") "<p>outside html</p>")
+        (spit (fs/file outside "secret.css") "body{}")
+        (fs/create-sym-link (fs/path real "linked") outside)
+        (fs/create-sym-link (fs/path real "link.html") (fs/path outside "secret.html"))
+        (fs/create-sym-link (fs/path real "clogem" "linked.css") (fs/path outside "secret.css"))
+        (let [printed (build! site {:out (str out)})]
+          (is (re-find #"removed 1 stale page from" printed) printed))
+        (is (not (fs/exists? (fs/path real "pages" "drop01" "index.html")))
+            "stale HTML under symlinked out is deleted")
+        (is (not (fs/exists? (fs/path real "pages" "drop01")))
+            "and its emptied directory is pruned")
+        (is (not (fs/exists? (fs/path real "clogem" "stale-theme.txt")))
+            "stale theme files under clogem/ are deleted")
+        (is (fs/exists? (fs/path real "pages" "keep01" "index.html")) "kept pages stay")
+        (is (fs/exists? (fs/path real "index.html")))
+        (is (fs/exists? (fs/path real "clogem" "css" "theme.css")))
+        (is (= "mini.example" (slurp (fs/file real "CNAME"))) "non-HTML files outside clogem/ stay")
+        (is (fs/sym-link? out) "out itself remains a symlink")
+        (is (fs/sym-link? (fs/path real "linked")) "a symlinked dir below out is never descended")
+        (is (fs/sym-link? (fs/path real "link.html")) "a symlinked .html below out is never deleted")
+        (is (fs/sym-link? (fs/path real "clogem" "linked.css")) "a symlink inside clogem/ is never followed or deleted")
+        (is (= "<p>outside html</p>" (slurp (fs/file outside "secret.html"))))
+        (is (= "body{}" (slurp (fs/file outside "secret.css"))))))))
+
+(deftest case-only-permalink-rename-preserves-the-page-and-fixes-case
+  (with-temp-dir
+    (fn [d]
+      (let [site (make-mini-site!
+                  (fs/path d "site")
+                  {"01.Guide/01.item.md" "---\ntitle: Item\npermalink: /pages/Abc/\n---\n\nOriginal body text.\n"})
+            out  (fs/path d "dist")]
+        (build! site {:out (str out)})
+        (is (fs/exists? (fs/path out "pages" "Abc" "index.html")))
+        (is (= ["Abc"] (mapv #(str (fs/file-name %)) (fs/list-dir (fs/path out "pages")))))
+        ;; Case-only permalink change + updated content into the same out dir
+        (spit (fs/file site "content" "01.Guide" "01.item.md")
+              "---\ntitle: Item\npermalink: /pages/abc/\n---\n\nUpdated body text.\n")
+        (build! site {:out (str out)})
+        (let [page (fs/path out "pages" "abc" "index.html")]
+          (is (fs/regular-file? page) "the renamed page survives the stale-HTML sweep")
+          (is (str/includes? (slurp (fs/file page)) "Updated body text.")
+              "and carries the new content")
+          (is (= ["abc"] (mapv #(str (fs/file-name %)) (fs/list-dir (fs/path out "pages"))))
+              "directory entry on disk has exact casing \"abc\", not \"Abc\""))
+        (testing "multi-level case-only permalink rename"
+          (spit (fs/file site "content" "01.Guide" "01.item.md")
+                "---\ntitle: Item\npermalink: /Docs/Sub/Xyz/\n---\n\nUpper multi-level.\n")
+          (build! site {:out (str out)})
+          (is (= ["Sub"] (mapv #(str (fs/file-name %)) (fs/list-dir (fs/path out "Docs")))))
+          (spit (fs/file site "content" "01.Guide" "01.item.md")
+                "---\ntitle: Item\npermalink: /docs/sub/xyz/\n---\n\nLower multi-level.\n")
+          (build! site {:out (str out)})
+          (let [top-names (set (map #(str (fs/file-name %)) (fs/list-dir out)))]
+            (is (contains? top-names "docs"))
+            (is (not (contains? top-names "Docs"))))
+          (is (= ["sub"] (mapv #(str (fs/file-name %)) (fs/list-dir (fs/path out "docs")))))
+          (is (= ["xyz"] (mapv #(str (fs/file-name %)) (fs/list-dir (fs/path out "docs" "sub")))))
+          (is (str/includes? (slurp (fs/file out "docs" "sub" "xyz" "index.html"))
+                             "Lower multi-level.")))
+        (testing "two pages whose permalinks differ only by case are flagged as a :duplicate collision"
+          (let [cs (render/output-collisions
+                    out
+                    [{:file (fs/path out "pages" "Abc" "index.html")
+                      :what {:uri "/pages/Abc/" :noun "a page" :label "/pages/Abc/ (from content/a.md)"}}
+                     {:file (fs/path out "pages" "abc" "index.html")
+                      :what {:uri "/pages/abc/" :noun "a page" :label "/pages/abc/ (from content/b.md)"}}])]
+            (is (= 1 (count cs)))
+            (is (= :duplicate (:kind (first cs))))
+            (let [msg (render/collision-message out (first cs))]
+              (is (str/includes? msg "/pages/Abc/"))
+              (is (str/includes? msg "/pages/abc/")))))
+        (when (case-insensitive-fs? d)
+          (testing "defense-in-depth: sweep-stale-html! never deletes a page when Files/isSameFile matches"
+            (let [belt-out (fs/path d "belt-out")
+                  actual   (fs/path belt-out "pages" "Abc" "index.html")
+                  kept     (fs/path belt-out "pages" "abc" "index.html")]
+              (fs/create-dirs (fs/parent actual))
+              (spit (fs/file actual) "<html>safe</html>")
+              (is (empty? (#'render/sweep-stale-html! belt-out [kept])))
+              (is (= "<html>safe</html>" (slurp (fs/file actual)))))))))))
+
+(deftest build-applies-theme-namespace-overrides-and-restores-builtins
+  (with-temp-dir
+    (fn [d]
+      (let [site-a (make-mini-site!
+                    (fs/path d "site-a")
+                    {"01.Guide/01.a.md" "---\ntitle: A\npermalink: /pages/a00001/\n---\n\nAlpha.\n"})
+            site-b (make-mini-site!
+                    (fs/path d "site-b")
+                    {"01.Guide/01.b.md" "---\ntitle: B\npermalink: /pages/b00001/\n---\n\nBeta.\n"})
+            out-a  (fs/path d "out-a")
+            out-b  (fs/path d "out-b")]
+        (try
+          (with-out-str (theme-ops/run! {:args ["eject" "layout"] :site-dir (str site-a)}))
+          (let [override (fs/file site-a "overrides" "clogem" "theme" "layout.clj")
+                src      (slurp override)]
+            (is (str/includes? src "[:body {:class") "ejected layout.clj contains [:body {:class")
+            (spit override (str/replace-first src "[:body {:class" "[:body {:data-ejected-override \"yes\" :class")))
+          (build! site-a {:out (str out-a)})
+          (is (str/includes? (slurp (fs/file out-a "pages" "a00001" "index.html"))
+                             "data-ejected-override=\"yes\"")
+              "render/build applies <site>/overrides/clogem/theme/*.clj")
+          (build! site-b {:out (str out-b)})
+          (is (not (str/includes? (slurp (fs/file out-b "pages" "b00001" "index.html"))
+                                  "data-ejected-override=\"yes\""))
+              "built-in namespaces are restored after the build finishes")
+          (finally
+            (theme-ops/restore-builtin-namespaces!)))))))

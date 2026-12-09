@@ -504,7 +504,9 @@
   (let [{:keys [exit err]}
         (try (p/shell {:in (fs/file archive) :out :string :err :string :continue true}
                       *tar* "--no-same-owner" "-xzf" "-" "-C" (str staging))
-             (catch java.io.IOException e
+             ;; Windows babashka.process throws ExceptionInfo ("Cannot resolve program")
+             ;; before spawning; POSIX throws java.io.IOException.
+             (catch Exception e
                (fail! tool (str "could not run `" *tar* "` to unpack " (:name tool) ": " (ex-message e))
                       (get-in tool [:hints :unpack]))))]
     (when-not (zero? exit)

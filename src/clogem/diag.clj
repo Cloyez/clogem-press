@@ -69,6 +69,7 @@
 
 (defn errors   [ds] (filterv #(= :error (:level %)) ds))
 (defn warnings [ds] (filterv #(= :warn  (:level %)) ds))
+(defn infos    [ds] (filterv #(= :info  (:level %)) ds))
 
 (defn print-all!
   "Print diagnostics to stderr, most severe last so the tail of the log is the

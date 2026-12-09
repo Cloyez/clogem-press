@@ -348,6 +348,23 @@ jobs:
         working-directory: examples/demo-site
         run: du -sh dist
 
+      # Phase 5 (DESIGN.md §5.1, §8): dogfooding the generator's own doc/ site
+      # under a non-root base (/clogem-press/).
+      - name: Doctor on doc/ must report no errors
+        run: bb doctor --site-dir doc
+
+      - name: Build doc/ site (read-only) and verify links
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$1"; exit 1; }
+          bb build --site-dir doc --no-write --out dist-doc
+          test -f doc/dist-doc/index.html            || fail "doc/ missing index.html"
+          test ! -e doc/dist-doc/clogem-press        || fail "doc/ baked :base into output"
+          test -f doc/dist-doc/pagefind/pagefind-entry.json || fail "doc/ missing Pagefind index"
+          if find doc/dist-doc -type l | grep -q .; then fail "doc/dist-doc contains symlinks"; fi
+          rm -rf doc/dist-doc
+          git diff --exit-code -- doc
+
   # D-P4-18: Playwright over the built demo. Nothing in test/browser/ ships;
   # the job builds the demo exactly as `test` does, serves it on loopback
   # and runs every test/browser/*.test.mjs (test/browser/README.md).

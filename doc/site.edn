@@ -1,0 +1,59 @@
+;; clogem-press user documentation — built by clogem-press itself (dogfooding
+;; non-root :base "/clogem-press/" for GitHub Project Pages; DESIGN.md §5.1, §8).
+{:site {:title       "clogem-press"
+        :description {:en      "A Babashka static site generator built for multilingual VuePress-vdoing blogs."
+                      :zh-Hans "面向多语言 VuePress-vdoing 知识库与博客的 Babashka 静态站点生成器。"}
+        :url         "https://echojustus.github.io"
+        :base        "/clogem-press/"
+        :author      {:name "clogem-press contributors"
+                      :link "https://github.com/EchoJustus/clogem-press"}}
+
+ :generator {:repo        "EchoJustus/clogem-press"
+             :min-version "0.3.0"}
+
+ :langs {:default  :en
+         :priority [:en :zh-Hans]
+         :locales
+         {:en      {:label "English"  :html-lang "en"      :giscus "en"    :dir :ltr :og "en_US"}
+          :zh-Hans {:label "简体中文"  :html-lang "zh-Hans" :giscus "zh-CN" :dir :ltr :og "zh_CN"}
+          :zh-Hant nil
+          :fr      nil
+          :de      nil
+          :es      nil
+          :pt      nil
+          :it      nil
+          :ms      nil
+          :ta      nil}}
+
+ :i18n {:category-labels {"Guide"     {:zh-Hans "指南"}
+                          "Reference" {:zh-Hans "参考"}
+                          "Catalogue" {:zh-Hans "目录"}}}
+
+ :content {:static-dir "public"
+           :edit-link  {:repo   "EchoJustus/clogem-press"
+                        :branch "main"
+                        :dir    "doc"}}
+
+ :nav [{:text {:en "Home"       :zh-Hans "首页"} :link "/"}
+       {:text {:en "Guide"      :zh-Hans "指南"} :link "/pages/guide-catalogue/"}
+       {:text {:en "Reference"  :zh-Hans "参考"} :link "/pages/ref-catalogue/"}
+       {:text {:en "Categories" :zh-Hans "分类"} :link "/categories/"}
+       {:text {:en "Tags"       :zh-Hans "标签"} :link "/tags/"}
+       {:text {:en "Archives"   :zh-Hans "归档"} :link "/archives/"}]
+
+ :theme {:repo          "EchoJustus/clogem-press"
+         :last-updated  true
+         :page-style    :card
+         :default-mode  :auto
+         :sidebar-depth 2
+         :footer        {:create-year    2026
+                         :copyright-info "clogem-press contributors · EPL-2.0"}}
+
+ :search {:provider       :pagefind
+          :cross-language true}
+
+ :highlight {:provider     :chroma
+             :style        "github"
+             :dark-style   "github-dark"
+             :line-numbers false
+             :copy-button  true}}

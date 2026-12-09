@@ -30,12 +30,18 @@
  :tasks
  {:requires ([clogem.cli])
 
-  build   {:doc "Render the site to dist/."                    :task (exec 'clogem.cli/build)}
-  dev     {:doc "Build, serve, and rebuild on change."         :task (exec 'clogem.cli/dev)}
-  serve   {:doc "Serve an already-built output directory."     :task (exec 'clogem.cli/serve)}
-  clean   {:doc "Remove the output directory."                 :task (exec 'clogem.cli/clean)}
-  doctor  {:doc "Report content problems without building."    :task (exec 'clogem.cli/doctor)}
-  fm-fix  {:doc "Write missing front matter into source files."  :task (exec 'clogem.cli/fm-fix)}
+  build      {:doc "Render the site to dist/."                                :task (exec 'clogem.cli/build)}
+  release    {:doc "Build and publish the site to a local target directory."  :task (exec 'clogem.cli/release)}
+  dev        {:doc "Build, serve, and rebuild on change."                     :task (exec 'clogem.cli/dev)}
+  serve      {:doc "Serve an already-built output directory."                 :task (exec 'clogem.cli/serve)}
+  clean      {:doc "Remove the output directory."                             :task (exec 'clogem.cli/clean)}
+  doctor     {:doc "Report content problems without building."                :task (exec 'clogem.cli/doctor)}
+  fm-fix     {:doc "Write missing front matter into source files."            :task (exec 'clogem.cli/fm-fix)}
+  new        {:doc "Scaffold a new article, blog post, or language variant."  :task (exec 'clogem.cli/new)}
+  edit-fm    {:doc "Surgically edit front matter across Markdown files."      :task (exec 'clogem.cli/edit-fm)}
+  migrate    {:doc "Import an existing VuePress/vdoing site."                 :task (exec 'clogem.cli/migrate)}
+  theme      {:doc "List, inspect, or eject theme assets and templates."      :task (exec 'clogem.cli/theme)}
+  indexnow   {:doc "Submit built sitemap URLs to IndexNow."                   :task (exec 'clogem.cli/indexnow)}
   fetch-tool {:doc "Fetch, verify and cache Pagefind (or --tool chroma|fswatcher); print its path." :task (exec 'clogem.cli/fetch-tool)}
   support-page {:doc "Build the support page, in five languages, to dist-support/clogem-press/ (support/i18n/; README, Support page)."
                 :requires ([support-page])

@@ -18,26 +18,29 @@ The full design rationale, with every external claim verified against primary
 sources, is in [DESIGN.md](DESIGN.md); thirteen research reports back it in
 [`research/`](research/).
 
-> **Status: Phase 4 complete (0.3.0).** The generator scans a content tree,
-> resolves identity groups, normalizes front matter, and renders a five-language
-> site with vdoing's core surface: collapsible sidebar tree, category / tag /
-> archive index pages, a paginated blog homepage with sticky posts, breadcrumbs
-> and prev/next, catalogue pages, `@pages/` auto-creation, a TOC bar with
-> scroll-spy, and the eight markdown containers plus `cardList` /
-> `cardImgList`. Phase 3 adds canonical and hreflang links, per-language Atom
-> feeds and a sitemap, Pagefind search with one index per language, a
-> remembered language choice with an "also available in …" banner, and giscus
-> comments with one thread per article across its languages. Phase 4 completes
-> the theme: colour modes on an accessible palette, syntax highlighting, the
-> card and line page styles, a one-row navbar with a mobile drawer, the page
-> chrome (page buttons, back to top, sidebar collapse), the blog identity and
-> home banner, htmlModules, edit links, last-updated dates and a 404 page,
-> analytics and search-console tags, a static directory, a quicker `bb dev`
-> and cross-language search. Every key of vdoing's `themeConfig`, and every
-> front-matter key vdoing reads, is implemented, deferred or removed; `bb
-> doctor` names each deferred or removed one a site sets. Phase 5 (automation,
-> packaging and documentation) is next — see [the implementation
-> plan](DESIGN.md#8-implementation-plan).
+> **Status: Phase 4 released (0.3.0); Phase 5 complete on `main` (unreleased).**
+> The generator scans a content tree, resolves identity groups, normalizes front
+> matter, and renders a five-language site with vdoing's core surface:
+> collapsible sidebar tree, category / tag / archive index pages, a paginated
+> blog homepage with sticky posts, breadcrumbs and prev/next, catalogue pages,
+> `@pages/` auto-creation, a TOC bar with scroll-spy, and the eight markdown
+> containers plus `cardList` / `cardImgList`. Phase 3 adds canonical and
+> hreflang links, per-language Atom feeds and a sitemap, Pagefind search with
+> one index per language, a remembered language choice with an "also available
+> in …" banner, and giscus comments with one thread per article across its
+> languages. Phase 4 completes the theme: colour modes on an accessible palette,
+> syntax highlighting, the card and line page styles, a one-row navbar with a
+> mobile drawer, the page chrome (page buttons, back to top, sidebar collapse),
+> the blog identity and home banner, htmlModules, edit links, last-updated dates
+> and a 404 page, analytics and search-console tags, a static directory, a
+> quicker `bb dev` and cross-language search. Every key of vdoing's
+> `themeConfig`, and every front-matter key vdoing reads, is implemented,
+> deferred or removed; `bb doctor` names each deferred or removed one a site
+> sets. Phase 5 adds authoring and operations tooling (`bb new`, `bb edit-fm`,
+> `bb migrate`, `bb theme`, `bb indexnow`, `bb release`), full `bb doctor`
+> linting, release and documentation Pages workflows, the dogfooded `doc/` site,
+> Windows compatibility, and fixes for the Phase 4 known build limitations — see
+> [the implementation plan](DESIGN.md#8-implementation-plan).
 
 ## Install
 
@@ -67,7 +70,13 @@ and run it against local content with no packaging step.
 | `bb build` | Render the site to the output directory (`dist/` by default; `--out` or `:build :out`). Writes missing front matter unless `--no-write`. Renders every page in memory first (in parallel; `CLOGEM_JOBS=1` for one thread) and writes only when all of it succeeded, file by file and atomically (temp file and rename; in place when the OS refuses the temp file or the rename), skipping files whose bytes are unchanged — a page that fails to render, or a site asset that cannot be read, leaves `dist/` and `permalinks.edn` as they were (an I/O error while writing, such as a full disk, or a Pagefind failure can still leave some files updated). Runs Pagefind last under `:search {:provider :pagefind}`; `--no-search` builds without search (no index, no search UI). Highlights code with Chroma unless `--no-highlight` (see Theme). Removes `.html` files in the output directory that the build did not write, so the output directory must be a directory of its own: it may not be, hold or sit inside `content/`, `assets/`, `i18n/` or `overrides/`, be or sit inside a `.git`, nor be the site directory or one of its ancestors; a `:build :out` written in `site.edn` must stay inside the site directory, while the default `dist` and `--out` may point elsewhere, through a symbolic link too (`dist -> /var/www/site`, `--out ../dist`). A build writes into any existing directory that passes those rules — one holding only `CNAME`, `.nojekyll` or a deploy worktree's `.git` included — and marks it with `.clogem-output`; it removes stale `.html` only in a directory a previous build marked, so the first build into a directory sweeps nothing. Copies the static directory, when `:content :static-dir` names one, to the output directory's root (see [Static files](#static-files)). |
 | `bb dev` | Build, serve on 127.0.0.1:1888 (printed as `http://localhost:1888/`), rebuild on change, push a reload to the browser. See [Working locally](#working-locally). |
 | `bb serve` | Serve an already-built directory at the site's `:base`, no watching: `--dir`, else `--out`, else `:build :out`, else `dist/`. `--host`, `--port`, `--base`. |
-| `bb doctor` | Report content problems without building. Exits non-zero on errors. |
+| `bb release` | Build the site into an isolated staging directory, validate the target (`--to <dir>` or `CLOGEM_RELEASE_DIR`), clear existing target files, and publish the clean static output without internal build markers (`.clogem-output`, `.pagefind-*`). Supports `--dry-run`, `--base`, `--no-write`, `--no-search`, `--no-highlight`. |
+| `bb new` | Scaffold a new numbered article (`--dir`), blog post (`--post`), or language variant (`--variant-of <path-or-permalink> --lang <code>`) with auto-incremented gaps of 10 and shared permalink inheritance. |
+| `bb edit-fm` | Surgically batch-edit front matter across glob-matched markdown files (`--set key=val`, `--unset key`, `--add-tag tag`, `--remove-tag tag`, `--dry-run`) without reserializing comments or formatting. |
+| `bb migrate` | Import an existing vuepress-theme-vdoing site (`--from <dir> [--to <dir>]`), preserving permalinks (including legacy 16-char hashes), migrating `config.js` to `site.edn`, and reporting deferred/dropped options and unsupported plugins. |
+| `bb theme` | Inspect or eject built-in theme assets and Hiccup templates into `overrides/` (`list`, `eject <target>`, `status`). Ejected CSS/JS/icons/templates shadow the built-ins at build time and reload in `bb dev`. |
+| `bb indexnow` | Validate `<static-dir>/<key>.txt` and submit URLs from the built `sitemap.xml` to IndexNow when `:seo :indexnow {:enabled true :key "..."}` is configured. Supports `--out`, `--endpoint`, and `--dry-run`. |
+| `bb doctor` | Report content problems without building (errors, warnings, and advisory infos). Exits non-zero on errors. |
 | `bb fm-fix` | Front-matter normalization only — what CI runs before the build. `--dry-run` to preview. |
 | `bb clean` | Remove the output directory — only one a build marked as its own (`.clogem-output`), and never one holding a `.git` (a deploy worktree): both are refused, saying how to clean them. A symbolic-link `dist` is removed as a link; its target stays. |
 | `bb fetch-tool` | Fetch, sha256-verify and cache a pinned binary — Pagefind by default, `--tool chroma` or `--tool fswatcher` — and print its path. |
@@ -279,8 +288,7 @@ with it, status 404 (the plain stub outside the base, or with no
 `CNAME` matters to a GitHub Pages branch deploy and to other hosts.
 GitHub's Actions artifact flow (`actions/deploy-pages`, what the publish
 workflow uses) ignores it and takes the custom domain from the repository's
-Pages settings. An IndexNow key file is just a static `<key>.txt`; nothing
-is generated, and pushing URLs to IndexNow is planned for Phase 5.
+Pages settings. An IndexNow key file is a static `<key>.txt` in `:content :static-dir`; when `:seo :indexnow {:enabled true :key "<key>"}` is configured, `bb indexnow` validates it and submits URLs from the built `sitemap.xml` to IndexNow.
 
 ## Theme
 
@@ -618,10 +626,7 @@ the palette with it. To style the reader's *choice*, use
 `[data-mode="auto"]`, `"light"`, `"dark"` or `"read"` on `<html>`.
 `.theme-mode-auto` exists only without JavaScript.
 
-**Your own CSS.** Put it in `overrides/custom.css` in your site. It ships as
-`dist/clogem/overrides/custom.css` with a cache-busting `?v=` and is linked
-**last**, after the theme's and Pagefind's stylesheets, so a rule of the same
-specificity wins. `bb dev` hot-swaps it without a reload.
+**Your own CSS & theme ejection.** Put additive CSS in `overrides/custom.css` in your site. It ships as `dist/clogem/overrides/custom.css` with a cache-busting `?v=` and is linked **last**, after the theme's and Pagefind's stylesheets, so a rule of the same specificity wins. `bb dev` hot-swaps it without a reload. For deeper customization, run `bb theme list` and `bb theme eject <target>` (e.g. `css/theme.css`, `icons.svg`, `layout`, `page`, `home`) to copy a built-in stylesheet, script, sprite, or Hiccup template into `overrides/` where it shadows the built-in at build time (`bb theme status` tracks local modifications against the generator's version).
 
 **Icons** come from one sprite, `dist/clogem/icons.svg`, built from vendored
 [Lucide](https://lucide.dev) (ISC; Feather-derived icons also MIT) and, for
@@ -927,7 +932,7 @@ repository does that.
 ## Development
 
 ```bash
-bb test                                             # 932 tests / ~64,000 assertions
+bb test                                             # 1,000+ tests / ~65,000 assertions
 cd examples/demo-site && bb --config ../../bb.edn build
 ```
 

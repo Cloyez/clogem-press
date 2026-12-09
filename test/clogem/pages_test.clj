@@ -21,7 +21,7 @@
     (let [cfg (cfg-for {})
           strings (i18n/load-strings cfg)]
       (doseq [{:keys [flag] :as kind} pages/index-kinds]
-        (is (= (slurp (fs/file fixtures (str flag ".expected.md")))
+        (is (= (str/replace (slurp (fs/file fixtures (str flag ".expected.md"))) "\r\n" "\n")
                (pages/generated-content cfg strings kind))
             flag)))))
 
@@ -49,7 +49,7 @@
       (is (= "---\ncategoriesPage: true\ntitle: Mine\n---\n\nmy body\n"
              (slurp (fs/file (pages-dir site) "categoriesPage.md")))
           "the user's file is byte-identical")
-      (is (= (slurp (fs/file fixtures "tagsPage.expected.md"))
+      (is (= (str/replace (slurp (fs/file fixtures "tagsPage.expected.md")) "\r\n" "\n")
              (slurp (fs/file (pages-dir site) "tagsPage.md"))))
       (is (= [] (pages/ensure-files! cfg)) "a second pass creates nothing — loop guard 3")
       (finally (fs/delete-tree site)))))

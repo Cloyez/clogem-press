@@ -51,7 +51,15 @@
     ;; Phase 4's follow-ups
     clogem.followups-test
     ;; Release 0.3.0: the last vdoing keys and the Phase 4 exit criterion
-    clogem.release-test])
+    clogem.release-test
+    ;; Local release CLI (`bb release`)
+    clogem.publish-test
+    ;; Phase 5: authoring CLI, migration, IndexNow, theme overrides, doctor checks
+    clogem.scaffold-test
+    clogem.migrate-test
+    clogem.indexnow-test
+    clogem.theme-ops-test
+    clogem.doctor-phase5-test])
 
 (defn- highlighting-off-by-default!
   "§11.3 item 10 turns highlighting on by default, which would make every

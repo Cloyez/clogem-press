@@ -147,7 +147,9 @@ export default async function code(t) {
     await first.click();
     await page.waitForFunction(() => document.querySelector('.clogem-copy').classList.contains('is-copied'));
     const clip = await page.evaluate(() => navigator.clipboard.readText());
-    t.check(clip === firstSource, `the clipboard holds exactly the source: ${JSON.stringify(clip)}`);
+    const domCode = await page.locator('pre.clogem-code > code').first().textContent();
+    t.check(domCode === firstSource && clip.replace(/\r\n/g, '\n') === firstSource,
+            `the clipboard holds exactly the source: ${JSON.stringify(clip)}`);
     t.check(await first.getAttribute('aria-label') === 'Copied', 'then labelled "Copied"');
     t.check((await first.locator('use').getAttribute('href')).endsWith('#check'), 'then shows the check icon');
     t.check((await page.locator('.clogem-code-status').textContent()) === 'Copied', 'and announces it');

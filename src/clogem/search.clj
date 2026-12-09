@@ -244,48 +244,28 @@
 
 (defn enabled? [cfg] (= :pagefind (get-in cfg [:search :provider])))
 
-(declare sweep-staging!)
-
 (defn- delete-path!
-  "Delete `p` — a directory tree, or a file or link — never through a link."
+  "Delete `p` — a directory tree, or a file or link — never through a link.
+  Retries briefly on transient Windows I/O locks (e.g. a freshly exited
+  subprocess or antivirus scan)."
   [p]
-  (when (fs/exists? p {:nofollow-links true})
-    (try
-      (if (fs/directory? p {:nofollow-links true}) (fs/delete-tree p) (fs/delete p))
-      ;; gone already: dev's shutdown sweep and a stopped run's own cleanup
-      ;; can race for the same staging directory
-      (catch java.nio.file.NoSuchFileException _ nil))))
-
-(defn run!
-  "Index the built site: `<binary> --site <out> --output-subdir pagefind`,
-  into a fresh `<out>/pagefind/`. Leftovers of dev's staged indexing —
-  the staging directories and previous bundles of a `bb dev` no longer
-  running — go first (`sweep-staging!`).
-  A non-zero exit is a build error carrying Pagefind's own output. Returns
-  {:binary :output}."
-  [cfg]
-  (let [bin (ensure-binary! cfg)
-        out (config/out-dir cfg)
-        _   (sweep-staging! out)
-        ;; a bundle left by an earlier build into the same out dir would keep
-        ;; every fragment of every page since deleted, and grow per rebuild
-        _   (delete-path! (fs/path out output-subdir))
-        {:keys [exit] :as r}
-        (try (p/shell {:out :string :err :string :continue true}
-                      bin "--site" (str out) "--output-subdir" output-subdir)
-             (catch Exception e
-               (fail! (str "could not run " bin ": " (ex-message e)))))
-        output (str (:out r) (:err r))]
-    (when-not (zero? exit)
-      (fail! (str "Pagefind exited " exit ":\n" (str/trimr output))
-             ;; the directory written, not always dist/ (P4-D.3 item 21)
-             (str (fs/file-name out) "/ (" out ") is already written but has no search index; "
-                  "fix the cause, or build with `--no-search`.")))
-    {:binary bin :output output}))
+  (loop [attempt 0]
+    (when (fs/exists? p {:nofollow-links true})
+      (let [err (try
+                  (if (fs/directory? p {:nofollow-links true}) (fs/delete-tree p) (fs/delete p))
+                  nil
+                  ;; gone already: dev's shutdown sweep and a stopped run's own cleanup
+                  ;; can race for the same staging directory
+                  (catch java.nio.file.NoSuchFileException _ nil)
+                  (catch java.io.IOException e e))]
+        (when err
+          (if (and (fs/windows?) (< attempt 5))
+            (do (Thread/sleep 20) (recur (inc attempt)))
+            (throw err)))))))
 
 (def ^:private work-dir-re
-  "`run-staged!`'s directories in `<out>`: `.pagefind-staging-…` (an index
-  being written), `.pagefind-old-…` (a bundle on its way out) and
+  "`run!`'s and `run-staged!`'s directories in `<out>`: `.pagefind-staging-…`
+  (an index being written), `.pagefind-old-…` (a bundle on its way out) and
   `.pagefind-prev-…` (a bundle kept for pages that loaded it), each
   `-<pid>-<start>-<n>`: the process's id, its start time in epoch ms — a
   pid alone is reused, and in a container `bb dev` is often pid 1 every
@@ -343,8 +323,8 @@
     (str pid "-" start "-" n)))
 
 (defn- work-dirs
-  "{:kind :pid :start :n :path} for each of `run-staged!`'s directories
-  in `out`, and {:legacy? true :path} for each older-named one."
+  "{:kind :pid :start :n :path} for each of `run!`'s / `run-staged!`'s
+  directories in `out`, and {:legacy? true :path} for each older-named one."
   [out]
   (when (fs/directory? out)
     (vec (for [p (fs/list-dir out)
@@ -358,6 +338,16 @@
 (defn- mine? [{:keys [pid start]}]
   (and (= pid (:pid @me)) (= start (:start @me))))
 
+(def ^:private in-flight-dirs
+  "Normalized absolute string paths of staging/retiring directories currently
+  owned by an in-flight `run!` or `run-staged!` call in this process, so a
+  concurrent call's `sweep-staging!` never deletes a sibling thread's active
+  work directory."
+  (atom #{}))
+
+(defn- norm-key [p]
+  (str (fs/normalize (fs/absolutize p))))
+
 (defn previous-dirs
   "The previous bundles in `out` (`previous-prefix`), newest first."
   [out]
@@ -367,22 +357,24 @@
        (mapv :path)))
 
 (defn sweep-staging!
-  "Remove what `run-staged!` runs left in `out` that nothing can be using:
-  every directory of a process no longer running, and any older-named one;
-  this process's own staging and retiring directories (it runs one index
-  at a time, so none is in use); and, with `:own-previous?` — `bb dev`
-  stopping — this process's previous bundles too. Never through a link,
-  and only in a directory clogem made (`config/out-owned?`, P4-D.3 item 1).
-  Returns the paths deleted."
+  "Remove what `run!` and `run-staged!` left in `out` that nothing can be
+  using: every directory of a process no longer running, and any older-named
+  one; this process's own abandoned staging and retiring directories (never
+  one currently owned by an in-flight call in this process); and, with
+  `:own-previous?` — `bb dev` stopping — this process's previous bundles too.
+  Never through a link, and only in a directory clogem made
+  (`config/out-owned?`, P4-D.3 item 1). Returns the paths deleted."
   [out & [{:keys [own-previous?]}]]
-  (vec
-   (for [{:keys [kind legacy? path pid start] :as d} (when (config/out-owned? out) (work-dirs out))
-         :when (cond
-                 legacy?   true
-                 (mine? d) (or (not= "prev" kind) own-previous?)
-                 :else     (not (alive? pid start)))]
-     (do (delete-path! path)
-         path))))
+  (let [active @in-flight-dirs]
+    (vec
+     (for [{:keys [kind legacy? path pid start] :as d} (when (config/out-owned? out) (work-dirs out))
+           :when (and (not (contains? active (norm-key path)))
+                      (cond
+                        legacy?   true
+                        (mine? d) (or (not= "prev" kind) own-previous?)
+                        :else     (not (alive? pid start))))]
+       (do (delete-path! path)
+           path)))))
 
 (def ^:private indexing
   "The Pagefind processes `run-staged!` has running, for `stop-indexing!`."
@@ -420,15 +412,112 @@
             :when (and (pos? i) (or (>= i max-previous) (< n keep-since)))]
       (delete-path! path))))
 
+(defn- retryable-swap-error?
+  "Is `e` a concurrent-swap or transient Windows rename-lock error worth
+  retrying in `swap-live!`? bb cannot resolve all java.nio.file exception
+  classes directly, so match by class name."
+  [^Throwable e]
+  (contains? #{"java.nio.file.FileAlreadyExistsException"
+               "java.nio.file.DirectoryNotEmptyException"
+               "java.nio.file.AccessDeniedException"
+               "java.nio.file.FileSystemException"}
+             (.getName (class e))))
+
+(defn- swap-live!
+  "Atomically replace `<out>/pagefind/` with `staging`, retiring any existing
+  live bundle to `<out>/<retire-prefix><tag>`. Uses a bounded retry loop with
+  short backoff to survive concurrent writers (a racing `bb build` or
+  `bb dev`) and brief Windows rename locks. Returns the vector of retired
+  paths created by this call."
+  [out staging retire-prefix]
+  (let [live        (fs/path out output-subdir)
+        track-ret?  (not= retire-prefix previous-prefix)
+        retired     (volatile! [])
+        backoffs-ms [15 25 35 45 50 50]]
+    (loop [pauses backoffs-ms]
+      (let [res
+            (try
+              (when (fs/exists? live {:nofollow-links true})
+                (let [r (fs/path out (str retire-prefix (tag)))]
+                  (when (try (fs/move live r {:atomic-move true}) true
+                             (catch java.nio.file.NoSuchFileException _ false))
+                    (when track-ret?
+                      (swap! in-flight-dirs conj (norm-key r)))
+                    (vswap! retired conj r))))
+              (fs/move staging live {:atomic-move true})
+              :ok
+              (catch java.io.IOException e
+                (if (and (seq pauses) (retryable-swap-error? e))
+                  :retry
+                  (do
+                    ;; If we retired `live` and nothing else replaced it, try to
+                    ;; restore the latest retired bundle before propagating.
+                    (when (and (not (fs/exists? live {:nofollow-links true})) (seq @retired))
+                      (let [last-r (peek @retired)]
+                        (when (try (fs/move last-r live {:atomic-move true}) true
+                                   (catch java.io.IOException _ false))
+                          (when track-ret?
+                            (swap! in-flight-dirs disj (norm-key last-r)))
+                          (vswap! retired pop))))
+                    (when track-ret?
+                      (doseq [r @retired]
+                        (try (delete-path! r) (catch Throwable _ nil))
+                        (swap! in-flight-dirs disj (norm-key r))))
+                    (throw e)))))]
+        (if (= :ok res)
+          @retired
+          (do (Thread/sleep (long (first pauses)))
+              (recur (next pauses))))))))
+
+(defn run!
+  "Index the built site: `<binary> --site <out> --output-path <staging>`,
+  into a fresh `<out>/.pagefind-staging-…/`, then atomically swap it in for
+  `<out>/pagefind/` (`swap-live!`) and immediately delete any retired bundle
+  so no `.pagefind-*` leftovers remain. Leftovers of earlier runs — the
+  staging directories and previous bundles of processes no longer running —
+  go first (`sweep-staging!`).
+  A non-zero exit is a build error carrying Pagefind's own output, leaving
+  any pre-existing `<out>/pagefind/` intact. Returns {:binary :output}."
+  [cfg]
+  (let [bin       (ensure-binary! cfg)
+        out       (config/out-dir cfg)
+        staging   (fs/path out (str ".pagefind-staging-" (tag)))
+        live      (fs/path out output-subdir)
+        had-live? (fs/exists? live {:nofollow-links true})
+        retired   (atom [])]
+    (swap! in-flight-dirs conj (norm-key staging))
+    (try
+      (sweep-staging! out)
+      (let [{:keys [exit] :as r}
+            (try (p/shell {:out :string :err :string :continue true}
+                          bin "--site" (str out) "--output-path" (str staging))
+                 (catch Exception e
+                   (fail! (str "could not run " bin ": " (ex-message e)))))
+            output (str (:out r) (:err r))]
+        (when-not (zero? exit)
+          (fail! (str "Pagefind exited " exit ":\n" (str/trimr output))
+                 ;; the directory written, not always dist/ (P4-D.3 item 21)
+                 (if had-live?
+                   (str (fs/file-name out) "/ (" out ") is already written and its previous search index is still in place; "
+                        "fix the cause, or build with `--no-search`.")
+                   (str (fs/file-name out) "/ (" out ") is already written but has no search index; "
+                        "fix the cause, or build with `--no-search`."))))
+        (swap! retired into (swap-live! out staging ".pagefind-old-"))
+        {:binary bin :output output})
+      (finally
+        (doseq [p (conj @retired staging)]
+          (try (delete-path! p) (catch Throwable _ nil))
+          (swap! in-flight-dirs disj (norm-key p)))))))
+
 (defn run-staged!
   "`bb dev`'s indexer (DESIGN.md §5.4, §11.3 item 12): index into a fresh
   `<out>/.pagefind-staging-…/` (`--output-path`), then swap it in for
-  `<out>/pagefind/`, keeping the bundle it replaces as a previous bundle
-  (`previous-prefix`) — so a page that loaded it keeps searching it,
-  through dev's server, rather than 404ing on a fragment the new one
-  renamed. The swap is renames only: the live bundle becomes a previous
-  one, the staged one goes live; while `pagefind/` is briefly missing
-  between the two, the server answers from the previous ones.
+  `<out>/pagefind/` (`swap-live!`), keeping the bundle it replaces as a
+  previous bundle (`previous-prefix`) — so a page that loaded it keeps
+  searching it, through dev's server, rather than 404ing on a fragment the
+  new one renamed. The swap is renames only: the live bundle becomes a
+  previous one, the staged one goes live; while `pagefind/` is briefly
+  missing between the two, the server answers from the previous ones.
 
   Which previous bundles are kept (P4-D.2 item 14): every one that was
   live at or after `:keep-since` (epoch ms) — dev passes the time of its
@@ -440,17 +529,19 @@
   window in which `stop-indexing!` could have missed it.
 
   The staging directory holds no HTML, so neither Pagefind nor the
-  stale-HTML sweep sees it. `bb build` keeps `run!`. Returns
+  stale-HTML sweep sees it. `bb build` uses `run!` (which also stages and
+  swaps, removing the retired bundle immediately). Returns
   {:binary :output}; a failure is an ex-info whose data carries
   `:clogem/pagefind-exit` when Pagefind ran and exited non-zero."
   [cfg & [{:keys [keep-since cancelled?]}]]
-  (let [bin     (ensure-binary! cfg)
-        out     (config/out-dir cfg)
-        staging (fs/path out (str ".pagefind-staging-" (tag)))
-        live    (fs/path out output-subdir)
+  (let [bin       (ensure-binary! cfg)
+        out       (config/out-dir cfg)
+        staging   (fs/path out (str ".pagefind-staging-" (tag)))
+        live      (fs/path out output-subdir)
         had-live? (fs/exists? live {:nofollow-links true})]
-    (sweep-staging! out)
+    (swap! in-flight-dirs conj (norm-key staging))
     (try
+      (sweep-staging! out)
       (let [proc (try (p/process {:out :string :err :string}
                                  bin "--site" (str out) "--output-path" (str staging))
                       (catch Exception e
@@ -471,14 +562,12 @@
                (catch clojure.lang.ExceptionInfo e
                  (throw (ex-info (ex-message e) (assoc (ex-data e) :clogem/pagefind-exit exit
                                                        :clogem/previous-index? had-live?))))))
-        (let [retired (fs/path out (str previous-prefix (tag)))]
-          (when (fs/exists? live {:nofollow-links true})
-            (fs/move live retired {:atomic-move true}))
-          (fs/move staging live {:atomic-move true})
-          (prune-previous! out (or keep-since Long/MAX_VALUE)))
+        (swap-live! out staging previous-prefix)
+        (prune-previous! out (or keep-since Long/MAX_VALUE))
         {:binary bin :output output})
       (finally
-        (delete-path! staging)))))
+        (try (delete-path! staging) (catch Throwable _ nil))
+        (swap! in-flight-dirs disj (norm-key staging))))))
 
 (defn index!
   "`run!`, then read back what Pagefind wrote: {:languages n :pages n}, from

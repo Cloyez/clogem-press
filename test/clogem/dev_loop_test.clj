@@ -578,10 +578,17 @@
             (is (= (map str (search/previous-dirs out))
                    (map str (filter #(str/starts-with? (str (fs/file-name %)) ".pagefind-") (fs/list-dir out)))))
             (is (= 1 (count (search/previous-dirs out))))))
-        (testing "`bb build` still indexes in place"
-          (let [[r] (build! dir out)]
+        (testing "`bb build` stages its index and swaps cleanly without leaving staging or old dirs"
+          (let [[r] (build! dir out)
+                args (fake/args-of bin)
+                out-idx (.indexOf ^java.util.List (vec args) "--output-path")]
             (is (map? (:search r)))
-            (is (some #{"--output-subdir"} (fake/args-of bin)))))))))
+            (is (nat-int? out-idx))
+            (is (str/includes? (nth args (inc out-idx)) ".pagefind-staging-"))
+            (is (fs/exists? (fs/path out "pagefind" "pagefind-entry.json")))
+            (is (empty? (filter #(or (str/starts-with? (str (fs/file-name %)) ".pagefind-staging-")
+                                     (str/starts-with? (str (fs/file-name %)) ".pagefind-old-"))
+                                (fs/list-dir out))))))))))
 
 (deftest a-killed-index-leaves-nothing-the-next-one-keeps
   (let [out   (fs/create-temp-dir {:prefix "clogem-staging"})

@@ -1167,14 +1167,17 @@
                 (swap! live-probes disj probe)))))))))
 
 (defn file-key
-  "The identity of the file at `p` — device and inode on POSIX — as a
-  string, or nil (gone, or a filesystem without one). A directory deleted
-  and created again is the same path and another key."
+  "The identity of the file at `p` — device and inode on POSIX, or NTFS
+  creation time on Windows where `BasicFileAttributes.fileKey()` returns
+  nil — as a string, or nil when gone. A directory deleted and created
+  again is the same path and another key."
   [p]
-  (try (some-> (java.nio.file.Files/readAttributes
-                (fs/path p) java.nio.file.attribute.BasicFileAttributes
-                ^"[Ljava.nio.file.LinkOption;" (make-array java.nio.file.LinkOption 0))
-               .fileKey str)
+  (try (let [attrs (java.nio.file.Files/readAttributes
+                    (fs/path p) java.nio.file.attribute.BasicFileAttributes
+                    ^"[Ljava.nio.file.LinkOption;" (make-array java.nio.file.LinkOption 0))]
+         (some-> (or (.fileKey attrs)
+                     (when (fs/windows?) (.creationTime attrs)))
+                 str))
        (catch Exception _ nil)))
 
 (defn covered-dirs
@@ -1500,9 +1503,10 @@
                   (some-> d :clogem/errors first :path str))}))
 
 (defn linked-stylesheets
-  "The stylesheets under `<out>/clogem/` — the theme's and the site's
-  `overrides/custom.css`. A rebuild that adds or removes one must reload the
-  page: the client's CSS swap only re-fetches the links a page already has."
+  "The stylesheets under `<out>/clogem/` — the theme's (built-in or shadowed
+  via `overrides/css/*.css`) and the site's additive `overrides/custom.css`.
+  A rebuild that adds or removes one must reload the page: the client's CSS
+  swap only re-fetches the links a page already has."
   [out]
   (let [d (fs/path out "clogem")]
     (if (fs/directory? d)
@@ -1533,10 +1537,14 @@
                 (fs/regular-file? (fs/path (or (fs/parent (str p)) ".") sheet))))))))
 
 (defn reload-kind
-  "`css` when every changed file is a stylesheet, the set of stylesheets is
-  what it was, and the last build succeeded; else `reload`. The temp file
-  of a rename-style save is not a change (`gone-temp?`): `sed -i` on
-  custom.css reloaded the page instead of swapping it (P4-D.2 item 23)."
+  "`css` when every changed file is a stylesheet (including additive
+  `overrides/custom.css` and ejected `overrides/css/*.css`), the set of
+  stylesheets is what it was, and the last build succeeded; else `reload`
+  (covering `overrides/clogem/theme/*.clj`, `overrides/js/*.js`,
+  `overrides/icons.svg`, and any add/remove that changes the linked
+  stylesheet set). The temp file of a rename-style save is not a change
+  (`gone-temp?`): `sed -i` on custom.css reloaded the page instead of
+  swapping it (P4-D.2 item 23)."
   [changed sheets-before sheets-after last-ok?]
   (let [changed (remove gone-temp? changed)]
     (if (and (seq changed)

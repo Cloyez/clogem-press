@@ -28,6 +28,7 @@
             [clogem.config :as config]
             [clogem.highlight :as highlight]
             [clogem.sprite :as sprite]
+            [clogem.theme-ops :as theme-ops]
             [clogem.util :as u]))
 
 (defn theme-resource-dir
@@ -129,24 +130,47 @@
   "§11.3 item 10: the token colours, generated from the Chroma styles."
   "css/highlight.css")
 
+(defn- override-or
+  "Return the site's `<site>/overrides/<rel>` bytes when present and safe,
+  else invoke `fallback-fn` to produce the built-in bytes."
+  [cfg rel fallback-fn]
+  (or (theme-ops/asset-override-bytes cfg rel) (fallback-fn)))
+
+(defn- rewrite-css-bytes
+  "Rewrite relative `url(…)` references inside UTF-8 CSS `^bytes` using `v-of`."
+  [^bytes bs rel v-of]
+  (.getBytes ^String (rewrite-css (String. bs "UTF-8")
+                                  (str (or (fs/parent rel) ""))
+                                  v-of)
+             "UTF-8"))
+
 (defn- generated
-  "The files built rather than copied: the icon sprite, the site's custom
-  stylesheet when it has one (its bytes as they are — its `url(…)`s are the
-  site's, relative to `overrides/`), and `css/highlight.css` when the build
-  highlights (a Chroma session in `:clogem/highlight`, set by
-  `clogem.render/render-site`)."
-  [cfg]
-  (cond-> {"icons.svg" (.getBytes ^String (sprite/sprite (sprite/brands-in-use cfg)) "UTF-8")}
-    (custom-css-source cfg) (assoc custom-css (raw-bytes (custom-css-source cfg)))
-    (:clogem/highlight cfg) (assoc highlight-css (highlight/stylesheet (:clogem/highlight cfg)))))
+  "The files built rather than copied (aside from `icons.svg`, resolved in
+  `files` before CSS `url(…)` rewriting): the site's additive custom stylesheet
+  when it has one (its bytes as they are — its `url(…)`s are the site's,
+  relative to `overrides/`), and `css/highlight.css` when the build highlights
+  (a Chroma session in `:clogem/highlight`, set by `clogem.render/render-site`),
+  shadowed by `<site>/overrides/css/highlight.css` if present."
+  [cfg v-of]
+  (cond-> {}
+    (custom-css-source cfg)
+    (assoc custom-css (raw-bytes (custom-css-source cfg)))
+
+    (:clogem/highlight cfg)
+    (assoc highlight-css
+           (rewrite-css-bytes (override-or cfg highlight-css
+                                           #(highlight/stylesheet (:clogem/highlight cfg)))
+                              highlight-css v-of))))
 
 (defn files
   "{rel-path → bytes} for every theme file this site ships under
   `<out>/clogem/`, in the bytes the build writes: the i18n EDN maps are
   build-time inputs and never shipped; fonts ship only to a site that asked
-  for them (D-P3-12); our CSS has its relative `url(…)`s versioned; the
-  sprite and the site's custom stylesheet are `generated`. A sorted map, so
-  the export order is stable."
+  for them (D-P3-12); any built-in static asset or generated `icons.svg` /
+  `css/highlight.css` is shadowed by `<site>/overrides/<rel>` when present
+  before CSS `url(…)` rewriting and fingerprinting; our CSS has its relative
+  `url(…)`s versioned; and `overrides/custom.css` stays additive and separate.
+  A sorted map, so the export order is stable."
   [cfg]
   (if-let [root (theme-resource-dir)]
     (let [raw (into (sorted-map)
@@ -158,18 +182,18 @@
                           :let [rel (unix-rel (fs/relativize root p))]
                           :when (not (skip? cfg rel))]
                       [rel p]))
-          ;; non-CSS files first: a stylesheet's url()s name them
-          plain (into (sorted-map)
-                      (for [[rel p] raw :when (not (str/ends-with? rel ".css"))]
-                        [rel (raw-bytes p)]))
+          ;; non-CSS files first (including `icons.svg`): a stylesheet's url()s name them
+          plain (assoc (into (sorted-map)
+                             (for [[rel p] raw :when (not (str/ends-with? rel ".css"))]
+                               [rel (override-or cfg rel #(raw-bytes p))]))
+                       "icons.svg"
+                       (override-or cfg "icons.svg"
+                                    #(.getBytes ^String (sprite/sprite (sprite/brands-in-use cfg)) "UTF-8")))
           v-of  (fn [rel] (some-> (get plain rel) fingerprint))]
       (-> plain
           (into (for [[rel p] raw :when (str/ends-with? rel ".css")]
-                  [rel (.getBytes ^String (rewrite-css (String. ^bytes (raw-bytes p) "UTF-8")
-                                                       (str (or (fs/parent rel) ""))
-                                                       v-of)
-                                  "UTF-8")]))
-          (into (generated cfg))))
+                  [rel (rewrite-css-bytes (override-or cfg rel #(raw-bytes p)) rel v-of)]))
+          (into (generated cfg v-of))))
     (sorted-map)))
 
 (defn versions

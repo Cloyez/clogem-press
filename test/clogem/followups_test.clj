@@ -260,7 +260,9 @@
                         ;; never its bytes
                         (do (when-not (and (fs/windows?) (< n dev/whole-read-limit))
                               (is (instance? java.nio.MappedByteBuffer body) (str (type body))))
-                            (is (= n (when (instance? java.nio.ByteBuffer body) (.remaining ^java.nio.ByteBuffer body)))
+                            (is (= n (cond
+                                       (instance? java.nio.ByteBuffer body) (.remaining ^java.nio.ByteBuffer body)
+                                       (bytes? body)                        (alength ^bytes body)))
                                 "GET's length"))
                         (is (nil? body) "no body to drop")))))
                 ;; on Windows a file under 20 MB is read: a mapping would
@@ -284,8 +286,8 @@
               bb (or (-> (java.lang.ProcessHandle/current) .info .command (.orElse nil)) "bb")
               _  (sparse! p n)
               pr (-> (ProcessBuilder. [bb "-Xmx150m" "-cp" (str (fs/absolutize "src"))
-                                       "-e" (str "(require 'clogem.dev) (println (count (#'clogem.dev/read-all "
-                                                 (pr-str (str p)) ")))")])
+                                       "-e" "(require 'clogem.dev) (println (count (#'clogem.dev/read-all (first *command-line-args*))))"
+                                       "--" (str p)])
                      (.directory (fs/file root))
                      (.redirectErrorStream true)
                      (.start))
@@ -616,7 +618,8 @@
 (deftest no-task-s-help-names-an-internal-round
   (testing "item 9: `bb clean --help` said \"(P4-D.4 item 3)\" and
             `bb fetch-tool --help` \"(§4; …)\""
-    (doseq [v [#'cli/build #'cli/dev #'cli/serve #'cli/doctor #'cli/clean #'cli/fm-fix
+    (doseq [v [#'cli/build #'cli/release #'cli/dev #'cli/serve #'cli/doctor #'cli/clean #'cli/fm-fix
+               #'cli/new #'cli/edit-fm #'cli/migrate #'cli/theme #'cli/indexnow
                #'cli/fetch-tool #'cli/test-cmd]]
       (let [help (cli/help-text v)]
         (is (not (re-find internal-reference help)) (str (:name (meta v)) ":\n" help))))

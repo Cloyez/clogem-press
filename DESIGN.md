@@ -2221,14 +2221,14 @@ order; each builds on A:
   declare but vdoing never reads (clogem-press's nav links open in the same tab). A site that sets
   one gets a warning naming it.
 
-### Phase 5 — Automation, packaging, documentation (7 days)
+### Phase 5 — Automation, packaging, documentation (7 days) — *implemented on `main`*
 
-- `publish.yml` hardening: rebase-before-push, failure modes, size check, protected-branch behaviour, runbook (1 d)
-- `clogem new` (post/page/variant scaffold), `clogem edit-fm` (batch front matter), `clogem doctor` full linter (1.5 d)
-- `clogem migrate` — import an existing vdoing site (front matter passes through; permalinks preserved incl. legacy 16-char; report of unsupported plugins) (1 d)
-- `examples/demo-site` fleshed out to exercise every convention across all five languages, built in CI (1 d)
-- Release engineering: tags, `release.yml`, moving major tag, pinning documentation, `clogem theme eject` (1 d)
-- User documentation site in `doc/`, built by clogem-press and published to its own project Pages — dogfooding, and the only test of a non-root `:base` (1.5 d)
+- `publish.yml` hardening (in `EchoJustus.github.io`): scoped staging, clean rebase-on-conflict abort, `persist-credentials: false`, tool caching, output sanity check; plus `bb release` (`src/clogem/publish.clj`) for safe atomic local-directory publishing (`--to` / `CLOGEM_RELEASE_DIR`) (1 d)
+- `bb new` (`src/clogem/scaffold.clj` — post/page/variant scaffold with gap-of-10 numbering and permalink inheritance), `bb edit-fm` (surgical batch front-matter editor), `bb doctor` full linter (case-insensitive permalink collision error, dangling/cyclic tombstone warnings, advisory infos for missing `zh-Hant`, exhausted gaps, lone suffixed files) (1.5 d)
+- `bb migrate` (`src/clogem/migrate.clj`) — import an existing vdoing site (front matter passes through; permalinks preserved incl. legacy 16-char; report of unsupported plugins and deferred/dropped options) + `bb indexnow` (`src/clogem/indexnow.clj`) with config validation (1 d)
+- `examples/demo-site` exercised across all five languages in CI + Windows compatibility across core and test suite (1 d)
+- Release engineering: `.github/workflows/release.yml` (tags, release notes, moving major tag `vN`), `bb theme` (`list` / `eject` / `status` + runtime asset & namespace override loading in `src/clogem/theme_ops.clj`) (1 d)
+- User documentation site in `doc/` (`:base "/clogem-press/"`, bilingual EN + `zh-Hans`), built and verified in CI (`ci.yml`) and published via `.github/workflows/pages.yml` — dogfooding a non-root `:base` (1.5 d)
 
 **Totals:** 2 + 8 + 12 + 9 + 18 + 7 = **56 focused days** (47 before Phase 4's rebaseline). Phase 4's
 eighteen are its tasks' estimates: 2 + 2.25 + 2.5 + 1.75 + 2 + 1 + 2.75 + 1.75 + 2.
@@ -4045,16 +4045,8 @@ their own findings. Item 19 onward are corrections.
 
 ### Known limitations (Phase 5)
 
-- **Case-only permalink changes on a case-insensitive file system** (macOS, Windows; pre-existing,
-  found in fix round P4-A.1). Changing a permalink only in case (`/pages/Abc/` → `/pages/abc/`)
-  writes the new page over the old file — the file system calls them one — and the stale sweep,
-  comparing names exactly, then deletes the page it just wrote, until the next build. Two
-  permalinks that differ only by case overwrite each other there.
-- **Concurrent builds with search on** (pre-existing, 0.2.0). `bb dev` and `bb build` into one
-  `dist/` no longer delete each other's temp files, but `search/run!` still deletes
-  `<out>/pagefind/` and rebuilds it, so two builds with search on can collide there. Give one
-  `--no-search`, or a separate `--out`. (`bb dev` itself now swaps a staged bundle in, Task D, but
-  a concurrent `bb build` still deletes it.)
+- **Case-only permalink changes on a case-insensitive file system** *(resolved in Phase 5).* `model/check-permalink-case-collisions!` now rejects distinct permalinks that differ only in case at analysis time, `render/fix-dir-case!` performs a portable two-step directory rename before writing, and `sweep-stale-html!` adds a `Files/isSameFile` safety belt so a freshly written page is never swept.
+- **Concurrent builds with search on** *(resolved in Phase 5).* `search/run!` now stages into `.pagefind-staging-<tag>` via `--output-path`, shares bounded-retry `swap-live!` with `run-staged!`, tracks active JVM staging dirs, and cleans up staging and retired `.pagefind-old-*` directories in `finally`, leaving pre-existing `pagefind/` intact on failure.
 - **One inotify instance per registered directory** (Task D, P4-D.2, P4-D.3). fswatcher 0.0.7
   makes a new watcher — an inotify instance — for every `watch` call. dev registers each watched
   root at startup, and later each directory, at any depth, that no registration covers: one made
@@ -4076,10 +4068,7 @@ their own findings. Item 19 onward are corrections.
   may fail to replace a large asset that was just served until a GC runs; there a HEAD of a file
   under 20 MB reads it instead, so a small asset is never held. A file of 2 GiB or more
   cannot be sent at all and is a 500 saying so; GitHub Pages refuses a published site over 1 GB.
-- **The stale-HTML sweep skips a symlinked output directory** (pre-existing, 0.2.0).
-  `sweep-stale-html!` checks the out directory with `:nofollow-links`, so with `dist ->
-  /var/www/site` the `.html` of deleted articles is never removed there. The temp sweep resolves
-  that root link (fix round P4-A.2); this one does not yet.
+- **The stale-HTML sweep skips a symlinked output directory** *(resolved in Phase 5).* `sweep-stale-html!` now resolves the root `out` symlink to its real path and rebases kept paths onto it while keeping `:nofollow-links true` below the output root so symlinks inside `out` are never followed.
 
 ---
 

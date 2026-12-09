@@ -685,6 +685,27 @@
                  (str "Only one index page can exist at that URL. Rename one so the names "
                       "differ by more than case, spacing or punctuation."))))
 
+(defn- check-permalink-case-collisions!
+  "Two distinct normalized permalinks that differ only in letter case —
+  `/pages/Abc/` and `/pages/abc/` — write to the same output directory on
+  case-insensitive filesystems (Windows and macOS), one silently overwriting
+  the other. Raised in analyse so build, fm-fix and doctor all stop before
+  anything is rendered."
+  [groups]
+  (let [by-lower (group-by (comp u/lower u/clean-url key) groups)]
+    (doseq [[_ entries] (sort-by key by-lower)
+            :let [by-pl (into (sorted-map) entries)]
+            :when (> (count by-pl) 1)]
+      (let [pls   (vec (keys by-pl))
+            files (->> (vals by-pl)
+                       (mapcat #(map :rel-path (vals (:variants %))))
+                       sort distinct vec)]
+        (diag/error! (str/join ", " files)
+                     (str "permalinks differ only in case and collide on case-insensitive filesystems (Windows/macOS): "
+                          (str/join ", " (map pr-str pls)))
+                     (str "Affected files: " (str/join ", " files)
+                          ". Change one permalink so the paths are distinct even when lower-cased."))))))
+
 (defn check-dates!
   "A `date:` that is date-shaped but names no real date-time — `2026-02-30`,
   `2026-13-01`, `24:00:00`, an offset of `+25:00` — warned in analyse, naming
@@ -725,6 +746,46 @@
       [d slug]
       [nil b])))
 
+(defn- orphan-numbered-index
+  "[dir-key order] -> set of permalinks of groups numbered there."
+  [groups]
+  (reduce (fn [m g]
+            (reduce (fn [m v]
+                      (if (:order v)
+                        (update m [(:dir-key v) (:order v)] (fnil conj #{}) (:permalink g))
+                        m))
+                    m (vals (:variants g))))
+          {} (vals groups)))
+
+(defn- orphan-dup-number?
+  [numbered g v]
+  (boolean (and (:order v)
+                (seq (disj (get numbered [(:dir-key v) (:order v)]) (:permalink g))))))
+
+(defn- orphan-translation-source
+  "Return the nearest default-language sibling source variant if single-variant
+  non-default group `g` (with no explicit `lang:` front matter and no duplicate
+  number) looks like a translation whose source was renamed; else nil."
+  [default numbered groups g]
+  (when (= 1 (count (:variants g)))
+    (let [[l v] (first (:variants g))]
+      (when (and l
+                 (not= l default)
+                 (nil? (get-in v [:front-matter :lang]))
+                 (not (orphan-dup-number? numbered g v)))
+        (let [[vd vb] (orphan-base v)
+              cands (for [g2 (vals groups)
+                          :let [d (get-in g2 [:variants default])]
+                          :when (and d (not= g2 g)
+                                     (= (:dir-key d) (:dir-key v))
+                                     (not (contains? (:variants g2) l)))
+                          :let [[dd db] (orphan-base d)]
+                          :when (= vd dd)
+                          :let [dist (u/damerau-levenshtein vb db)]
+                          :when (<= dist (orphan-threshold vb db))]
+                      [dist (str (:rel-path d)) d])]
+          (some-> (first (sort-by (juxt first second) cands)) (nth 2)))))))
+
 (defn check-orphan-translations!
   "D-P3-5: a translation whose source was renamed. Warned — in analyse, so
   `build` and `doctor` both say it — when an identity group has exactly one
@@ -743,35 +804,12 @@
   carries this hint in its message instead — and a second diagnostic could
   only contradict it."
   [cfg groups]
-  (let [default (config/default-lang cfg)
-        ;; [dir-key order] → the permalinks of the groups numbered there
-        numbered (reduce (fn [m g]
-                           (reduce (fn [m v]
-                                     (if (:order v)
-                                       (update m [(:dir-key v) (:order v)] (fnil conj #{}) (:permalink g))
-                                       m))
-                                   m (vals (:variants g))))
-                         {} (vals groups))
-        dup-number? (fn [g v] (and (:order v)
-                                   (seq (disj (get numbered [(:dir-key v) (:order v)]) (:permalink g)))))]
+  (let [default  (config/default-lang cfg)
+        numbered (orphan-numbered-index groups)]
     (doseq [g (sort-by :permalink (vals groups))
-            :when (= 1 (count (:variants g)))
-            :let [[l v] (first (:variants g))]
-            :when (and (not= l default) (nil? (get-in v [:front-matter :lang]))
-                       (not (dup-number? g v)))
-            :let [[vd vb] (orphan-base v)
-                  cands (for [g2 (vals groups)
-                              :let [d (get-in g2 [:variants default])]
-                              :when (and d (not= g2 g)
-                                         (= (:dir-key d) (:dir-key v))
-                                         (not (contains? (:variants g2) l)))
-                              :let [[dd db] (orphan-base d)]
-                              :when (= vd dd)
-                              :let [dist (u/damerau-levenshtein vb db)]
-                              :when (<= dist (orphan-threshold vb db))]
-                          [dist (str (:rel-path d)) d])
-                  [_ _ src] (first (sort-by (juxt first second) cands))]
-            :when src]
+            :let [src (orphan-translation-source default numbered groups g)]
+            :when src
+            :let [[l v] (first (:variants g))]]
       (diag/warn! (:rel-path v)
                   (str "`" (:rel-path v) "` looks like a translation of `" (:rel-path src)
                        "` whose source was renamed — rename it to `"
@@ -793,6 +831,7 @@
         categories      (index-by :categories articles)
         tags            (index-by :tags articles)]
     (check-slug-collisions! cfg categories tags)
+    (check-permalink-case-collisions! groups)
     (check-dates! groups)
     (check-orphan-translations! cfg groups)
     {:cfg      cfg
@@ -842,12 +881,69 @@
         :when (> (count (distinct (vals vals*))) 1)]
     [k vals*]))
 
+(defn- external-url?
+  [s]
+  (boolean (re-find #"(?i)^[a-z][a-z0-9+.-]*://" (str s))))
+
+(defn- tombstone-target
+  "Extract a tombstone's redirect/replacement target (`:redirect`, `:to`,
+  `:replaced-by`, or a bare string value), or nil for a plain deletion
+  reservation with no forwarding target."
+  [entry]
+  (cond
+    (string? entry) (u/blank->nil (str/trim entry))
+    (map? entry)    (some #(when (string? %) (u/blank->nil (str/trim %)))
+                          [(get entry :redirect)
+                           (get entry :to)
+                           (get entry :replaced-by)])
+    :else           nil))
+
+(defn- check-tombstones!
+  "Warn when a tombstone in `permalinks.edn` points to itself, forms a redirect
+  cycle, or targets a permalink not present in `articles`."
+  [cfg articles tombstones]
+  (when (seq tombstones)
+    (let [ledger-file (or (some-> cfg (get-in [:content :permalinks-file]) fs/file-name str)
+                          "permalinks.edn")
+          targets     (into {}
+                            (keep (fn [[k v]]
+                                    (when-let [t (tombstone-target v)]
+                                      (when-not (external-url? t)
+                                        [(u/clean-url k) (u/clean-url t)]))))
+                            tombstones)
+          cycle-from? (fn [start first-target]
+                        (loop [cur first-target, seen #{start}]
+                          (cond
+                            (contains? seen cur) true
+                            (contains? targets cur) (recur (get targets cur) (conj seen cur))
+                            :else false)))]
+      (doseq [[raw-from entry] (sort-by (comp str key) tombstones)
+              :let [raw-target (tombstone-target entry)]
+              :when (and raw-target (not (external-url? raw-target)))
+              :let [from   (u/clean-url raw-from)
+                    target (u/clean-url raw-target)]]
+        (cond
+          (= from target)
+          (diag/warn! ledger-file
+                      (str "tombstone `" from "` points to itself (`" target "`).")
+                      "Update the tombstone to point to a live article permalink, or remove its redirect target.")
+
+          (cycle-from? from target)
+          (diag/warn! ledger-file
+                      (str "tombstone `" from "` → `" target "` forms a redirect cycle.")
+                      "Break the cycle so the tombstone points directly to a live article permalink, or remove the target.")
+
+          (not (contains? articles target))
+          (diag/warn! ledger-file
+                      (str "dangling tombstone `" from "` points to `" target "`, which does not exist in this site.")
+                      "Update the tombstone target to a live article permalink, or remove the target if the article was permanently deleted."))))))
+
 (defn doctor-checks!
-  "Warnings `doctor` reports over a finished model. They live here rather than
-  inside `build-model` so that `analyse` stays exactly as quiet as Phase 1
-  left it (build_test pins its single expected warning) and so that they
-  fire once per report rather than once per render."
-  [{:keys [articles tree catalogue] :as _model}]
+  "Warnings and advisory notes `doctor` reports over a finished model. They live
+  here rather than inside `build-model` so that `analyse` stays quiet (build_test
+  pins its single expected warning) and so that they fire once per report rather
+  than once per render."
+  [{:keys [cfg articles tree catalogue tombstones] :as _model}]
   (doseq [g (vals articles)
           ;; an invalid date was already named by analyse (check-dates!)
           :when (and (:article? g) (nil? (archive-key (:date g)))
@@ -880,6 +976,56 @@
                        (nil? (get articles (u/clean-url link))))]
       (diag/warn! nil (str ":nav link " link " names no article; it is emitted with the base only.")
                   "Nav conventionally points at a catalogue page's permalink (D-P2-11).")))
+  ;; Phase 5: genuine ledger issues (dangling / cyclic tombstones)
+  (check-tombstones! cfg articles tombstones)
+  ;; Phase 5 advisory lints (diag/info!):
+  ;; 1. zh-Hans article lacking zh-Hant sibling (DESIGN.md §10)
+  (let [lang-set (set (config/lang-keys cfg))]
+    (when (and (contains? lang-set :zh-Hans) (contains? lang-set :zh-Hant))
+      (doseq [g (sort-by :permalink (vals articles))
+              :let [zh-hans-v (get-in g [:variants :zh-Hans])]
+              :when (and zh-hans-v (not (contains? (:variants g) :zh-Hant)))]
+        (diag/info! (:rel-path zh-hans-v)
+                    "zh-Hans article has no zh-Hant sibling"
+                    "Add a .zh-Hant.md variant if Traditional Chinese readers should get a dedicated version."))))
+  ;; 2. Exhausted numbering gaps in numbered content directories (DESIGN.md §9 D-3)
+  (when tree
+    (let [root-dir (str (or (u/blank->nil (get-in cfg [:content :dir])) "content") "/")
+          nodes    (cons tree (map first (tree-dirs tree)))]
+      (doseq [node nodes
+              :when (not (#{"_posts" "@pages"} (:name node)))
+              :let [nums (->> (:children node)
+                              (remove #(#{"_posts" "@pages"} (:name %)))
+                              (keep :order)
+                              distinct
+                              sort
+                              vec)
+                    [a b] (some (fn [[x y]] (when (= 1 (- y x)) [x y]))
+                                (partition 2 1 nums))]
+              :when (some? a)]
+        (let [dir-label (if (str/blank? (:dir-key node))
+                          root-dir
+                          (str (subs (:dir-key node) 1) "/"))]
+          (diag/info! dir-label
+                      (str "numbering gap exhausted between " (format "%02d" a)
+                           " and " (format "%02d" b))
+                      "Leave gaps of 10 (10., 20., 30.) so new items can be inserted without renumbering.")))))
+  ;; 3. Lone suffixed file without explicit `lang:` front matter (DESIGN.md §6.1)
+  (when-let [default (config/default-lang cfg)]
+    (let [numbered (orphan-numbered-index articles)]
+      (doseq [g (sort-by :permalink (vals articles))
+              :when (= 1 (count (:variants g)))
+              :let [[l v] (first (:variants g))]
+              :when (and l
+                         (not= l default)
+                         (nil? (get-in v [:front-matter :lang]))
+                         (not (orphan-dup-number? numbered g v))
+                         (nil? (orphan-translation-source default numbered articles g)))]
+        (diag/info! (:rel-path v)
+                    (str "single-language " (name l) " file has no sibling and no explicit `lang:` front matter")
+                    (str "If this is intentionally a standalone " (name l)
+                         " article, add `lang: " (name l)
+                         "` to its front matter to silence this note; otherwise check the filename suffix.")))))
   nil)
 
 (defn ledger-from-model

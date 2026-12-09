@@ -159,8 +159,12 @@
   ;; the real thing, where permissions bind (not as root): the directory
   ;; refuses a new temp file, the file itself is writable — 0.2.0's
   ;; in-place write succeeded, so this must too
-  (if (= "root" (System/getProperty "user.name"))
+  (cond
+    (= "root" (System/getProperty "user.name"))
     (println "an-unwritable-directory-with-a-writable-file-is-written-in-place: skipped — root ignores permissions")
+    (fs/windows?)
+    (println "an-unwritable-directory-with-a-writable-file-is-written-in-place: skipped — POSIX permissions are not supported on Windows")
+    :else
     (let [d   (fs/create-temp-dir {:prefix "clogem-win"})
           out (fs/path d "out")
           dir (fs/path out "locked")

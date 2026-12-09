@@ -30,7 +30,10 @@
      (let [r @(p/process {:cmd (into ["git"] args) :dir (str dir)
                           :out :string :err :string :extra-env (merge {"LC_ALL" "C"} env)})]
        {:exit (:exit r) :out (:out r) :err (:err r)})
-     (catch java.io.IOException _ nil))))
+     (catch java.io.IOException _ nil)
+     ;; On Windows, babashka.process throws ExceptionInfo ("Cannot resolve program")
+     ;; when `git` is not on PATH.
+     (catch clojure.lang.ExceptionInfo _ nil))))
 
 (def ^:dynamic *git*
   "The git runner, (fn [dir args] → {:exit :out :err} or nil): `run-git`.

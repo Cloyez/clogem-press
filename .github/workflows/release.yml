@@ -1,0 +1,197 @@
+# Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
+#
+# Release engineering workflow (DESIGN.md §8 Phase 5, D-14):
+#   1. Verifies the vX.Y.Z tag matches src/clogem/version.edn (`X.Y.Z`).
+#   2. Runs the full test suite and read-only builds of `examples/demo-site`
+#      and `doc/`.
+#   3. Extracts the X.Y.Z section from CHANGELOG.md and creates the GitHub
+#      Release idempotently.
+#   4. Updates the moving major tag `v<MAJOR>` to the released commit.
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to verify and publish (e.g. v0.4.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  TZ: Asia/Singapore     # "last updated" timestamps render in SGT (§6.10)
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: DeLaGuardo/setup-clojure@6d46099eae24853c33c0482f2bb54edf4f1a4c74 # 13.7.0
+        with:
+          bb: latest
+
+      - name: Show versions
+        run: bb --version
+
+      - name: Verify tag matches src/clogem/version.edn
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="$REF_NAME"
+          fi
+
+          if [[ ! "$TAG" =~ ^v([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Invalid release tag '$TAG' — expected vMAJOR.MINOR.PATCH (e.g. v0.4.0)."
+            exit 1
+          fi
+
+          MAJOR="${BASH_REMATCH[1]}"
+          VERSION="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
+          EDN_VERSION=$(bb -e '(require (quote clojure.edn)) (print (or (:version (clojure.edn/read-string (slurp "src/clogem/version.edn"))) ""))')
+
+          if [ "$VERSION" != "$EDN_VERSION" ]; then
+            echo "::error::Release tag '$TAG' ($VERSION) does not match src/clogem/version.edn ('$EDN_VERSION')."
+            exit 1
+          fi
+
+          if [ "$EVENT_NAME" = "push" ]; then
+            TARGET_SHA="$GITHUB_SHA"
+          else
+            TARGET_SHA=$(git rev-parse 'HEAD^{commit}')
+          fi
+
+          echo "Verified tag $TAG matches src/clogem/version.edn ($EDN_VERSION) at $TARGET_SHA (major v$MAJOR)"
+          {
+            echo "tag=$TAG"
+            echo "version=$VERSION"
+            echo "major=$MAJOR"
+            echo "target_sha=$TARGET_SHA"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Tool pins
+        id: pins
+        run: |
+          bb -e "(require 'clogem.config 'clogem.search 'clogem.tools)
+                 (let [v  (get-in clogem.config/defaults [:tools :pagefind :version])
+                       p  (clogem.search/platform)
+                       cv (get-in clogem.config/defaults [:tools :chroma :version])
+                       cp (clogem.tools/platform clogem.tools/chroma)
+                       fv (get-in clogem.config/defaults [:tools :fswatcher :version])
+                       fp (clogem.tools/platform clogem.tools/fswatcher)]
+                   (println (str \"key=tools-v2-pagefind-\" v \"-\" p \"-\" (get-in clogem.search/known-sha256 [v p])
+                                 \"-chroma-\" cv \"-\" cp \"-\" (get-in clogem.tools/chroma [:known-sha256 cv cp])
+                                 \"-fswatcher-\" fv \"-\" fp \"-\" (get-in clogem.tools/fswatcher [:known-sha256 fv fp]))))" \
+            >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+      - name: Cache the tools directory
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/clogem-press/tools
+          key: ${{ steps.pins.outputs.key }}
+
+      - name: Fetch Pagefind and export CLOGEM_PAGEFIND
+        run: |
+          set -euo pipefail
+          bin=$(bb fetch-tool --site-dir examples/demo-site | tail -n 1)
+          test -x "$bin"
+          "$bin" --version
+          echo "CLOGEM_PAGEFIND=$bin" >> "$GITHUB_ENV"
+
+      - name: Fetch Chroma and export CLOGEM_CHROMA
+        run: |
+          set -euo pipefail
+          bin=$(bb fetch-tool --site-dir examples/demo-site --tool chroma | tail -n 1)
+          test -x "$bin"
+          "$bin" --version
+          echo "CLOGEM_CHROMA=$bin" >> "$GITHUB_ENV"
+
+      - name: Fetch the fswatcher pod and export CLOGEM_FSWATCHER
+        run: |
+          set -euo pipefail
+          bin=$(bb fetch-tool --site-dir examples/demo-site --tool fswatcher | tail -n 1)
+          test -x "$bin"
+          echo "CLOGEM_FSWATCHER=$bin" >> "$GITHUB_ENV"
+
+      # Required on Ubuntu 24.04 so dev_round3_test's real-pod inotify-cap
+      # test can enter an unprivileged user namespace (matches ci.yml).
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Run full test suite
+        run: bb test
+
+      - name: Build demo site (read-only)
+        run: bb build --site-dir examples/demo-site --no-write
+
+      - name: Build documentation site (read-only)
+        run: bb build --site-dir doc --no-write
+
+      - name: Extract release notes from CHANGELOG.md
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          bb -e '
+            (require (quote [clojure.string :as str]))
+            (let [ver   (System/getenv "VERSION")
+                  tag   (System/getenv "TAG")
+                  lines (when (.exists (java.io.File. "CHANGELOG.md"))
+                          (str/split-lines (slurp "CHANGELOG.md")))
+                  hdr   (re-pattern (str "^## \\[?v?" (java.util.regex.Pattern/quote ver) "\\]?(?:\\s|$|—|-|:)"))
+                  after (drop-while #(not (re-find hdr %)) lines)
+                  body  (when (seq after)
+                          (cons (first after)
+                                (take-while #(not (re-find #"^## " %)) (rest after))))
+                  text  (some-> body (->> (str/join "\n")) str/trim not-empty)
+                  notes (or text
+                            (str "## " tag "\n\nRelease " tag " of clogem-press.\n\nSee [CHANGELOG.md](CHANGELOG.md) for full details."))]
+              (spit "release-notes.md" (str notes "\n"))
+              (println (str "Wrote release-notes.md (" (count notes) " chars)")))'
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::notice::GitHub Release $TAG already exists; skipping creation."
+          else
+            gh release create "$TAG" --title "$TAG" --notes-file release-notes.md
+          fi
+
+      - name: Update moving major tag
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          MAJOR: ${{ steps.version.outputs.major }}
+          TARGET_SHA: ${{ steps.version.outputs.target_sha }}
+        run: |
+          set -euo pipefail
+          git tag -f "v${MAJOR}" "$TARGET_SHA"
+          AUTH=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w 0)
+          git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic ${AUTH}" \
+            push -f origin "refs/tags/v${MAJOR}"
+          echo "Updated moving major tag v${MAJOR} → ${TARGET_SHA}"

@@ -320,7 +320,8 @@
                    m)))
         ds    (into (vec cds) ds)
         errs  (diag/errors ds)
-        warns (diag/warnings ds)]
+        warns (diag/warnings ds)
+        infos (filter #(= :info (:level %)) ds)]
     (diag/print-all! ds)
     (println (format "clogem-press doctor: %d article(s), %d variant(s), %d warning(s), %d error(s)"
                      (count (:articles m))
@@ -331,8 +332,8 @@
       ;; message; raising (rather than System/exit) keeps `doctor` testable
       ;; in-process, and is the same mechanism `build` already uses.
       (throw (ex-info (format "clogem-press doctor: %d error(s)" (count errs))
-                      {:clogem/errors errs :clogem/warnings warns :babashka/exit 1})))
-    {:warnings warns :errors errs}))
+                      {:clogem/errors errs :clogem/warnings warns :clogem/infos infos :babashka/exit 1})))
+    {:warnings warns :errors errs :infos infos}))
 
 (defn ^{:org.babashka/cli {:error-fn option-error :spec (assoc common-spec
                                         :out {:desc out-desc :alias :o :ref "<dir>"})}}
@@ -408,6 +409,101 @@
   "Build, serve, and rebuild on change."
   [opts]
   ((requiring-resolve 'clogem.dev/dev!) opts))
+
+(defn ^{:org.babashka/cli
+        {:error-fn option-error
+         :spec (merge common-spec
+                      {:to           {:desc "Target directory to publish into (else CLOGEM_RELEASE_DIR)."
+                                      :alias :t :ref "<dir>" :coerce :string}
+                       :base         {:desc "Site base path, e.g. /project/." :ref "<path>"}
+                       :no-write     {:desc "Read-only build: never touch source files." :coerce :boolean}
+                       :no-search    {:desc "Build without search (no index, no search UI) even when :search :provider is set."
+                                      :coerce :boolean}
+                       :no-highlight {:desc "Build without syntax highlighting (no Chroma) even when :highlight :provider is set."
+                                      :coerce :boolean}
+                       :dry-run      {:desc "Build to staging and report what would be released without modifying the target."
+                                      :coerce :boolean}})}}
+  release
+  "Build the site to a staging directory and publish it to a local target directory, replacing existing contents."
+  [opts]
+  ((requiring-resolve 'clogem.publish/release!) opts))
+
+(defn ^{:org.babashka/cli
+        {:error-fn option-error
+         :args->opts (repeat :args)
+         :spec (merge common-spec
+                      {:title      {:desc "Article title (or pass as positional argument)." :ref "<title>" :coerce :string}
+                       :dir        {:desc "Numbered content directory relative to content/, e.g. 01.Guide/10.Basics." :ref "<dir>" :coerce :string}
+                       :post       {:desc "Create a dated blog post under content/_posts/." :coerce :boolean}
+                       :variant-of {:desc "Existing Markdown file to create a language variant beside." :ref "<path>" :coerce :string}
+                       :lang       {:desc "Language key for the new file (required with --variant-of)." :ref "<lang>" :coerce :string}
+                       :order      {:desc "Explicit numeric prefix for --dir (default: next gap of 10)." :ref "<n>" :coerce :long}
+                       :slug       {:desc "Explicit filename slug." :ref "<slug>" :coerce :string}
+                       :tags       {:desc "Initial tags (repeatable or comma-separated)." :ref "<tag>" :coerce []}
+                       :categories {:desc "Explicit categories overriding directory derivation." :ref "<cat>" :coerce []}
+                       :date       {:desc "Explicit date string (YYYY-MM-DD or YYYY-MM-DD HH:mm:ss)." :ref "<date>" :coerce :string}
+                       :dry-run    {:desc "Print what would be created without writing files or updating permalinks.edn." :coerce :boolean}
+                       :args       {:desc "Positional title text." :coerce []}})}}
+  new
+  "Scaffold a new numbered article, dated blog post, or language variant with front matter and a fresh permalink."
+  [opts]
+  ((requiring-resolve 'clogem.scaffold/new!) opts))
+
+(defn ^{:org.babashka/cli
+        {:error-fn option-error
+         :args->opts (repeat :args)
+         :spec (merge common-spec
+                      {:set             {:desc "Set key=value in front matter (repeatable)." :ref "<k=v>" :coerce []}
+                       :unset           {:desc "Remove a front matter key (repeatable)." :ref "<key>" :coerce []}
+                       :add-tag         {:desc "Add a tag if absent (repeatable)." :ref "<tag>" :coerce []}
+                       :remove-tag      {:desc "Remove a tag if present (repeatable)." :ref "<tag>" :coerce []}
+                       :add-category    {:desc "Add a category if absent (repeatable)." :ref "<cat>" :coerce []}
+                       :remove-category {:desc "Remove a category if present (repeatable)." :ref "<cat>" :coerce []}
+                       :files           {:desc "Target Markdown files or globs (repeatable; or pass positionally)." :ref "<glob>" :coerce []}
+                       :dry-run         {:desc "Report planned changes without writing files." :coerce :boolean}
+                       :args            {:desc "Positional target Markdown files or globs." :coerce []}})}}
+  edit-fm
+  "Surgically edit front matter across one or more Markdown files without reserializing existing YAML or EDN."
+  [opts]
+  (let [merged-args (vec (concat (:args opts) (:files opts)))]
+    ((requiring-resolve 'clogem.scaffold/edit-fm!) (assoc opts :args merged-args))))
+
+(defn ^{:org.babashka/cli
+        {:error-fn option-error
+         :spec {:from         {:desc "Path to an existing VuePress/vdoing repository or its docs/ directory." :ref "<dir>" :coerce :string}
+                :to           {:desc "Target clogem-press site directory (default: current directory)." :ref "<dir>" :coerce :string}
+                :dry-run      {:desc "Scan and print the migration audit and giscus markers without writing files." :coerce :boolean}
+                :write-config {:desc "Write or overwrite starter site.edn (default: write only when absent)." :coerce :boolean}
+                :giscus-map   {:desc "Optional file path to write the giscus strict-mode migration checklist." :ref "<file>" :coerce :string}}}}
+  migrate
+  "Import an existing VuePress/vdoing site, preserving permalinks and computing giscus strict-mode markers."
+  [opts]
+  ((requiring-resolve 'clogem.migrate/run!) opts))
+
+(defn ^{:org.babashka/cli
+        {:error-fn option-error
+         :args->opts (repeat :args)
+         :spec (merge common-spec
+                      {:cmd     {:desc "Subcommand: list, eject, or status (or pass positionally)." :ref "<cmd>" :coerce :string}
+                       :target  {:desc "Theme asset or namespace to eject (or pass after eject)." :ref "<target>" :coerce :string}
+                       :force   {:desc "Overwrite an existing file in overrides/ when ejecting." :coerce :boolean}
+                       :dry-run {:desc "Report what eject would write without writing." :coerce :boolean}
+                       :args    {:desc "Positional subcommand and target (e.g. list, eject css/theme.css, status)." :coerce []}})}}
+  theme
+  "List, inspect, or eject built-in theme assets and Hiccup template namespaces into overrides/."
+  [opts]
+  ((requiring-resolve 'clogem.theme-ops/run!) opts))
+
+(defn ^{:org.babashka/cli
+        {:error-fn option-error
+         :spec (merge common-spec
+                      {:out      {:desc out-desc :alias :o :ref "<dir>"}
+                       :endpoint {:desc "IndexNow API endpoint URL (default: https://api.indexnow.org/indexnow)." :ref "<url>" :coerce :string}
+                       :dry-run  {:desc "Validate config, key file, and sitemap and print planned payloads without POSTing." :coerce :boolean}})}}
+  indexnow
+  "Validate the IndexNow key file and submit URLs from the built sitemap.xml to IndexNow."
+  [opts]
+  ((requiring-resolve 'clogem.indexnow/run!) opts))
 
 (defn ^{:org.babashka/cli {:error-fn option-error :spec {:pattern {:desc "Only run test namespaces matching this substring."
                                             :ref "<str>"}}}}
@@ -485,7 +581,8 @@
 
 (def ^:private tasks
   "Every task bb.edn runs, each wrapped once by `with-help`."
-  [#'build #'dev #'serve #'doctor #'clean #'fm-fix #'fetch-tool #'test-cmd])
+  [#'build #'release #'dev #'serve #'doctor #'clean #'fm-fix
+   #'new #'edit-fm #'migrate #'theme #'indexnow #'fetch-tool #'test-cmd])
 
 (doseq [v tasks]
   (when-not (::help? (meta @v))

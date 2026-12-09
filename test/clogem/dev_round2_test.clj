@@ -34,7 +34,7 @@
       (spit (fs/file dir "content" "01.Guide" "01.t.md") article)
       (binding [search/*env* {}]
         (f dir (fs/path dir "dist")))
-      (finally (fs/delete-tree dir)))))
+      (finally (fake/delete-tree! dir)))))
 
 (defn- wait-until
   "Poll `pred` every 10 ms for up to `ms`; its last value."
@@ -308,18 +308,12 @@
             Pagefind after stop!, which outlived dev and left staging"
     (with-site (assoc url-site :search {:provider :pagefind})
       (fn [dir out]
-        (let [bin  (fs/path dir "bin" "pagefind_extended")
-              runs (fs/path dir "runs.txt")]
-          (fs/create-dirs (fs/parent bin))
-          ;; a slow Pagefind that records each start, and writes into its
-          ;; staging directory as it goes
-          (spit (fs/file bin) (str "#!/bin/sh\necho run >> '" runs "'\n"
-                                   "while [ $# -gt 0 ]; do case \"$1\" in --output-path) o=\"$2\"; shift;; esac; shift; done\n"
-                                   "mkdir -p \"$o\"; : > \"$o/pagefind-entry.json\"\n"
-                                   "sleep 30\n"))
-          (fs/set-posix-file-permissions bin "rwxr-xr-x")
+        (let [runs (fs/path dir "runs.txt")
+              ;; a slow Pagefind that records each start, and writes into its
+              ;; staging directory as it goes
+              bin  (fake/fake-pagefind! (fs/path dir "bin") :sleep-ms 30000 :runs-file (str runs))]
           (spit (fs/file dir "site.edn") (pr-str (assoc url-site :search {:provider :pagefind}
-                                                        :tools {:pagefind {:path (str bin)}})))
+                                                        :tools {:pagefind {:path bin}})))
           (let [h (fake-dev dir {} {})]
             (is (wait-until #(fs/exists? runs)) "the first index is running")
             ((:submit! h) [(str (fs/path dir "content" "01.Guide" "01.t.md"))])

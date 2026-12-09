@@ -2,6 +2,67 @@
 
 ## Unreleased
 
+### Added (Phase 5 & local release)
+
+- **`bb release`** (`src/clogem/publish.clj`): builds the site into an isolated
+  staging directory, validates `--to <dir>` (or `CLOGEM_RELEASE_DIR`) against
+  safety guards (refusing roots, the site directory and its ancestors, source
+  directories, `.git`, and symlinks/junctions), strips internal build markers
+  (`.clogem-output`, `.pagefind-*`), clears existing files in the target
+  directory (with transient Windows/OneDrive lock retries), and publishes the
+  clean static output. Supports `--dry-run`, `--base`, `--no-write`,
+  `--no-search`, and `--no-highlight`.
+- **`bb new` and `bb edit-fm`** (`src/clogem/scaffold.clj`):
+  - `bb new` scaffolds numbered articles (`--dir` with gap-of-10 auto-numbering),
+    dated blog posts (`--post`), and language variants (`--variant-of` +
+    `--lang` inheriting the article's permalink and updating `permalinks.edn`).
+  - `bb edit-fm` surgically edits front matter across glob-matched files
+    (`--set`, `--unset`, `--add-tag`, `--remove-tag`, `--dry-run`) without
+    reserializing comments, key ordering, or line endings.
+- **`bb migrate`** (`src/clogem/migrate.clj`): imports an existing
+  `vuepress-theme-vdoing` site, preserving front matter and legacy permalinks
+  (including 16-char hashes), translating `config.js` into `site.edn`, and
+  reporting deferred/dropped keys and unsupported plugins.
+- **`bb theme`** (`src/clogem/theme_ops.clj`): `list`, `eject <target>`, and
+  `status` for built-in theme assets (CSS, JS, fonts, `icons.svg`) and Hiccup
+  templates (`layout`, `page`, `home`, `indexes`, `catalogue`, `identity`,
+  `modules`, `parity`, `icons`). Ejected files under `overrides/` shadow the
+  built-ins at build time (before CSS `url()` rewriting and fingerprinting) and
+  hot-swap/reload in `bb dev`, while keeping `overrides/custom.css` strictly
+  additive.
+- **`bb indexnow`** (`src/clogem/indexnow.clj`): validates `:seo :indexnow`
+  config (`:enabled`, `:key` matching `^[A-Za-z0-9-]{8,128}$`, `:site :url`,
+  `:content :static-dir`, and matching `<static-dir>/<key>.txt`) and submits
+  URLs from the built `sitemap.xml` to IndexNow (with `--out`, `--endpoint`,
+  and `--dry-run`).
+- **`bb doctor` Phase 5 checks** (`src/clogem/model.clj`, `src/clogem/diag.clj`):
+  adds `diag/infos`, hard-errors on case-only permalink collisions, warns on
+  dangling or cyclic tombstones in `permalinks.edn`, and reports advisory
+  `info:` notices for `zh-Hans` articles missing `zh-Hant`, exhausted numeric
+  gaps, and lone language-suffixed files lacking explicit `lang:`.
+- **Documentation site & workflows**: dogfooded bilingual (`en` + `zh-Hans`)
+  documentation site under `doc/` (`:base "/clogem-press/"`, checked in
+  `.github/workflows/ci.yml`), `.github/workflows/pages.yml` (project Pages
+  deploy), and `.github/workflows/release.yml` (tagged release notes and moving
+  major tag).
+
+### Fixed (Phase 5 & Windows support)
+
+- **Windows compatibility**: fixed path separator normalization (`\` → `/`),
+  Win32 `a/.` symlink check in `copied-tree`, missing-binary `ExceptionInfo`
+  handling in `tools.clj` and `gitlog.clj`, NTFS `file-key` fallback in
+  `dev.clj`, CRLF normalization in `support/support_page.clj`, and cross-platform
+  test helpers (`fake_tools.clj` Windows `.exe` stubs).
+- **Phase 4 known limitations resolved**:
+  - `sweep-stale-html!` resolves a symlinked output root while keeping
+    `:nofollow-links true` below it.
+  - Case-only permalink changes perform a portable two-step directory rename
+    (`fix-dir-case!`) with a `Files/isSameFile` guard in the stale sweep.
+  - `search/run!` stages Pagefind into `.pagefind-staging-<tag>` via
+    `--output-path` and shares bounded-retry `swap-live!` with `run-staged!`,
+    preventing concurrent `bb build` collisions and preserving existing
+    `pagefind/` on failure.
+
 ### Changed
 
 - **Language names, in the owner's format (2026-11-01).**

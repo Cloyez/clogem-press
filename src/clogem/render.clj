@@ -27,6 +27,7 @@
             [clogem.pages :as pages]
             [clogem.search :as search]
             [clogem.seo :as seo]
+            [clogem.theme-ops :as theme-ops]
             [clogem.theme.catalogue :as catalogue]
             [clogem.theme.home :as home]
             [clogem.theme.indexes :as indexes]
@@ -88,7 +89,8 @@
   "A site file's path as a diagnostic names it: relative to the content
   directory, `/`-separated."
   [cfg p]
-  (str/replace (str (fs/relativize (config/content-dir cfg) (fs/path (str p)))) "\\" "/"))
+  (cond-> (str (fs/relativize (config/content-dir cfg) (fs/path (str p))))
+    (= "\\" java.io.File/separator) (str/replace "\\" "/")))
 
 (defn index-paths
   "{kind → site-relative root path} for every enabled index: the `@pages/`
@@ -460,7 +462,7 @@
      ;; named as a diagnostic names them: relative to content/
      :sources  (->> (concat (keep (fn [[[_ v] [ast]]] (when ast [(str (:rel-path v)) ast])) (map vector vs pv))
                             (keep (fn [[[_ path] [ast]]]
-                                    (when ast [(str (fs/relativize (config/content-dir (:cfg model)) path)) ast]))
+                                    (when ast [(content-rel (:cfg model) path) ast]))
                                   (map vector sfs ps)))
                     (sort-by first)
                     vec)}))
@@ -624,9 +626,10 @@
   unknown containers, bad card-list YAML) land in its report without a
   build. Returns the page count."
   [model]
-  (let [pm (page-map model)]
-    (doseq [[_ f] pm] (f))
-    (count pm)))
+  (theme-ops/with-namespace-overrides (:cfg model)
+    (let [pm (page-map model)]
+      (doseq [[_ f] pm] (f))
+      (count pm))))
 
 ;; ---------------------------------------------------------------------------
 ;; Export
@@ -764,8 +767,11 @@
      (fs/create-dirs to)
      (vec
       (for [p (fs/glob from "**")
-            :when (and (fs/regular-file? p) (not (skip? (str (fs/relativize from p)))))]
-        (let [target (fs/path to (fs/relativize from p))]
+            :let [rel     (fs/relativize from p)
+                  rel-str (cond-> (str rel)
+                            (= "\\" java.io.File/separator) (str/replace "\\" "/"))]
+            :when (and (fs/regular-file? p) (not (skip? rel-str)))]
+        (let [target (fs/path to rel)]
           (fs/create-dirs (fs/parent target))
           (fs/copy p target {:replace-existing true})
           target))))))
@@ -847,9 +853,13 @@
       (cond
         (and (fs/sym-link? dir) (not (under? site root)))
         {:skipped [[dir (str "is a link to " root ", outside the site; nothing is copied from it")]]}
-        ;; a link anywhere in the path counts, not only the last name's
+        ;; a link anywhere in the path counts, not only the last name's;
+        ;; on Windows GetFileAttributes strips a trailing `.` or `..`, so check the final name too
         (in-git? site root)
-        {:skipped [[dir (str (if (fs/sym-link? dir) "is a link to " "resolves to ") root
+        {:skipped [[dir (str (if (and (not (#{"." ".."} (str (fs/file-name dir))))
+                                      (fs/sym-link? dir))
+                               "is a link to " "resolves to ")
+                             root
                              ", inside a .git directory; nothing is copied from it")]]}
         :else
         (reduce
@@ -906,7 +916,7 @@
       (for [[rel bytes] theme-files]
         {:file (fs/path out "clogem" rel) :bytes bytes :what (theme-file-what rel)})
       (for [[p file] (site-assets cfg)]
-        {:file file :bytes (read-asset p) :what (site-asset-what cfg p)})))))
+        {:file file :bytes (read-asset p) :what (site-asset-what cfg p) :site-asset? true})))))
 
 (defn- static-tree
   "`copied-tree` for the static directory (§11.3 item 15): every regular
@@ -947,6 +957,11 @@
     (vec (for [[p rel] (static-files cfg)]
            {:file (fs/path out rel) :bytes (read-asset p) :what (static-what cfg p) :static? true}))))
 
+(defn- normal-abs [p] (fs/normalize (fs/absolutize p)))
+
+(defn- inside? [out p]
+  (str/starts-with? (str p) (str out java.io.File/separator)))
+
 (defn- html-file? [p]
   (boolean (re-find #"(?i)\.html$" (str (fs/file-name p)))))
 
@@ -957,7 +972,7 @@
   [out d]
   (loop [d d]
     (when (and d (not= (str d) (str out))
-               (str/starts-with? (str d) (str out java.io.File/separator))
+               (inside? out d)
                (fs/directory? d {:nofollow-links true})
                (empty? (fs/list-dir d))
                (try (fs/delete d) true
@@ -972,37 +987,60 @@
   "Delete the `.html` files under `out` that this build did not write — the
   pages of articles since deleted or moved — so neither `bb serve` nor
   Pagefind sees them in a reused `dist/` (DESIGN.md §11.2 item 46). Only
-  `.html` files, only inside `out`, never through a link: a symlinked
-  directory is not descended and a symlink is never deleted. `<out>/pagefind/`
-  is left to `search/run!`, which replaces it whole. Directories emptied by
-  the sweep are removed. Returns the files deleted.
+  `.html` files, only inside `out`, never through a link below `out`: `out`
+  itself may be a link (`dist -> /var/www/site`), resolved once just as
+  `sweep-temp-files!` does, while a symlinked directory below it is never
+  descended and a symlink is never deleted. `<out>/pagefind/` is left to
+  `search/run!`, which replaces it whole. Directories emptied by the sweep
+  are removed. Returns the files deleted, under the resolved root.
 
   `<out>/clogem/` is the generator's own directory (§11.3 item 12): every
   file in it is one this build wrote, so anything else there — a deleted
   `overrides/custom.css`, a theme file since dropped — is swept too,
   whatever its extension, under the same guards. A temp file
   (`.clogem-tmp-…`) is left to `sweep-temp-files!`, which knows whether its
-  build is still running."
+  build is still running.
+
+  Defense-in-depth on case-insensitive filesystems: before deleting any
+  non-matching candidate whose lowercased path matches a written file,
+  `Files/isSameFile` verifies it is not the very file just written."
   [out written]
-  (let [out     (fs/normalize (fs/absolutize out))
-        keep?   (into #{} (map #(str (fs/normalize (fs/absolutize %)))) written)
-        bundle  (fs/path out search/output-subdir)
-        theme   (fs/path out "clogem")
-        stale   (when (fs/directory? out {:nofollow-links true})
-                  (->> (fs/glob out "**" {:follow-links false :hidden true})
-                       (map #(fs/normalize (fs/absolutize %)))
-                       (filter #(and (or (html-file? %)
-                                         (and (str/starts-with? (str %) (str theme java.io.File/separator))
-                                              (not (str/includes? (str (fs/file-name %)) temp-marker))))
-                                     (fs/regular-file? % {:nofollow-links true})
-                                     (str/starts-with? (str %) (str out java.io.File/separator))
-                                     (not (str/starts-with? (str %) (str bundle java.io.File/separator)))
-                                     (not (keep? (str %)))))
-                       vec))]
+  (let [orig-out        (normal-abs out)
+        ;; resolve the root link only; links below it are never followed
+        real-out        (if (fs/directory? orig-out) (fs/real-path orig-out) orig-out)
+        rebase          (fn [w]
+                          (let [w (normal-abs w)]
+                            (if (and (not= (str orig-out) (str real-out)) (inside? orig-out w))
+                              (normal-abs (fs/path real-out (fs/relativize orig-out w)))
+                              w)))
+        rebased-written (mapv rebase written)
+        keep?           (into #{} (map str) rebased-written)
+        keep-by-lower   (group-by #(u/lower (str %)) rebased-written)
+        same-as-kept?   (fn [f]
+                          (boolean
+                           (some (fn [k]
+                                   (and (fs/exists? k {:nofollow-links true})
+                                        (try (java.nio.file.Files/isSameFile f k)
+                                             (catch Exception _ false))))
+                                 (get keep-by-lower (u/lower (str f))))))
+        bundle          (fs/path real-out search/output-subdir)
+        theme           (fs/path real-out "clogem")
+        stale           (when (fs/directory? real-out {:nofollow-links true})
+                          (->> (fs/glob real-out "**" {:follow-links false :hidden true})
+                               (map normal-abs)
+                               (filter #(and (or (html-file? %)
+                                                 (and (inside? theme %)
+                                                      (not (str/includes? (str (fs/file-name %)) temp-marker))))
+                                             (fs/regular-file? % {:nofollow-links true})
+                                             (inside? real-out %)
+                                             (not (inside? bundle %))
+                                             (not (keep? (str %)))
+                                             (not (same-as-kept? %))))
+                               vec))]
     (doseq [f stale]
       (fs/delete f)
-      (prune-empty-dirs! out (fs/parent f)))
-    stale))
+      (prune-empty-dirs! real-out (fs/parent f)))
+    (or stale [])))
 
 (defn- xml-char?
   "Is `cp` a character XML 1.0 allows in text? Tab, LF, CR, and
@@ -1145,11 +1183,6 @@
   later sweep whether the build that made it is still running."
   [dir]
   (fs/path dir (str temp-marker (.pid (java.lang.ProcessHandle/current)) "-" (System/nanoTime))))
-
-(defn- normal-abs [p] (fs/normalize (fs/absolutize p)))
-
-(defn- inside? [out p]
-  (str/starts-with? (str p) (str out java.io.File/separator)))
 
 (defn exact-entry?
   "Is `f`'s file name, exactly, one of `names` (its directory's entries)? On a
@@ -1360,9 +1393,10 @@
     :duplicate — with another output at the same path, a page's
                  `index.html`, `feed.xml`, `robots.txt` or a site asset.
 
-  Paths are case-folded (macOS, Windows) for a pair that includes a static
-  file — and only then: folding the build's own outputs could fail a site
-  that builds today."
+  Paths are case-folded (macOS, Windows) for any pair that includes a static
+  file and for `:duplicate` pairs where neither side is a site asset (so two
+  pages differing only in case, such as `/pages/Abc/` and `/pages/abc/`, are
+  refused while two case-differing site assets still build as before)."
   [out outputs]
   (let [out      (normal-abs out)
         written  (remove :reserved? outputs)
@@ -1396,12 +1430,13 @@
                       set)
         nested   (filter #(or (not (:static? (:outer %))) (contains? firsts %)) nested)
         dups     (for [[_ os] (group-by folded written)
-                       :when (and (next os) (some :static? os))
+                       :when (next os)
                        [i a] (map-indexed vector os)
                        b     (drop (inc i) os)
-                       :when (or (:static? a) (:static? b))
+                       :when (or (:static? a) (:static? b)
+                                 (not (or (:site-asset? a) (:site-asset? b))))
                        :let  [[inner outer] (if (:static? b) [b a] [a b])]
-                       :when (not (contains? reserved (k inner)))]
+                       :when (not (and (:static? inner) (contains? reserved (k inner))))]
                    {:kind :duplicate :inner inner :outer outer :file (normal-abs (:file inner))})]
     (vec (concat
           (for [o statics :let [why (get reserved (k o))] :when why]
@@ -1421,19 +1456,31 @@
       (str (what-label out inner) " would be written to " (out-rel out file) ", " (first why) ". "
            (or (second why) (str "Rename or move " (get-in inner [:what :source]) ".")))
       :duplicate
-      (str (what-label out inner) " and " (when (= "a page" (get-in outer [:what :noun])) "the page ")
-           (what-label out outer) " would both be written to "
-           (out-rel out file) ". "
-           (cond
-             (not= "robots.txt" (u/lower (str (fs/relativize out (normal-abs (:file outer))))))
-             (str "Rename or move " (get-in inner [:what :source]) ".")
-             ;; P4-F.1 item 7: the owner may already ship their own
-             (get-in outer [:what :asset])
-             (str "Your " (get-in outer [:what :asset]) " already ships as /robots.txt: delete "
-                  (get-in inner [:what :source]) ", or merge it into " (get-in outer [:what :asset]) ".")
-             :else
-             (str "To ship your own robots.txt, move " (get-in inner [:what :source])
-                  " into the assets directory: a robots.txt there replaces the generated one.")))
+      (let [sourced-page (or (some #(when (and (= "a page" (get-in % [:what :noun]))
+                                               (get-in % [:what :source])) %)
+                                   [inner outer])
+                             page)]
+        (str (when (= "a page" (get-in inner [:what :noun])) "the page ")
+             (what-label out inner) " and "
+             (when (= "a page" (get-in outer [:what :noun])) "the page ")
+             (what-label out outer) " would both be written to "
+             (out-rel out file) ". "
+             (cond
+               static
+               (cond
+                 (not= "robots.txt" (u/lower (str (fs/relativize out (normal-abs (:file outer))))))
+                 (str "Rename or move " (get-in inner [:what :source]) ".")
+                 ;; P4-F.1 item 7: the owner may already ship their own
+                 (get-in outer [:what :asset])
+                 (str "Your " (get-in outer [:what :asset]) " already ships as /robots.txt: delete "
+                      (get-in inner [:what :source]) ", or merge it into " (get-in outer [:what :asset]) ".")
+                 :else
+                 (str "To ship your own robots.txt, move " (get-in inner [:what :source])
+                      " into the assets directory: a robots.txt there replaces the generated one."))
+               sourced-page
+               (str "Choose another permalink for " (get-in sourced-page [:what :uri]) ".")
+               :else
+               "Rename one of them.")))
       (str (what-label out inner) " would put " (get-in inner [:what :noun] "a file")
            " inside " (what-label out outer)
            (if (:reserved? outer)
@@ -1482,10 +1529,94 @@
           (vswap! checked conj (str a))
           (recur (fs/parent a)))))))
 
+(defn- invalidate-cache!
+  "Drop cached directory listings for `parent-dir` and any cached path at or
+  below `renamed-dir` after a case-only directory rename."
+  [cache parent-dir renamed-dir]
+  (let [pk (u/lower (str parent-dir))
+        rk (u/lower (str renamed-dir))
+        rp (str rk java.io.File/separator)]
+    (swap! cache (fn [m]
+                   (reduce-kv (fn [acc k v]
+                                (let [lk (u/lower k)]
+                                  (if (or (= lk pk) (= lk rk) (str/starts-with? lk rp))
+                                    acc
+                                    (assoc acc k v))))
+                              {} m)))))
+
+(defn- fix-dir-case!
+  "On a case-insensitive filesystem (macOS, Windows), rename any existing
+  ancestor directory of `outputs` inside `out` whose on-disk casing differs
+  from what this build writes (e.g. `pages/Abc` → `pages/abc` after a
+  case-only permalink change). Walks unique parent directory prefixes
+  shallowest-first using a portable two-step rename
+  (`actual` → `.clogem-case-<pid>-<nano>` → `expected`). Only renames when
+  the OS treats `actual` and `expected` as the same directory
+  (`Files/isSameFile`), so case-sensitive filesystems are untouched and
+  symlinks are never moved. Transient I/O failures (e.g. a directory briefly
+  locked on Windows) are caught cleanly; `sweep-stale-html!`'s
+  `Files/isSameFile` guard still protects the page."
+  [out outputs cache]
+  (let [orig-out (normal-abs out)]
+    (when (fs/directory? orig-out)
+      (let [real-out (fs/real-path orig-out)
+            rebase   (fn [p]
+                       (let [p (normal-abs p)]
+                         (if (and (not= (str orig-out) (str real-out)) (inside? orig-out p))
+                           (normal-abs (fs/path real-out (fs/relativize orig-out p)))
+                           p)))
+            prefixes (->> outputs
+                          (keep (fn [{:keys [file]}]
+                                  (let [f (rebase file)
+                                        d (fs/parent f)]
+                                    (when (and d (inside? real-out d))
+                                      (mapv str (iterator-seq (.iterator ^java.nio.file.Path (fs/relativize real-out d))))))))
+                          (mapcat (fn [segs]
+                                    (for [i (range 1 (inc (count segs)))]
+                                      (subvec segs 0 i))))
+                          distinct
+                          (sort-by (juxt count identity)))
+            casings  (reduce (fn [acc segs]
+                               (let [parent-segs (pop segs)
+                                     seg         (peek segs)]
+                                 (update acc [parent-segs (u/lower seg)] (fnil conj #{}) seg)))
+                             {} prefixes)
+            pid      (.pid (java.lang.ProcessHandle/current))]
+        (doseq [segs prefixes
+                :let [parent-segs  (pop segs)
+                      expected-seg (peek segs)]
+                :when (= 1 (count (get casings [parent-segs (u/lower expected-seg)])))
+                :let [parent-dir (if (seq parent-segs)
+                                   (apply fs/path real-out parent-segs)
+                                   real-out)]
+                :when (fs/directory? parent-dir {:nofollow-links true})
+                :let [entries (entry-names cache parent-dir)]
+                :when (not (contains? entries expected-seg))
+                :let [expected-lc (u/lower expected-seg)
+                      actual      (some #(when (and (= (u/lower %) expected-lc)
+                                                    (fs/directory? (fs/path parent-dir %) {:nofollow-links true}))
+                                           %)
+                                        entries)]
+                :when actual
+                :let [src (fs/path parent-dir actual)
+                      dst (fs/path parent-dir expected-seg)]
+                :when (try (java.nio.file.Files/isSameFile src dst)
+                           (catch Exception _ false))]
+          (let [tmp (fs/path parent-dir (str ".clogem-case-" pid "-" (System/nanoTime)))]
+            (try
+              (fs/move src tmp)
+              (try
+                (fs/move tmp dst)
+                (invalidate-cache! cache parent-dir src)
+                (catch java.io.IOException _
+                  (try (fs/move tmp src) (catch java.io.IOException _ nil))))
+              (catch java.io.IOException _ nil))))))))
+
 (defn write-outputs!
   "Write each output whose bytes differ from what is on disk, atomically,
   into `out`, after checking every output (`check-outputs!`, with the
-  `reserved` directories other steps own) and sweeping abandoned temp files.
+  `reserved` directories other steps own), sweeping abandoned temp files,
+  and fixing case-only directory renames (`fix-dir-case!`).
   Returns {:written n :unchanged n :files [every output file]}."
   [out outputs & [reserved]]
   (let [out   (normal-abs out)
@@ -1496,6 +1627,7 @@
     ;; once the outputs are known to fit, before the first is written
     (config/mark-out-dir! out)
     (sweep-temp-files! out)
+    (fix-dir-case! out outputs cache)
     (reduce (fn [acc {:keys [file bytes]}]
               (if (same-bytes? cache file bytes)
                 (update acc :unchanged inc)
@@ -1527,22 +1659,23 @@
   robots.txt (none produced) and the static directory's files (§11.3 item
   15)."
   [model]
-  (let [cfg   (:cfg model)
-        out   (config/out-dir cfg)
-        base  (config/base-path cfg)
-        pages (page-map model)]
-    (vec (concat
-          (for [[uri f] pages]
-            {:file (page-file base out uri f) :what (page-what cfg uri f)})
-          (for [rel (keys (assets/files cfg))]
-            {:file (fs/path out "clogem" rel) :what (theme-file-what rel)})
-          (for [[p file] (site-assets cfg)]
-            {:file file :what (site-asset-what cfg p)})
-          (map #(dissoc % :content) (seo-plan cfg model pages))
-          ;; §11.3 item 15: listed, not read
-          (for [[p rel] (static-files cfg)]
-            {:file (fs/path out rel) :what (static-what cfg p) :static? true})
-          (reserved-outputs cfg)))))
+  (theme-ops/with-namespace-overrides (:cfg model)
+    (let [cfg   (:cfg model)
+          out   (config/out-dir cfg)
+          base  (config/base-path cfg)
+          pages (page-map model)]
+      (vec (concat
+            (for [[uri f] pages]
+              {:file (page-file base out uri f) :what (page-what cfg uri f)})
+            (for [rel (keys (assets/files cfg))]
+              {:file (fs/path out "clogem" rel) :what (theme-file-what rel)})
+            (for [[p file] (site-assets cfg)]
+              {:file file :what (site-asset-what cfg p) :site-asset? true})
+            (map #(dissoc % :content) (seo-plan cfg model pages))
+            ;; §11.3 item 15: listed, not read
+            (for [[p rel] (static-files cfg)]
+              {:file (fs/path out rel) :what (static-what cfg p) :static? true})
+            (reserved-outputs cfg))))))
 
 (defn warn-missing-logo!
   "Task E2: warn when a site-path `:theme :logo` names no file this build
@@ -1593,46 +1726,47 @@
   emitted (in `diag/sorted` order) to the caller's sink. Returns
   {:outputs [{:file :bytes}] :pages n :articles n :variants n :out dir}."
   [cfg model]
-  (let [out         (config/out-dir cfg)
-        ;; §11.3 item 10: Chroma is fetched, verified and listed before a
-        ;; page renders — in `build` a failure stops here, before anything
-        ;; is written; highlight.css is one of the theme files
-        ;; CLOGEM_JOBS read (and a bad value warned about) once per build
-        n           (jobs)
-        model       (prepare model)
-        ;; whether the site has code at all is read from the parsed bodies,
-        ;; so they are parsed first; with highlighting off pages parse as
-        ;; they always did
-        parsed      (when (highlight/enabled? cfg) (pre-parse model n))
-        hl          (highlight/session cfg (highlight/has-code? (map second (:sources parsed))))
-        _           (highlight-pre-pass! hl parsed)
-        ;; Task E2: each file's last commit date, from one `git log` pass,
-        ;; only under :theme :last-updated true (`clogem.gitlog`)
-        git-dates   (gitlog/dates cfg)
-        cfg         (cond-> cfg git-dates (assoc :clogem/git-dates git-dates))
-        cfg         (cond-> cfg hl (assoc :clogem/highlight hl))
-        theme-files (assets/files cfg)
-        ;; the fingerprints every page's asset URLs carry are those of the
-        ;; very bytes asset-outputs writes (D-P4-7)
-        cfg         (assoc cfg :clogem/asset-versions (assets/versions theme-files))
-        model       (cond-> (assoc model :cfg cfg) parsed (assoc :clogem/parsed parsed))
-        pages       (page-map model)
-        base        (config/base-path cfg)
-        [rendered ds] (render-pages pages n)
-        _           (diag/emit-all! ds)
-        page-outs   (mapv (fn [[uri bytes]]
-                            {:file (page-file base out uri (get pages uri)) :bytes bytes
-                             :what (page-what cfg uri (get pages uri))})
-                          rendered)]
-    {:outputs  (vec (concat page-outs
-                            (asset-outputs cfg theme-files)
-                            (seo-outputs cfg model pages)
-                            (static-outputs cfg)))
-     :reserved (reserved-outputs cfg)
-     :pages    (count page-outs)
-     :articles (count (:articles model))
-     :variants (reduce + (map #(count (:variants %)) (vals (:articles model))))
-     :out      (str out)}))
+  (theme-ops/with-namespace-overrides cfg
+    (let [out         (config/out-dir cfg)
+          ;; §11.3 item 10: Chroma is fetched, verified and listed before a
+          ;; page renders — in `build` a failure stops here, before anything
+          ;; is written; highlight.css is one of the theme files
+          ;; CLOGEM_JOBS read (and a bad value warned about) once per build
+          n           (jobs)
+          model       (prepare model)
+          ;; whether the site has code at all is read from the parsed bodies,
+          ;; so they are parsed first; with highlighting off pages parse as
+          ;; they always did
+          parsed      (when (highlight/enabled? cfg) (pre-parse model n))
+          hl          (highlight/session cfg (highlight/has-code? (map second (:sources parsed))))
+          _           (highlight-pre-pass! hl parsed)
+          ;; Task E2: each file's last commit date, from one `git log` pass,
+          ;; only under :theme :last-updated true (`clogem.gitlog`)
+          git-dates   (gitlog/dates cfg)
+          cfg         (cond-> cfg git-dates (assoc :clogem/git-dates git-dates))
+          cfg         (cond-> cfg hl (assoc :clogem/highlight hl))
+          theme-files (assets/files cfg)
+          ;; the fingerprints every page's asset URLs carry are those of the
+          ;; very bytes asset-outputs writes (D-P4-7)
+          cfg         (assoc cfg :clogem/asset-versions (assets/versions theme-files))
+          model       (cond-> (assoc model :cfg cfg) parsed (assoc :clogem/parsed parsed))
+          pages       (page-map model)
+          base        (config/base-path cfg)
+          [rendered ds] (render-pages pages n)
+          _           (diag/emit-all! ds)
+          page-outs   (mapv (fn [[uri bytes]]
+                              {:file (page-file base out uri (get pages uri)) :bytes bytes
+                               :what (page-what cfg uri (get pages uri))})
+                            rendered)]
+      {:outputs  (vec (concat page-outs
+                              (asset-outputs cfg theme-files)
+                              (seo-outputs cfg model pages)
+                              (static-outputs cfg)))
+       :reserved (reserved-outputs cfg)
+       :pages    (count page-outs)
+       :articles (count (:articles model))
+       :variants (reduce + (map #(count (:variants %)) (vals (:articles model))))
+       :out      (str out)})))
 
 (defn write-site!
   "Write what `render-site` produced into the output directory, then sweep

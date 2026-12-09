@@ -52,10 +52,16 @@
       (spit (fs/file dir ".git" "HEAD") "ref: refs/heads/main\n")
       (binding [search/*env* {}]
         (f dir))
-      (finally (fs/delete-tree dir)))))
+      (finally (fake/delete-tree! dir)))))
 
 (defn- quiet [f]
   (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)] (f)))
+
+(defn- try-slurp
+  "Slurp `f`, returning nil on transient I/O errors (e.g. a file being
+  replaced concurrently on Windows during a `wait-until` poll)."
+  [f]
+  (try (slurp f) (catch java.io.IOException _ nil)))
 
 (defn- spec-of [v] (:spec (:org.babashka/cli (meta v))))
 
@@ -283,11 +289,13 @@
               (spit (fs/file a) (str/replace filled "Body" "Edited"))
               ((:submit! h) [(str a)])
               (is (wait-until #(= 2 @builds)) "the edit rebuilds")
-              (is (wait-until #(str/includes? (slurp page) "Edited")))
+              (is (wait-until #(some-> (try-slurp page) (str/includes? "Edited"))))
               (spit (fs/file a) filled)
               ((:submit! h) [(str a)])
               (is (wait-until #(= 3 @builds)) "the undo rebuilds too")
-              (is (wait-until #(not (str/includes? (slurp page) "Edited"))) "and dist/ has the undo"))
+              (is (wait-until #(when-let [s (try-slurp page)]
+                                 (not (str/includes? s "Edited"))))
+                  "and dist/ has the undo"))
             (finally (quiet (:stop! h)))))))))
 
 ;; ---------------------------------------------------------------------------
@@ -647,10 +655,7 @@
             `stopping`, and its exit 143 was reported as an index failure"
     (with-site (assoc url-site :search {:provider :pagefind})
       (fn [dir]
-        (let [bin (str (fs/path dir "bin" "pagefind_extended"))]
-          (fs/create-dirs (fs/parent bin))
-          (spit bin "#!/bin/sh\nexit 143\n")
-          (fs/set-posix-file-permissions bin "rwxr-xr-x")
+        (let [bin (fake/fake-exit-binary! (fs/path dir "bin") "pagefind_extended" 143)]
           (config/mark-out-dir! (fs/path dir "dist"))
           (let [cfg      (first (diag/collecting
                                  (config/load-config (str dir) nil {:tools {:pagefind {:path bin}}})))
@@ -717,12 +722,11 @@
       (fn [dir]
         (spit (fs/file dir "content" "01.Guide" "01.t.md")
               (str article "\n```clojure\n(defn f [] 1)\n```\n"))
-        (let [real    (fake/fake-chroma! (fs/path dir "bin") :exit 130)
-              wrapper (str (fs/path dir "bin" "slow-chroma"))]
-          (spit wrapper (str "#!/bin/sh\ncase \"$*\" in *--lexer=*) sleep " sleep ";; esac\nexec " real " \"$@\"\n"))
-          (fs/set-posix-file-permissions wrapper "rwxr-xr-x")
+        (let [bin (fake/fake-chroma! (fs/path dir "bin")
+                                     :exit 130
+                                     :lexer-sleep-ms (long (* 1000 (Double/parseDouble sleep))))]
           (spit (fs/file dir "site.edn") (pr-str (assoc url-site :highlight {:provider :chroma}
-                                                        :tools {:chroma {:path wrapper}})))
+                                                        :tools {:chroma {:path bin}})))
           (highlight/clear-cache!)
           (let [stop (promise)
                 out  (java.io.StringWriter.)
@@ -735,7 +739,8 @@
                                           :notify! (fn [_]) :notify-error! (fn [_])
                                           :on-stop! #(deliver stop %)})))]
             (is (wait-until #(and (fs/exists? (fs/path dir "bin" "calls.txt"))
-                                  (str/includes? (slurp (fs/file dir "bin" "calls.txt")) "--lexer="))
+                                  (some-> (try-slurp (fs/file dir "bin" "calls.txt"))
+                                          (str/includes? "--lexer=")))
                             5000)
                 "Chroma is running")
             ;; what the shutdown hook runs, after the SIGINT reached Chroma
@@ -773,10 +778,7 @@
           (is (str/includes? (probe false) "fswatcher could not watch — Stream closed") "still said otherwise")
           (is (= "" (probe true)) "nothing while dev stops"))
         (testing "a pod that dies while it loads"
-          (let [bin (str (fs/path dir "bin" "dead-pod"))]
-            (fs/create-dirs (fs/parent bin))
-            (spit bin "#!/bin/sh\nexit 1\n")
-            (fs/set-posix-file-permissions bin "rwxr-xr-x")
+          (let [bin (fake/fake-exit-binary! (fs/path dir "bin") "dead-pod" 1)]
             (binding [tools/*env* {"CLOGEM_FSWATCHER" bin}]
               (let [cfg (first (diag/collecting (config/load-config (str dir))))]
                 (is (str/includes? (with-out-str (dev/load-pod! cfg (constantly false))) "fswatcher pod is unavailable"))

@@ -337,6 +337,12 @@
           (is (nil? (spec-for (dev/watch-specs cfg) (fs/path dir "public"))))
           (is (not-any? #{(str (fs/path dir "public"))} (map str (dev/watched-paths cfg)))))))))
 
+(defn- try-slurp
+  "Slurp `f`, returning nil on transient I/O errors (e.g. a file being
+  replaced concurrently on Windows during a `wait-until` poll)."
+  [f]
+  (try (slurp f) (catch java.io.IOException _ nil)))
+
 (defn- wait-until
   [pred & [ms]]
   (let [t0 (System/currentTimeMillis)]
@@ -367,14 +373,14 @@
                                    :follow-ms 50
                                    :notify! #(swap! reloads conj %) :notify-error! (fn [_])}))]
           (try
-            (is (wait-until #(= "one" (try (slurp (fs/file out "CNAME")) (catch Exception _ nil)))) (str log))
+            (is (wait-until #(= "one" (try-slurp (fs/file out "CNAME")))) (str log))
             (is (some? (spec-for @specs (fs/path dir "public"))) "the pod is asked to watch it")
             (let [n0 (count @reloads)]
               (spit (fs/file dir "public" "CNAME") "two")
               (spit (fs/file dir "public" "new.txt") "new")
               (event! (fs/path dir "public" "CNAME"))
               (event! (fs/path dir "public" "new.txt"))
-              (is (wait-until #(and (= "two" (slurp (fs/file out "CNAME"))) (fs/exists? (fs/path out "new.txt")))) (str log))
+              (is (wait-until #(and (= "two" (try-slurp (fs/file out "CNAME"))) (fs/exists? (fs/path out "new.txt")))) (str log))
               (is (wait-until #(> (count @reloads) n0)) "and the browser is told to reload"))
             (finally (binding [*out* log *err* log] ((:stop! h)))))))))
   (testing "the real pod, when CLOGEM_FSWATCHER names one"
@@ -392,7 +398,7 @@
               (let [n0 (count @reloads)]
                 (spit (fs/file dir "public" "CNAME") "two")
                 (spit (fs/file dir "public" "new.txt") "new")
-                (is (wait-until #(and (= "two" (slurp (fs/file out "CNAME"))) (fs/exists? (fs/path out "new.txt"))) 10000)
+                (is (wait-until #(and (= "two" (try-slurp (fs/file out "CNAME"))) (fs/exists? (fs/path out "new.txt"))) 10000)
                     (str log))
                 (is (wait-until #(> (count @reloads) n0)) "and the browser is told to reload"))
               (finally (binding [*out* log *err* log] ((:stop! h)))))))))))
@@ -411,13 +417,13 @@
                                      :notify! (fn [_]) :notify-error! (fn [_])}))]
           (try
             (is (wait-until #(str/includes? (str log) "watching by polling") 10000) (str log))
-            (is (wait-until #(= "one" (try (slurp (fs/file out ".well-known" "x")) (catch Exception _ nil)))) (str log))
+            (is (wait-until #(= "one" (try-slurp (fs/file out ".well-known" "x")))) (str log))
             ;; past the first snapshot, and a new mtime
             (Thread/sleep 300)
             (spit (fs/file dir "public" ".nojekyll") "jekyll")
-            (is (wait-until #(= "jekyll" (slurp (fs/file out ".nojekyll"))) 10000) (str log))
+            (is (wait-until #(= "jekyll" (try-slurp (fs/file out ".nojekyll"))) 10000) (str log))
             (spit (fs/file dir "public" ".well-known" "x") "two")
-            (is (wait-until #(= "two" (slurp (fs/file out ".well-known" "x"))) 10000) (str log))
+            (is (wait-until #(= "two" (try-slurp (fs/file out ".well-known" "x"))) 10000) (str log))
             (finally (binding [*out* log *err* log] ((:stop! h))))))))))
 
 (deftest a-new-directory-s-batch-holds-its-dotfiles-but-not-git
@@ -559,13 +565,13 @@
                                      :notify! (fn [_]) :notify-error! (fn [_])}))]
           (try
             (is (wait-until #(str/includes? (str log) "watching by polling") 10000) (str log))
-            (is (wait-until #(= "one" (try (slurp (fs/file out "assets" "logo.png")) (catch Exception _ nil)))) (str log))
+            (is (wait-until #(= "one" (try-slurp (fs/file out "assets" "logo.png")))) (str log))
             ;; past the first snapshot, and a new mtime
             (Thread/sleep 300)
             (spit (fs/file dir "web" "static" "CNAME") "two")
-            (is (wait-until #(= "two" (slurp (fs/file out "CNAME"))) 10000) (str log))
+            (is (wait-until #(= "two" (try-slurp (fs/file out "CNAME"))) 10000) (str log))
             (spit (fs/file dir "web" "a" "logo.png") "two")
-            (is (wait-until #(= "two" (slurp (fs/file out "assets" "logo.png"))) 10000) (str log))
+            (is (wait-until #(= "two" (try-slurp (fs/file out "assets" "logo.png"))) 10000) (str log))
             (finally (binding [*out* log *err* log] ((:stop! h))))))))))
 
 (deftest a-new-linked-directory-s-batch-is-named-below-the-link

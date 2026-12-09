@@ -74,8 +74,9 @@ async function build(one = false) {
   if (one) {
     const index = path.join(site, 'content', 'index.md');
     const md = await readFile(index, 'utf8');
-    if (!md.startsWith('---\nhome: true\n')) throw new Error('the demo index.md does not start with `home: true`');
-    await writeFile(index, md.replace('---\nhome: true\n', '---\nhome: true\nheroText: Over the image\n'));
+    const headRe = /^---(\r?\n)home: true\1/;
+    if (!headRe.test(md)) throw new Error('the demo index.md does not start with `home: true`');
+    await writeFile(index, md.replace(headRe, '---$1home: true$1heroText: Over the image$1'));
   }
   const r = await run('bb', ['--config', path.join(repo, 'bb.edn'), 'build', '--no-search', '--no-highlight', '--no-write'],
                       { cwd: site });
