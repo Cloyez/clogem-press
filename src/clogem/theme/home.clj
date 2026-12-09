@@ -95,7 +95,11 @@
   recent list; under `none` vdoing suppresses it too). Returns nil when
   every section is empty."
   [{:keys [cfg lang model index-paths] :as ctx} mode]
-  (let [blogger (identity/blogger-card ctx)
+  (let [blogger (or (layout/with-blogger-jumps ctx (identity/blogger-card ctx))
+                    (when-let [jumps (layout/blogger-static-jumps ctx)]
+                      [:section.clogem-blogger.clogem-blogger--static-only
+                       {:aria-label (i18n/tr ctx :blogger/label)}
+                       jumps]))
         updates (let [recent (when (= :detailed mode) (take 10 (:posts model)))]
                   (when (seq recent)
                     [:section.clogem-updates

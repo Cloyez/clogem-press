@@ -1,0 +1,129 @@
+/* clogem-press: opt-in stylesheet for :static-pages integration.
+ * Shipped and linked only when a site configures at least one :static-pages
+ * entry. Uses theme palette variables so light, dark, read, and auto modes
+ * stay WCAG AA compliant. */
+
+.clogem-navbar__nav > ul {
+  align-items: center;
+}
+
+.clogem-static-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.72rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  line-height: 1.35;
+  color: var(--accent);
+  background: var(--customBlockBg);
+  border: 1px solid var(--borderColor);
+  border-radius: 999px;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: border-color 0.15s ease, background-color 0.15s ease, color 0.15s ease;
+}
+
+.clogem-static-jump:hover,
+.clogem-static-jump:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent);
+  text-decoration: none;
+}
+
+.clogem-static-jump__icon {
+  font-size: 0.85em;
+}
+
+/* Blogger card action pills (:position :blogger or :both) */
+.clogem-blogger__static {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.45rem;
+  margin-top: 0.75rem;
+}
+
+.clogem-home-right > .clogem-blogger--static-only {
+  padding: 1rem;
+  text-align: center;
+}
+
+/* Hash-prefix (#/ or #/cv/) full-viewport static page viewer */
+.clogem-static-mounts[hidden] {
+  display: none !important;
+}
+
+html.clogem-static-open,
+html.clogem-static-open body {
+  overflow: hidden !important;
+}
+
+.clogem-static-overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 9998;
+  background: #ffffff;
+}
+
+.clogem-static-frame {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  z-index: 9998;
+  background: #ffffff;
+  display: block;
+}
+
+.clogem-static-back {
+  position: fixed;
+  bottom: 1rem;
+  left: 1rem;
+  z-index: 9999;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.38rem 0.85rem;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: #ffffff;
+  background: rgba(24, 24, 27, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 999px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.2);
+  -webkit-backdrop-filter: saturate(140%) blur(8px);
+  backdrop-filter: saturate(140%) blur(8px);
+  text-decoration: none;
+  opacity: 0.65;
+  transition: opacity 0.18s ease, background-color 0.18s ease, transform 0.18s ease;
+}
+
+.clogem-static-back:hover,
+.clogem-static-back:focus-visible {
+  opacity: 1;
+  color: #ffffff;
+  background: rgba(24, 24, 27, 0.94);
+  transform: translateY(-1px);
+  text-decoration: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clogem-static-jump,
+  .clogem-static-back {
+    transition: none;
+  }
+}
+
+@media print {
+  .clogem-static-jump,
+  .clogem-blogger__static,
+  .clogem-static-back {
+    display: none !important;
+  }
+}

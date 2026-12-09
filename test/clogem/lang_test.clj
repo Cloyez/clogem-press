@@ -8,12 +8,14 @@
   js/lang.js ships. What the script then does in a browser was checked once
   with Playwright (DESIGN.md §11.2), which the project does not run."
   (:require [babashka.fs :as fs]
+            [babashka.process :as bp]
             [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clogem.assets :as assets]
             [clogem.cli :as cli]
             [clogem.config :as config]
+            [clogem.css-palette :as cp]
             [clogem.diag :as diag]))
 
 ;; ---------------------------------------------------------------------------
@@ -118,21 +120,192 @@
       (is (not (fs/exists? (fs/path out "clogem" "js" "lang.js"))))
       (is (fs/exists? (fs/path out "clogem" "js" "toc.js")) "the other scripts still ship"))))
 
+(defn- run-lang-js
+  "Execute `js/lang.js` in Node against a minimal DOM/storage harness and
+  return the parsed JSON report."
+  [scenario-js]
+  (let [js-src  (slurp (fs/file "src/clogem/theme/resources/js/lang.js"))
+        harness (str "
+var script = " (json/generate-string js-src) ";
+function makeEnv(opts) {
+  opts = opts || {};
+  var store = Object.assign({}, opts.store || {});
+  var writes = [];
+  var navReads = 0;
+  var docListeners = {};
+  function makeEl(tag, attrs, cls) {
+    var a = Object.assign({}, attrs || {}), handlers = {}, children = [];
+    var classSet = new Set((cls || '').split(/\\s+/).filter(Boolean));
+    var el = {
+      tagName: tag.toUpperCase(),
+      className: cls || '',
+      textContent: '',
+      href: a.href || '',
+      type: a.type || '',
+      parentNode: null,
+      children: children,
+      get firstChild() { return children[0] || null; },
+      classList: {
+        contains: function(c) { return classSet.has(c); },
+        add: function(c) { classSet.add(c); el.className = Array.from(classSet).join(' '); },
+        remove: function(c) { classSet.delete(c); el.className = Array.from(classSet).join(' '); },
+        toggle: function(c, on) { if (on) classSet.add(c); else classSet.delete(c); el.className = Array.from(classSet).join(' '); }
+      },
+      setAttribute: function(k, v) { a[k] = String(v); if (k === 'href') el.href = String(v); },
+      getAttribute: function(k) { return Object.prototype.hasOwnProperty.call(a, k) ? a[k] : null; },
+      hasAttribute: function(k) { return Object.prototype.hasOwnProperty.call(a, k); },
+      removeAttribute: function(k) { delete a[k]; },
+      appendChild: function(c) { c.parentNode = el; children.push(c); return c; },
+      insertBefore: function(c, ref) {
+        c.parentNode = el;
+        var idx = ref ? children.indexOf(ref) : -1;
+        if (idx >= 0) children.splice(idx, 0, c); else children.push(c);
+        return c;
+      },
+      removeChild: function(c) {
+        var idx = children.indexOf(c);
+        if (idx >= 0) children.splice(idx, 1);
+        c.parentNode = null;
+        return c;
+      },
+      addEventListener: function(t, fn) { handlers[t] = fn; },
+      closest: function(sel) {
+        if (sel === '.clogem-langs a[data-clogem-lang]' && el._inSiteSwitcher && a['data-clogem-lang']) return el;
+        if (sel === '.clogem-article-langs a[data-article-lang]' && el._inArticleSwitcher && a['data-article-lang']) return el;
+        return null;
+      },
+      focus: function() { if (opts.onFocus) opts.onFocus(el); },
+      _attrs: a,
+      _handlers: handlers
+    };
+    return el;
+  }
+  var siteZh = makeEl('a', { 'data-clogem-lang': 'zh-Hans', href: '/zh-Hans/pages/t00001/' });
+  siteZh._inSiteSwitcher = true;
+  var siteMs = makeEl('a', { 'data-clogem-lang': 'ms', href: '/ms/' }, 'is-untranslated');
+  siteMs._inSiteSwitcher = true;
+  var artZh = makeEl('a', { 'data-article-lang': 'zh-Hans', href: '/zh-Hans/pages/t00001/' });
+  artZh._inArticleSwitcher = true;
+  var plainLink = makeEl('a', { href: '/pages/u00001/' });
+  var main = makeEl('main', {}, 'clogem-main');
+  var body = makeEl('body', {}, opts.bodyClass || 'lang-en page-article');
+  var dataEl = opts.langData ? { textContent: JSON.stringify(opts.langData) } : null;
+  var ls = {
+    getItem: function(k) {
+      if (opts.throwStorage) throw new Error('SecurityError');
+      return Object.prototype.hasOwnProperty.call(store, k) ? store[k] : null;
+    },
+    setItem: function(k, v) {
+      if (opts.throwStorage) throw new Error('SecurityError');
+      store[k] = String(v);
+      writes.push([k, String(v)]);
+    }
+  };
+  var nav = {};
+  Object.defineProperty(nav, 'language', { get: function() { navReads++; return 'zh-CN'; } });
+  Object.defineProperty(nav, 'languages', { get: function() { navReads++; return ['zh-CN', 'en']; } });
+  var loc = { href: 'https://s.example' + (opts.pathname || '/pages/t00001/') + (opts.search || ''),
+              pathname: opts.pathname || '/pages/t00001/',
+              search: opts.search || '',
+              assign: function(u) { loc._assigned = u; } };
+  var doc = {
+    body: body,
+    documentElement: makeEl('html', { lang: 'en', dir: 'ltr' }),
+    createElement: function(tag) { return makeEl(tag); },
+    getElementById: function(id) { return id === 'clogem-lang-data' ? dataEl : null; },
+    querySelector: function(sel) {
+      if (sel === 'main.clogem-main') return main;
+      return null;
+    },
+    querySelectorAll: function(sel) {
+      if (sel === '.clogem-langs a[data-clogem-lang]') return [siteZh, siteMs];
+      if (sel === '.clogem-article-langs a[data-article-lang]') return [artZh];
+      return [];
+    },
+    addEventListener: function(t, fn) { docListeners[t] = fn; }
+  };
+  var win = { localStorage: ls, navigator: nav, location: loc };
+  new Function('window', 'document', 'location', 'navigator', script)(win, doc, loc, nav);
+  return { store: store, writes: writes, getNavReads: function() { return navReads; },
+           docListeners: docListeners, siteZh: siteZh, siteMs: siteMs, artZh: artZh,
+           plainLink: plainLink, main: main, loc: loc };
+}
+" scenario-js)
+        tmp (fs/create-temp-file {:suffix ".js"})]
+    (try
+      (spit (fs/file tmp) harness)
+      (let [res (bp/shell {:out :string :err :string :continue true} "node" (str tmp))]
+        (is (zero? (:exit res)) (:err res))
+        (json/parse-string (:out res) true))
+      (finally (fs/delete-if-exists tmp)))))
+
 (deftest lang-js-never-seeds-or-rewrites
   (testing "the switcher is the only writer, nothing reads navigator.languages,
-            and no link is rewritten (DESIGN §11.2: the rule-3 narrowing)"
+            storage failures are caught, and dismissal history is capped at 100"
     (let [js (-> (slurp (fs/file "src/clogem/theme/resources/js/lang.js"))
-                 ;; the code, not the header comment that names what it avoids
                  (str/replace #"(?s)/\*.*?\*/" ""))]
-      (is (= 1 (count (re-seq #"write\(PREF" js))))
-      (is (not (re-find #"navigator\s*\.\s*language" js)))
-      (is (not (re-find #"\.href\s*=" (str/replace js "link.href = t.url" ""))))
-      (is (str/includes? js "\"clogem-lang\""))
-      (is (str/includes? js "\"clogem-banner-dismissed\""))
-      (is (str/includes? js "var KEEP = 100"))
-      (testing "every storage access is guarded"
-        (is (= 2 (count (re-seq #"window\.localStorage" js))))
-        (is (= 2 (count (re-seq #"try \{ (?:return )?window\.localStorage\.(?:get|set)Item" js))))))))
+      (is (not (re-find #"navigator\s*\.\s*language" js))))
+    (if-not (fs/which "node")
+      (is (nil? (System/getenv "CI")) "node is required on CI")
+      (let [r (run-lang-js "
+// 1. Fresh load: never reads navigator.language(s), never seeds storage, never rewrites switcher hrefs
+var e1 = makeEnv({});
+var fresh = {
+  navReads: e1.getNavReads(),
+  writesOnLoad: e1.writes.slice(),
+  hrefs: [e1.siteZh.href, e1.siteMs.href, e1.artZh.href, e1.plainLink.href]
+};
+// Clicking plain link or per-article language link never writes clogem-lang
+e1.docListeners.click({ target: e1.plainLink, button: 0, preventDefault: function(){} });
+e1.docListeners.click({ target: e1.artZh, button: 0, defaultPrevented: true, preventDefault: function(){} });
+var writesAfterNonSiteClicks = e1.writes.slice();
+// Clicking site-wide switcher writes clogem-lang
+e1.docListeners.click({ target: e1.siteZh, button: 0, preventDefault: function(){} });
+var writesAfterSiteClick = e1.writes.slice();
+
+// 2. Blocked localStorage (throwing SecurityError): neither load nor click throws
+var e2 = makeEnv({ throwStorage: true, langData: { id: '/pages/t00001/', lang: 'en', mode: 'banner',
+  alternates: { 'zh-Hans': { url: '/zh-Hans/pages/t00001/', lang: 'zh-Hans', available: 'A', read: 'R', dismiss: 'D' } } } });
+e2.docListeners.click({ target: e2.siteZh, button: 0, preventDefault: function(){} });
+
+// 3. Dismissed list capped at 100 most recent IDs
+var oldIds = [];
+for (var i = 0; i < 105; i++) oldIds.push('/pages/old-' + i + '/');
+var e3 = makeEnv({
+  store: { 'clogem-lang': 'zh-Hans', 'clogem-banner-dismissed': JSON.stringify(oldIds) },
+  langData: { id: '/pages/t00001/', lang: 'en', mode: 'banner',
+    alternates: { 'zh-Hans': { url: '/zh-Hans/pages/t00001/', lang: 'zh-Hans', dir: 'ltr', available: 'Avail', read: 'Read', dismiss: 'Close' } } }
+});
+var banner = e3.main.children[0];
+var bannerLinkHref = banner.children[0].children[0].href;
+var switcherHrefUnchanged = e3.siteZh.href;
+banner.children[1]._handlers.click();
+var savedDismissed = JSON.parse(e3.store['clogem-banner-dismissed']);
+
+console.log(JSON.stringify({
+  fresh: fresh,
+  writesAfterNonSiteClicks: writesAfterNonSiteClicks,
+  writesAfterSiteClick: writesAfterSiteClick,
+  blockedClean: true,
+  bannerLinkHref: bannerLinkHref,
+  switcherHrefUnchanged: switcherHrefUnchanged,
+  dismissedCount: savedDismissed.length,
+  dismissedFirst: savedDismissed[0],
+  dismissedLast: savedDismissed[savedDismissed.length - 1]
+}));
+")]
+        (is (= {:navReads 0
+                :writesOnLoad []
+                :hrefs ["/zh-Hans/pages/t00001/" "/ms/" "/zh-Hans/pages/t00001/" "/pages/u00001/"]}
+               (:fresh r)))
+        (is (= [] (:writesAfterNonSiteClicks r)) "neither plain links nor article-lang links touch clogem-lang")
+        (is (= [["clogem-lang" "zh-Hans"]] (:writesAfterSiteClick r)) "only .clogem-langs writes clogem-lang")
+        (is (true? (:blockedClean r)))
+        (is (= "/zh-Hans/pages/t00001/" (:bannerLinkHref r)))
+        (is (= "/zh-Hans/pages/t00001/" (:switcherHrefUnchanged r)))
+        (is (= 100 (:dismissedCount r)) "dismissed banner history is bounded to 100 entries")
+        (is (= "/pages/old-6/" (:dismissedFirst r)))
+        (is (= "/pages/t00001/" (:dismissedLast r)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; D-P3-14: the banner data
@@ -347,9 +520,26 @@
       (let [a (get (lang-data (html out "/pages/t00001/")) "alternates")]
         (is (= "rtl" (get-in a ["ta" "dir"])) "the target locale's :dir")
         (is (= "ltr" (get-in a ["zh-Hans" "dir"]))))))
-  (testing "lang.js sets it on the note"
-    (is (str/includes? (slurp (fs/file "src/clogem/theme/resources/js/lang.js"))
-                       "if (t.dir) note.setAttribute(\"dir\", t.dir);"))))
+  (testing "lang.js sets dir on the banner note when present and omits it when absent"
+    (when (fs/which "node")
+      (let [r (run-lang-js "
+var rtlEnv = makeEnv({
+  store: { 'clogem-lang': 'ta' },
+  langData: { id: '/pages/t00001/', lang: 'en', mode: 'banner',
+    alternates: { ta: { url: '/ta/pages/t00001/', lang: 'ta', dir: 'rtl', available: 'A', read: 'R', dismiss: 'D' } } }
+});
+var nodirEnv = makeEnv({
+  store: { 'clogem-lang': 'ta' },
+  langData: { id: '/pages/t00001/', lang: 'en', mode: 'banner',
+    alternates: { ta: { url: '/ta/pages/t00001/', lang: 'ta', available: 'A', read: 'R', dismiss: 'D' } } }
+});
+console.log(JSON.stringify({
+  rtlDir: rtlEnv.main.children[0].getAttribute('dir'),
+  hasNoDir: nodirEnv.main.children[0].hasAttribute('dir')
+}));
+")]
+        (is (= "rtl" (:rtlDir r)))
+        (is (false? (:hasNoDir r)))))))
 
 (def ^:private sixth-lang
   (-> url-site
@@ -378,27 +568,58 @@
 (deftest dismissing-the-banner-keeps-focus-in-the-page
   (testing "focus moves to the main column before the note is removed, so a
             keyboard reader is not dropped back to <body>"
-    (let [js  (slurp (fs/file "src/clogem/theme/resources/js/lang.js"))
-          css (slurp (fs/file "src/clogem/theme/resources/css/theme.css"))
-          focus  (str/index-of js "main.focus();")
-          remove (str/index-of js "note.parentNode.removeChild(note)")]
-      (is (str/includes? js "main.setAttribute(\"tabindex\", \"-1\")"))
-      (is (and focus remove (< focus remove)))
-      (is (str/includes? css ".clogem-main[tabindex=\"-1\"]:focus { outline: none; }")))))
+    (when (fs/which "node")
+      (let [r (run-lang-js "
+var focusSnapshot = null;
+var env = makeEnv({
+  store: { 'clogem-lang': 'zh-Hans' },
+  langData: { id: '/pages/t00001/', lang: 'en', mode: 'banner',
+    alternates: { 'zh-Hans': { url: '/zh-Hans/pages/t00001/', lang: 'zh-Hans', dir: 'ltr', available: 'A', read: 'R', dismiss: 'D' } } },
+  onFocus: function(el) {
+    focusSnapshot = {
+      tag: el.tagName,
+      tabindex: el.getAttribute('tabindex'),
+      bannerStillMountedDuringFocus: env.main.children.length === 1 && env.main.children[0].parentNode === env.main
+    };
+  }
+});
+var note = env.main.children[0];
+note.children[1]._handlers.click();
+console.log(JSON.stringify({
+  focusSnapshot: focusSnapshot,
+  remainingChildren: env.main.children.length,
+  detached: note.parentNode === null
+}));
+")]
+        (is (= {:tag "MAIN"
+                :tabindex "-1"
+                :bannerStillMountedDuringFocus true}
+               (:focusSnapshot r)))
+        (is (zero? (:remainingChildren r)))
+        (is (true? (:detached r)))))
+    (let [rules (cp/parse (slurp (fs/file "src/clogem/theme/resources/css/theme.css")))]
+      (is (= {"outline" "none"}
+             (cp/rule rules ".clogem-main[tabindex=\"-1\"]:focus"))))))
 
 (deftest a-long-label-wraps-inside-the-banner
   (testing "the text may shrink and its link may break: \"Bahasa Melayu
             (Malaysia, Singapura)\" overflowed a 360 px viewport by 55 px"
-    (let [css (slurp (fs/file "src/clogem/theme/resources/css/theme.css"))]
-      (is (str/includes? css ".clogem-lang-banner__text { flex: 1; min-width: 0; }"))
-      (is (str/includes? css ".clogem-lang-banner__text a { overflow-wrap: anywhere; }"))
-      (is (not (re-find #"clogem-lang-banner[^{]*\{[^}]*nowrap" css)))
+    (let [rules (cp/parse (slurp (fs/file "src/clogem/theme/resources/css/theme.css")))
+          banner-text (cp/rule rules ".clogem-lang-banner__text")
+          banner-link (cp/rule rules ".clogem-lang-banner__text a")]
+      (is (= "1" (banner-text "flex")))
+      (is (= "0" (banner-text "min-width")))
+      (is (= "anywhere" (banner-link "overflow-wrap")))
+      (is (not-any? (fn [{:keys [selectors decls]}]
+                      (and (some #(str/includes? % "clogem-lang-banner") selectors)
+                           (some (fn [[_ v]] (str/includes? v "nowrap")) decls)))
+                    rules))
       (testing "and the navbar switcher listing the same label wraps too"
-        (is (re-find #"\.clogem-langs ul \{[^}]*flex-wrap: wrap" css))
-        (is (re-find #"\.clogem-langs \{[^}]*min-width: 0" css)))
+        (is (= "wrap" ((cp/rule rules ".clogem-langs ul") "flex-wrap")))
+        (is (= "0" ((cp/rule rules ".clogem-langs") "min-width"))))
       (testing "and so does the inline article-language bar on narrow viewports"
-        (is (re-find #"\.clogem-article-langs--inline \{[^}]*flex-wrap: wrap" css))
-        (is (re-find #"\.clogem-article-langs__link \{[^}]*overflow-wrap: anywhere" css))))))
+        (is (= "wrap" ((cp/rule rules ".clogem-article-langs--inline") "flex-wrap")))
+        (is (= "anywhere" ((cp/rule rules ".clogem-article-langs__link") "overflow-wrap")))))))
 
 ;; ---------------------------------------------------------------------------
 ;; The language lists' names (the owner's format, 2026-11-01)

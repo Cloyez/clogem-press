@@ -804,3 +804,208 @@
         (is (= 1 (count ws)) (pr-str ws))
         (is (str/includes? (first ws) (str good-key ".txt")))
         (is (str/includes? (first ws) good-key))))))
+
+;; ---------------------------------------------------------------------------
+;; Configurable active languages & order (`:langs :enabled` + `langs.edn`)
+
+(deftest langs-enabled-inline-subset-and-order
+  (testing "[:en :zh-Hant] keeps only :en and :zh-Hant in exact order, defaulting to :en"
+    (let [[cfg ds] (with-site {:langs {:enabled [:en :zh-Hant]}})]
+      (is (empty? (diag/errors ds)) (pr-str ds))
+      (is (empty? (diag/warnings ds)) (pr-str ds))
+      (is (= [:en :zh-Hant] (config/lang-keys cfg)))
+      (is (= :en (config/default-lang cfg)))
+      (is (= #{:en :zh-Hant} (set (keys (get-in cfg [:langs :locales])))))
+      (is (= :zh-Hant (config/lang-for-suffix cfg "zh-hant")))
+      (is (nil? (config/lang-for-suffix cfg "zh-Hans")))
+      (is (= :zh-Hans (config/disabled-lang-for-suffix cfg "zh-Hans")))
+      (is (= :zh-Hans (config/disabled-lang-for-suffix cfg "ZH-HANS")))
+      (is (= :fr (config/disabled-lang-for-suffix cfg "fr")))
+      (is (nil? (config/disabled-lang-for-suffix cfg "en")))))
+
+  (testing "[:zh-Hant :en] reverses priority/dropdown order and auto-defaults to :zh-Hant"
+    (let [[cfg ds] (with-site {:langs {:enabled [:zh-Hant :en]}})]
+      (is (empty? (diag/errors ds)) (pr-str ds))
+      (is (empty? (diag/warnings ds)) (pr-str ds))
+      (is (= [:zh-Hant :en] (config/lang-keys cfg)))
+      (is (= :zh-Hant (config/default-lang cfg)))))
+
+  (testing "explicit :default overrides (first :enabled) while preserving :enabled order"
+    (let [[cfg ds] (with-site {:langs {:enabled [:zh-Hant :en] :default :en}})]
+      (is (empty? (diag/errors ds)) (pr-str ds))
+      (is (= [:zh-Hant :en] (config/lang-keys cfg)))
+      (is (= :en (config/default-lang cfg)))))
+
+  (testing "strings, mixed casing, and duplicates in :enabled are coerced & deduplicated"
+    (let [[cfg ds] (with-site {:langs {:enabled ["ZH-HANT" "en" :zh-hant "EN"]}})]
+      (is (empty? (diag/errors ds)) (pr-str ds))
+      (is (= [:zh-Hant :en] (config/lang-keys cfg)))
+      (is (= :zh-Hant (config/default-lang cfg)))))
+
+  (testing "custom locales defined under :langs :locales work with :enabled"
+    (let [[cfg ds] (with-site {:langs {:enabled [:en :ja]
+                                       :locales {:ja {:label "日本語" :html-lang "ja" :giscus "ja" :og "ja_JP"}}}})]
+      (is (empty? (diag/errors ds)) (pr-str ds))
+      (is (= [:en :ja] (config/lang-keys cfg)))
+      (is (= :zh-Hans (config/disabled-lang-for-suffix cfg "zh-hans")))))
+
+  (testing "legacy {:locales {:ms nil}} without :enabled keeps :disabled-by-lower empty"
+    (let [[cfg ds] (with-site {:langs {:locales {:ms nil}}})]
+      (is (empty? (diag/errors ds)))
+      (is (nil? (config/disabled-lang-for-suffix cfg "ms"))))))
+
+(deftest langs-edn-file-formats-and-precedence
+  (testing "langs.edn vector format [:zh-Hant :en] is auto-discovered"
+    (let [[cfg ds] (with-site-files {} {"langs.edn" "[:zh-Hant :en]\n"})]
+      (is (empty? (diag/errors ds)) (pr-str ds))
+      (is (empty? (diag/warnings ds)) (pr-str ds))
+      (is (= [:zh-Hant :en] (config/lang-keys cfg)))
+      (is (= :zh-Hant (config/default-lang cfg)))
+      (is (str/ends-with? (str (config/langs-file cfg)) "langs.edn"))))
+
+  (testing "langs.edn map format {:enabled [:en :zh-Hant] :default :zh-Hant}"
+    (let [[cfg ds] (with-site-files {} {"langs.edn" "{:enabled [:en :zh-Hant] :default :zh-Hant}\n"})]
+      (is (empty? (diag/errors ds)) (pr-str ds))
+      (is (empty? (diag/warnings ds)) (pr-str ds))
+      (is (= [:en :zh-Hant] (config/lang-keys cfg)))
+      (is (= :zh-Hant (config/default-lang cfg)))))
+
+  (testing "unknown keys in langs.edn map warn via known-keys"
+    (let [[_ ds] (with-site-files {} {"langs.edn" "{:enable [:en :zh-Hant]}\n"})
+          ws (diag/warnings ds)]
+      (is (empty? (diag/errors ds)))
+      (is (= 1 (count ws)) (pr-str ws))
+      (is (= ":langs :enable is not a langs option and is ignored." (:message (first ws))))
+      (is (str/starts-with? (str (:hint (first ws))) "Did you mean :enabled?"))))
+
+  (testing "custom :langs {:file \"config/languages.edn\"} in site.edn"
+    (let [[cfg ds] (with-site-files {:langs {:file "config/languages.edn"}}
+                                    {"config/languages.edn" "[\"en\" \"zh-Hant\"]\n"})]
+      (is (empty? (diag/errors ds)) (pr-str ds))
+      (is (empty? (diag/warnings ds)) (pr-str ds))
+      (is (= [:en :zh-Hant] (config/lang-keys cfg)))
+      (is (= :en (config/default-lang cfg)))
+      (is (= (fs/path (config/site-dir cfg) "config/languages.edn") (config/langs-file cfg)))))
+
+  (testing "site.edn :langs overrides langs.edn while keeping langs.edn :enabled when unset in site.edn"
+    (let [[cfg ds] (with-site-files {:langs {:default :zh-Hant}}
+                                    {"langs.edn" "[:en :zh-Hant]\n"})]
+      (is (empty? (diag/errors ds)) (pr-str ds))
+      (is (= [:en :zh-Hant] (config/lang-keys cfg)))
+      (is (= :zh-Hant (config/default-lang cfg))))
+    (let [[cfg ds] (with-site-files {:langs {:enabled [:fr :en]}}
+                                    {"langs.edn" "[:en :zh-Hant]\n"})]
+      (is (empty? (diag/errors ds)) (pr-str ds))
+      (is (= [:fr :en] (config/lang-keys cfg)))
+      (is (= :fr (config/default-lang cfg)))))
+
+  (testing "(config/langs-file cfg) returns <site-dir>/langs.edn even when absent"
+    (let [[cfg ds] (with-site {})]
+      (is (empty? (diag/errors ds)))
+      (is (= (fs/path (config/site-dir cfg) "langs.edn") (config/langs-file cfg))))))
+
+(deftest langs-enabled-and-file-error-diagnostics
+  (testing "empty :enabled [], non-vector :enabled, or unknown language code emits diag/error! and repairs safely"
+    (doseq [[edn re] [[{:langs {:enabled []}} #":langs :enabled is \[\]"]
+                      [{:langs {:enabled :en}} #":langs :enabled is :en, but it must be a non-empty vector"]
+                      [{:langs {:enabled [:xx-unknown]}} #":langs :enabled names unknown language :xx-unknown"]
+                      [{:langs {:enabled [:en 42]}} #":langs :enabled contains 42"]
+                      [{:langs {:enabled [:en :zh-Hant] :default :fr}} #":langs :default is :fr which is not in :langs :locales"]]]
+      (let [[cfg ds] (with-site edn)]
+        (is (some #(re-find re (:message %)) (diag/errors ds))
+            (pr-str [edn (map :message (diag/errors ds))]))
+        (is (seq (config/lang-keys cfg)) "repaired so doctor can continue"))))
+
+  (testing "explicit :langs :file that is missing, blank, or outside site-dir emits diag/error!"
+    (doseq [[edn re] [[{:langs {:file "missing.edn"}} #":langs :file \"missing\.edn\" does not exist"]
+                      [{:langs {:file "   "}} #":langs :file is \"   \""]
+                      [{:langs {:file "../outside.edn"}} #"resolves outside the site directory"]]]
+      (let [[_ ds] (with-site edn)]
+        (is (some #(re-find re (:message %)) (diag/errors ds))
+            (pr-str [edn (map :message (diag/errors ds))])))))
+
+  (testing "malformed non-vector/non-map langs.edn emits diag/error!"
+    (let [[_ ds] (with-site-files {} {"langs.edn" ":en\n"})]
+      (is (some #(re-find #"langs\.edn is :en, but it must be a vector" (:message %))
+                (diag/errors ds))))))
+
+(deftest omitted-languages-are-silently-ignored-across-content-posts-i18n-and-build
+  (let [dir (fs/create-temp-dir {:prefix "clogem-enabled-e2e"})
+        art (fn [title pl]
+              (str "---\ntitle: " title "\ndate: \"2026-09-06 00:00:00\"\npermalink: " pl "\n---\n\n# " title "\n\nBody.\n"))]
+    (try
+      (spit (fs/file dir "langs.edn") "[:en :zh-Hant]\n")
+      (spit (fs/file dir "site.edn")
+            (pr-str {:site {:title {:en "My Blog" :zh-Hant "我的部落格" :zh-Hans "我的博客" :fr "Mon Blog"}
+                            :description {:en "Desc" :zh-Hant "描述" :zh-Hans "描述" :fr "Description"}
+                            :url "https://example.com"}
+                     :i18n {:fallback [:site-default :zh-Hans :en]
+                            :category-labels {"Guide" {:en "Guide" :zh-Hant "指南" :zh-Hans "指南" :fr "Guide FR"}}}
+                     :nav [{:text {:en "Home" :zh-Hant "首頁" :zh-Hans "首页" :fr "Accueil"} :link "/"}]
+                     :theme {:html-modules {:page-b {:en "<p>EN</p>" :zh-Hant "<p>CHT</p>" :zh-Hans "<p>CHS</p>" :fr "<p>FR</p>"}}}
+                     :highlight {:provider :none}
+                     :search {:provider :none}}))
+      (doseq [[rel content]
+              {"content/index.md"                            "---\ntitle: Home\n---\nWelcome EN\n"
+               "content/index.zh-Hant.md"                    "---\ntitle: 首頁\n---\n歡迎繁體\n"
+               "content/index.zh-Hans.md"                    "---\ntitle: 首页\n---\n欢迎简体\n"
+               "content/index.fr.md"                         "---\ntitle: Accueil\n---\nBienvenue\n"
+               "content/01.Guide/01.welcome.md"              (art "Welcome" "/pages/111111/")
+               "content/01.Guide/01.welcome.zh-Hant.md"      (art "歡迎" "/pages/111111/")
+               "content/01.Guide/01.welcome.zh-Hans.md"      (art "欢迎" "/pages/111111/")
+               "content/01.Guide/01.welcome.fr.md"           (art "Bienvenue" "/pages/111111/")
+               "content/_posts/2026-09-06-news.md"           (art "News" "/pages/222222/")
+               "content/_posts/2026-09-06-news.zh-Hant.md"   (art "新聞" "/pages/222222/")
+               "content/_posts/2026-09-06-news.zh-Hans.md"   (art "新闻" "/pages/222222/")
+               "content/_posts/2026-09-06-news.fr.md"        (art "Nouvelles" "/pages/222222/")
+               "i18n/en.edn"                                 (pr-str {:lang/names {:zh-Hant "Traditional Chinese"
+                                                                                   :zh-Hans "Simplified Chinese"
+                                                                                   :fr "French"}})
+               "i18n/zh-Hant.edn"                            "{}"
+               "i18n/zh-Hans.edn"                            "{:typo/unknown-near-nav-hom \"x\"}"
+               "i18n/fr.edn"                                 "{:nav/hom \"Accueil\"}"}
+              :let [f (fs/path dir rel)]]
+        (fs/create-dirs (fs/parent f))
+        (spit (fs/file f) content))
+      (let [[res ds] (diag/collecting
+                      (let [doc (with-out-str (cli/doctor {:site-dir (str dir)}))
+                            bld (with-out-str (cli/build {:site-dir (str dir) :out (str (fs/path dir "dist")) :no-write true}))]
+                        [doc bld]))]
+        (is (empty? (diag/errors ds)) (pr-str ds))
+        (is (empty? (diag/warnings ds)) (pr-str ds))
+        (is (seq (first res)))
+        (is (fs/exists? (fs/path dir "dist" "index.html")))
+        (is (fs/exists? (fs/path dir "dist" "zh-Hant" "index.html")))
+        (is (fs/exists? (fs/path dir "dist" "pages" "111111" "index.html")))
+        (is (fs/exists? (fs/path dir "dist" "zh-Hant" "pages" "111111" "index.html")))
+        (is (fs/exists? (fs/path dir "dist" "pages" "222222" "index.html")))
+        (is (fs/exists? (fs/path dir "dist" "zh-Hant" "pages" "222222" "index.html")))
+        (is (not (fs/exists? (fs/path dir "dist" "zh-Hans"))) "zh-Hans output omitted")
+        (is (not (fs/exists? (fs/path dir "dist" "fr"))) "fr output omitted")
+        ;; Verify dropdown order when :zh-Hant is put first (with :default :en)
+        (spit (fs/file dir "langs.edn") "{:enabled [:zh-Hant :en] :default :en}\n")
+        (let [[_ ds2] (diag/collecting
+                       (with-out-str (cli/build {:site-dir (str dir) :out (str (fs/path dir "dist2")) :no-write true})))
+              home-html (slurp (fs/file dir "dist2" "index.html"))
+              idx-hant  (str/index-of home-html "data-clogem-lang=\"zh-Hant\"")
+              idx-en    (str/index-of home-html "class=\"is-current\" lang=\"en\"")]
+          (is (empty? (diag/errors ds2)) (pr-str ds2))
+          (is (empty? (diag/warnings ds2)) (pr-str ds2))
+          (is (and idx-hant idx-en (< idx-hant idx-en))
+              "zh-Hant renders before en in the navbar language switcher")))
+      (finally (fs/delete-tree dir)))))
+
+(deftest static-pages-known-keys-are-registered
+  (testing "valid :static-pages items with per-language :label and :aria-label emit 0 warnings"
+    (is (= [] (warning-messages
+               {:static-pages [{:id "cv" :dir "static/cv" :file "index.html" :prefix "/cv/"
+                                :rewrite-paths true :label {:en "CV" :zh-Hant "履歷"}
+                                :aria-label {:en "Curriculum Vitae"} :position :end :new-tab true}]}))))
+  (testing "typos in :static-pages items warn with nearest known option"
+    (let [[_ ds] (with-site {:static-pages [{:id "cv" :positon :end}]})
+          ws (diag/warnings ds)]
+      (is (empty? (diag/errors ds)))
+      (is (= 1 (count ws)) (pr-str ws))
+      (is (= ":static-pages 0 :positon is not a static-pages item option and is ignored."
+             (:message (first ws))))
+      (is (str/starts-with? (str (:hint (first ws))) "Did you mean :position?")))))

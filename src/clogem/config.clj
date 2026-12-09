@@ -118,6 +118,7 @@
              ;; nextLinks, on by default as in vdoing
              :prev-links true :next-links true}
    :nav     []
+   :static-pages []
    :search   {:provider :none}           ; :none | :pagefind (§6.7, D-P3-8)
    :highlight highlight-defaults          ; :provider :chroma | :none (§11.3 item 10)
    :comments {:provider :none}
@@ -145,52 +146,138 @@
         (throw (ex-info (str "could not parse " f ": " (ex-message e))
                         {:babashka/exit 1} e))))))
 
+(defn- normalize-locale-entry
+  "Fill defaults and validate `:label` for a single active locale `[k v]`."
+  [k v]
+  (let [v (merge {:dir :ltr :label (name k) :html-lang (name k)} v)
+        l (:label v)]
+    (if (and (string? l) (not (str/blank? l)))
+      v
+      (let [use (get-in default-locales [k :label] (name k))]
+        (diag/warn! nil (str ":langs :locales " k " :label is " (pr-str l)
+                             ", which is not a language's name; using "
+                             (pr-str use) ".")
+                    "Set :label to the language's own name, as in \"English\" or \"简体中文\".")
+        (assoc v :label use)))))
+
 (defn- normalize-langs
-  "Canonicalize :locales keys and make :priority total.
+  "Canonicalize `:locales` keys, honor `:enabled` subset + display/priority
+  order when configured (via `langs.edn` or `:langs :enabled`), and make
+  `:priority` total.
 
   A locale key may be written in any case in site.edn; the canonical spelling is
   whatever the site wrote, and that is what `<html lang>` and filename matching
   use (§6.1: compare lowercased, emit the configured spelling)."
-  [{:keys [default priority locales] :as langs}]
-  (let [;; deep-merge lets an explicit nil win, so `{:locales {:ms nil}}`
-        ;; REMOVES a default locale — the only way a site can have fewer
-        ;; than the ten defaults
-        locales  (into {}
-                       (comp (remove (fn [[_ v]] (nil? v)))
-                             (map (fn [[k v]] [k (merge {:dir :ltr
-                                                         :label (name k)
-                                                         :html-lang (name k)}
-                                                        v)]))
-                             ;; a :label that is not a name (2026-11-01): a
-                             ;; blank or nil one was an empty link in the
-                             ;; switcher, any other its printed form. What an
-                             ;; absent one would be stands in (the shipped
-                             ;; name of a default language, else the code),
-                             ;; and says so
-                             (map (fn [[k v]]
-                                    (let [l (:label v)]
-                                      (if (and (string? l) (not (str/blank? l)))
-                                        [k v]
-                                        (let [use (get-in default-locales [k :label] (name k))]
-                                          (diag/warn! nil (str ":langs :locales " k " :label is " (pr-str l)
-                                                               ", which is not a language's name; using "
-                                                               (pr-str use) ".")
-                                                      "Set :label to the language's own name, as in \"English\" or \"简体中文\".")
-                                          [k (assoc v :label use)]))))))
-                       locales)
-        known    (set (keys locales))
-        priority (vec (concat (filterv known priority)
-                              (remove (set priority) (keys locales))))]
-    (assoc langs
-           :locales  locales
-           :priority priority
-           ;; Repair so downstream code always has a usable default, but keep
-           ;; what was declared so validate! can report the mismatch rather than
-           ;; silently substituting a language the site never asked for.
-           :default-declared default
-           :default  (if (known default) default (first priority))
-           ;; lowercased tag → canonical keyword, the lookup the scanner uses
-           :by-lower (into {} (map (fn [k] [(u/lower (name k)) k])) known))))
+  ([langs] (normalize-langs langs nil))
+  ([{:keys [default priority locales] :as langs}
+    {:keys [has-enabled? raw-enabled explicit-default explicit-priority langs-file]}]
+   (let [;; deep-merge lets an explicit nil win, so `{:locales {:ms nil}}`
+         ;; REMOVES a default locale in legacy configs
+         avail-raw      (into {} (remove (fn [[_ v]] (nil? v))) locales)
+         ;; lowercased code → canonical key; user-added keys override defaults if case differs
+         avail-by-lower (into (into {}
+                                    (map (fn [k] [(u/lower (name k)) k]))
+                                    (filter #(contains? avail-raw %) (keys default-locales)))
+                              (map (fn [k] [(u/lower (name k)) k]))
+                              (remove #(contains? default-locales %) (keys avail-raw)))
+         avail-names    (sort (map name (keys avail-raw)))
+         fallback-all   (fn []
+                          (let [locs  (into {} (map (fn [[k v]] [k (normalize-locale-entry k v)])) avail-raw)
+                                known (set (keys locs))
+                                prio  (vec (concat (filterv known priority)
+                                                   (remove (set priority) (keys locs))))
+                                decl  (if (some? explicit-default) explicit-default default)]
+                            (assoc (dissoc langs :enabled)
+                                   :file              (or langs-file "langs.edn")
+                                   :locales           locs
+                                   :priority          prio
+                                   ;; Repair so downstream code always has a usable default, but keep
+                                   ;; what was declared so validate! can report the mismatch rather than
+                                   ;; silently substituting a language the site never asked for.
+                                   :default-declared  decl
+                                   :default           (if (known decl) decl (first prio))
+                                   ;; lowercased tag → canonical keyword, the lookup the scanner uses
+                                   :by-lower          (into {} (map (fn [k] [(u/lower (name k)) k])) known)
+                                   :disabled-by-lower {})))]
+     (if-not has-enabled?
+       (fallback-all)
+       (cond
+         (not (vector? raw-enabled))
+         (do (diag/error! nil (str ":langs :enabled is " (pr-str raw-enabled)
+                                   ", but it must be a non-empty vector of language codes, e.g. [:en :zh-Hant].")
+                          (str "Available locales: " (pr-str (mapv keyword avail-names))
+                               ". Using all configured locales so the rest of the report is readable, "
+                               "but the build will not run."))
+             (fallback-all))
+
+         (empty? raw-enabled)
+         (do (diag/error! nil ":langs :enabled is [], but at least one language must be enabled, e.g. [:en :zh-Hant]."
+                          (str "Available locales: " (pr-str (mapv keyword avail-names))
+                               ". Using all configured locales so the rest of the report is readable, "
+                               "but the build will not run."))
+             (fallback-all))
+
+         :else
+         (let [resolved (reduce (fn [acc x]
+                                  (if (or (and (keyword? x) (nil? (namespace x)))
+                                          (and (string? x) (not (str/blank? x))))
+                                    (let [s (if (keyword? x) (name x) (str/trim x))]
+                                      (if-let [canon (get avail-by-lower (u/lower s))]
+                                        (conj acc canon)
+                                        (let [near (u/closest s avail-names)]
+                                          (diag/error! nil (str ":langs :enabled names unknown language " (pr-str x)
+                                                                ", which is not in :langs :locales.")
+                                                       (str (when near (str "Did you mean " (keyword near) "? "))
+                                                            "Available locales: "
+                                                            (str/join ", " (map #(str ":" %) avail-names))
+                                                            ". To add a custom language, define it under :langs :locales first."))
+                                          acc)))
+                                    (do (diag/error! nil (str ":langs :enabled contains " (pr-str x)
+                                                              ", which is not a language code (expected a keyword like :en or string like \"en\").")
+                                                     "Write language codes as keywords, e.g. [:en :zh-Hant].")
+                                        acc)))
+                                []
+                                raw-enabled)
+               enabled  (vec (distinct resolved))]
+           (if (empty? enabled)
+             (fallback-all)
+             (let [enabled-set       (set enabled)
+                   locs              (into {}
+                                           (map (fn [k] [k (normalize-locale-entry k (get avail-raw k))]))
+                                           enabled)
+                   enabled-by-lower  (into {} (map (fn [k] [(u/lower (name k)) k])) enabled)
+                   disabled-keys     (remove enabled-set (keys avail-raw))
+                   disabled-by-lower (into {} (map (fn [k] [(u/lower (name k)) k])) disabled-keys)
+                   prio              (if (and (some? explicit-priority) (sequential? explicit-priority))
+                                       (let [hits (vec (distinct
+                                                        (keep (fn [x]
+                                                                (cond
+                                                                  (contains? enabled-set x) x
+                                                                  (and (keyword? x) (nil? (namespace x)))
+                                                                  (get enabled-by-lower (u/lower (name x)))
+                                                                  (and (string? x) (not (str/blank? x)))
+                                                                  (get enabled-by-lower (u/lower (str/trim x)))
+                                                                  :else nil))
+                                                              explicit-priority)))]
+                                         (vec (concat hits (remove (set hits) enabled))))
+                                       enabled)
+                   decl              (if (some? explicit-default)
+                                       (cond
+                                         (and (keyword? explicit-default) (nil? (namespace explicit-default)))
+                                         (or (get enabled-by-lower (u/lower (name explicit-default))) explicit-default)
+                                         (and (string? explicit-default) (not (str/blank? explicit-default)))
+                                         (or (get enabled-by-lower (u/lower (str/trim explicit-default))) explicit-default)
+                                         :else explicit-default)
+                                       (first enabled))]
+               (assoc langs
+                      :file              (or langs-file "langs.edn")
+                      :enabled           enabled
+                      :locales           locs
+                      :priority          prio
+                      :default-declared  decl
+                      :default           (if (contains? enabled-set decl) decl (first prio))
+                      :by-lower          enabled-by-lower
+                      :disabled-by-lower disabled-by-lower)))))))))
 
 (def ^:private theme-int-rules
   "Typed `:theme` integers: [key valid? what-it-must-be]. Render reads both
@@ -259,11 +346,16 @@
   which a site may have removed from :locales; that is not the site's
   mistake, and the default is kept as it is rather than filtered — 0.1.1's
   chain, under which a config map's `:en` value (`:title {:ta … :en …}`)
-  still beats its first value for a language that has none of its own."
+  still beats its first value for a language that has none of its own.
+  When `:langs :enabled` omits a language, any disabled language in a
+  site-authored `:fallback` chain is silently ignored."
   [cfg]
-  (let [v     (get-in cfg [:i18n :fallback])
-        known (set (keys (get-in cfg [:langs :locales])))
-        ok?   #(or (= :site-default %) (contains? known %))]
+  (let [v         (get-in cfg [:i18n :fallback])
+        known     (set (keys (get-in cfg [:langs :locales])))
+        disabled  (get-in cfg [:langs :disabled-by-lower])
+        disabled? #(and (keyword? %) (nil? (namespace %))
+                        (= % (get disabled (u/lower (name %)))))
+        ok?       #(or (= :site-default %) (contains? known %) (disabled? %))]
     (cond
       (nil? v)
       (assoc-in cfg [:i18n :fallback] default-fallback)
@@ -272,7 +364,10 @@
       cfg
 
       (and (vector? v) (every? ok? v))
-      cfg
+      (if (some disabled? v)
+        (let [filtered (vec (remove disabled? v))]
+          (assoc-in cfg [:i18n :fallback] (if (seq filtered) filtered default-fallback)))
+        cfg)
 
       :else
       (do (diag/error! nil (str ":i18n :fallback is " (pr-str v)
@@ -492,15 +587,15 @@
   entry to `:ok` — or every site that sets it gets a warning saying it is
   ignored. The vdoing spellings live in `vdoing-keys`."
   {[]                     {:site :ok :generator :ok :langs :ok :i18n :ok :content :ok
-                           :theme :ok :nav :ok :search :ok :comments :ok :analytics :ok
-                           :seo :ok :build :ok :tools :ok
+                           :theme :ok :nav :ok :static-pages :ok :search :ok :comments :ok
+                           :analytics :ok :seo :ok :build :ok :tools :ok
                            ;; Phase 4 Task C (§11.3 item 10)
                            :highlight :ok}
    [:site]                {:title :ok :description :ok :url :ok :base :ok :author :ok}
    ;; `:site :author` is checked by `check-author!`: only its {:name :link}
    ;; shape holds options; a per-language map holds user data
    [:generator]           {:repo :ok :min-version :ok}
-   [:langs]               {:default :ok :priority :ok :locales :ok}
+   [:langs]               {:default :ok :priority :ok :locales :ok :enabled :ok :file :ok}
    [:langs :locales :*]   {:label :ok :html-lang :ok :giscus :ok :dir :ok :og :ok}
    [:i18n]                {:strings-dir :ok :prefix-default? :ok :fallback :ok :missing-key :ok
                            :category-labels :ok :show-fallback-notice :ok :preference :ok}
@@ -570,7 +665,11 @@
    ;; one `:nav` item, at `:nav 0`, `:nav 1 :items 0`, … (`check-items!`);
    ;; `:text` and `:aria-label` (release 0.3.0, vdoing's `ariaLabel`) are
    ;; per-language user maps and are not walked
-   [:nav :*]              {:text :ok :link :ok :items :ok :aria-label :ok}})
+   [:nav :*]              {:text :ok :link :ok :items :ok :aria-label :ok}
+   ;; one `:static-pages` item (`check-items!`); `:label` and `:aria-label`
+   ;; may be strings or per-language user maps and are not walked
+   [:static-pages :*]     {:id :ok :dir :ok :file :ok :prefix :ok :rewrite-paths :ok
+                           :label :ok :aria-label :ok :position :ok :new-tab :ok}})
 
 (def author-keys
   "The keys of `:site :author`'s named shape, as `i18n/resolve-author` reads
@@ -739,6 +838,7 @@
   (cond
     (empty? path)                 "top-level"
     (= :nav (first path))         "nav item"
+    (= :static-pages (first path)) "static-pages item"
     (= [:theme :social :icons] (vec (take 3 path))) "social link"
     (= [:langs :locales] (vec (take 2 path))) "locale"
     :else (str/join " " (map #(if (keyword? %) (name %) (str %)) path))))
@@ -825,6 +925,7 @@
   ([m path]
    (cond
      (= [:nav] path)          (check-items! m path [:nav :*] :items)
+     (= [:static-pages] path) (check-items! m path [:static-pages :*] nil)
      (= [:theme :social :icons] path) (check-items! m path [:theme :social :icons :*] nil)
      (= [:site :author] path) (check-author! m path)
      (map? m)
@@ -2103,9 +2204,88 @@
                   (assoc-in cfg path (get-in defaults path))))))
           cfg (map-paths defaults)))
 
+(defn- parse-langs-edn!
+  "Validate and normalize the contents of a `langs.edn` file (either a vector
+  of language codes `[:en :zh-Hant]` or a `:langs` map `{:enabled [...] ...}`)."
+  [rel-path raw-edn]
+  (cond
+    (vector? raw-edn)
+    {:enabled raw-edn}
+
+    (map? raw-edn)
+    (do (check-keys! (dissoc raw-edn :file) [:langs])
+        (when (contains? raw-edn :file)
+          (diag/warn! rel-path
+                      (str ":file inside " rel-path " is ignored; :langs :file is only read from site.edn.")
+                      "Set :langs {:file \"...\"} in site.edn instead."))
+        (dissoc raw-edn :file))
+
+    :else
+    (do (diag/error! rel-path
+                     (str rel-path " is " (pr-str raw-edn)
+                          ", but it must be a vector of language codes (e.g. [:en :zh-Hant]) "
+                          "or a map (e.g. {:enabled [:en :zh-Hant]}).")
+                     (str "Write e.g. [:en :zh-Hant] in " rel-path "."))
+        {})))
+
+(defn- load-langs-file!
+  "Resolve and optionally load `<site-dir>/langs.edn` (or a custom relative path
+  from `:langs :file` in `site.edn` / overrides). Returns `{:file rel-str :data map}`."
+  [site-dir from-file overrides]
+  (let [l-site   (when (and (map? from-file) (map? (:langs from-file))) (:langs from-file))
+        l-cli    (when (and (map? overrides) (map? (:langs overrides))) (:langs overrides))
+        explicit? (or (some? (:file l-cli)) (some? (:file l-site)))
+        raw-file (if (some? (:file l-cli)) (:file l-cli) (:file l-site))
+        site     (real-path site-dir)]
+    (if explicit?
+      (let [s      (when (string? raw-file) (u/blank->nil (str/trim raw-file)))
+            p      (when s (fs/path s))
+            target (when (and p (not (fs/absolute? p)) (not (re-find #"^[/\\]" s)))
+                     (real-path (fs/path site s)))]
+        (cond
+          (nil? s)
+          (do (diag/error! nil (str ":langs :file is " (pr-str raw-file)
+                                    ", but it must be a relative path inside the site directory, such as \"langs.edn\".")
+                           "Set :langs :file to a relative path like \"langs.edn\", or omit it to use langs.edn automatically.")
+              {:file "langs.edn" :data {}})
+
+          (or (nil? target) (not (within? site target)))
+          (do (diag/error! nil (str ":langs :file (" (pr-str raw-file)
+                                    ") resolves outside the site directory; refusing to read it.")
+                           "Write a relative path inside the site directory, such as \"langs.edn\".")
+              {:file "langs.edn" :data {}})
+
+          (or (= (str target) (str site)) (fs/directory? target))
+          (do (diag/error! nil (str ":langs :file (" (pr-str raw-file) ") is a directory, not an EDN file.")
+                           "Point :langs :file to a file such as \"langs.edn\".")
+              {:file "langs.edn" :data {}})
+
+          (not (fs/exists? target))
+          (do (diag/error! nil (str ":langs :file " (pr-str s) " does not exist.")
+                           (str "Create " s " (e.g. [:en :zh-Hant]), or remove :langs :file from site.edn."))
+              {:file s :data {}})
+
+          :else
+          {:file s
+           :data (parse-langs-edn! s (read-edn-file target))}))
+      (let [default-f (fs/path site-dir "langs.edn")]
+        (cond
+          (not (fs/exists? default-f))
+          {:file "langs.edn" :data {}}
+
+          (fs/directory? default-f)
+          (do (diag/error! "langs.edn" "langs.edn is a directory, not an EDN file."
+                           "Remove or rename the directory, or set :langs :file in site.edn.")
+              {:file "langs.edn" :data {}})
+
+          :else
+          {:file "langs.edn"
+           :data (parse-langs-edn! "langs.edn" (read-edn-file default-f))})))))
+
 (defn load-config
-  "Read site config from `site-dir`, deep-merge over defaults and `overrides`,
-  normalize and validate. Emits diagnostics; the caller decides when to raise."
+  "Read site config from `site-dir`, deep-merge over defaults, `langs.edn`,
+  `site.edn` and `overrides`, normalize and validate. Emits diagnostics; the
+  caller decides when to raise."
   ([site-dir] (load-config site-dir nil nil))
   ([site-dir config-file overrides]
    (let [site-dir  (fs/normalize (fs/absolutize (or site-dir ".")))
@@ -2115,20 +2295,38 @@
        (diag/warn! (str cfg-file) "no site config found; using built-in defaults."))
      ;; D-P4-16: what the site wrote, before defaults or CLI overrides
      (check-keys! from-file)
-     ;; `or {}` because deep-merge lets an explicit nil win — an absent source
-     ;; must contribute nothing, not blank the defaults.
-     (-> (u/deep-merge defaults (or from-file {}) (or overrides {}))
-         check-shapes!
-         (update :langs normalize-langs)
-         (assoc :clogem/site-dir    (str site-dir)
-                :clogem/config-file (str cfg-file)
-                :clogem/version     (generator-version)
-                ;; P4-D.3 item 1: a :build :out written in site.edn must stay
-                ;; in the site; the default "dist" merged in from `defaults`
-                ;; is not one (P4-D.4 item 3: `dist -> /var/www/site`)
-                :clogem/out-from-cli? (some? (get-in overrides [:build :out]))
-                :clogem/out-from-file? (some? (get-in from-file [:build :out])))
-         validate!))))
+     (let [{langs-rel-file :file l-file :data} (load-langs-file! site-dir from-file overrides)
+           bad-site-langs?   (and (map? from-file) (some? (:langs from-file)) (not (map? (:langs from-file))))
+           l-file            (if bad-site-langs? {} l-file)
+           l-site            (when (and (map? from-file) (map? (:langs from-file))) (:langs from-file))
+           l-cli             (when (and (map? overrides) (map? (:langs overrides))) (:langs overrides))
+           l-user            (u/deep-merge l-file (or l-site {}) (or l-cli {}))
+           raw-enabled       (:enabled l-user)
+           explicit-default  (:default l-user)
+           explicit-priority (or (:priority l-cli)
+                                 (:priority l-site)
+                                 (when-not (some? (:enabled l-site)) (:priority l-file)))]
+       ;; `or {}` because deep-merge lets an explicit nil win — an absent source
+       ;; must contribute nothing, not blank the defaults.
+       (-> (u/deep-merge defaults
+                         (if (seq l-file) {:langs l-file} {})
+                         (or from-file {})
+                         (or overrides {}))
+           check-shapes!
+           (update :langs normalize-langs {:has-enabled?      (some? raw-enabled)
+                                           :raw-enabled       raw-enabled
+                                           :explicit-default  explicit-default
+                                           :explicit-priority explicit-priority
+                                           :langs-file        langs-rel-file})
+           (assoc :clogem/site-dir    (str site-dir)
+                  :clogem/config-file (str cfg-file)
+                  :clogem/version     (generator-version)
+                  ;; P4-D.3 item 1: a :build :out written in site.edn must stay
+                  ;; in the site; the default "dist" merged in from `defaults`
+                  ;; is not one (P4-D.4 item 3: `dist -> /var/www/site`)
+                  :clogem/out-from-cli? (some? (get-in overrides [:build :out]))
+                  :clogem/out-from-file? (some? (get-in from-file [:build :out])))
+           validate!)))))
 
 ;; ---------------------------------------------------------------------------
 ;; Derived accessors
@@ -2138,6 +2336,7 @@
 (defn assets-dir    [cfg] (fs/path (site-dir cfg) (get-in cfg [:content :assets-dir])))
 (defn strings-dir   [cfg] (fs/path (site-dir cfg) (get-in cfg [:i18n :strings-dir])))
 (defn permalinks-file [cfg] (fs/path (site-dir cfg) (get-in cfg [:content :permalinks-file])))
+(defn langs-file    [cfg] (fs/path (site-dir cfg) (or (u/blank->nil (get-in cfg [:langs :file])) "langs.edn")))
 (defn out-dir       [cfg] (fs/path (site-dir cfg) (get-in cfg [:build :out])))
 
 (defn site-rel
@@ -2198,7 +2397,16 @@
   "Canonical language keyword for a filename suffix, matched case-insensitively
   over the configured set (§6.1). nil when the suffix is not a configured code."
   [cfg suffix]
-  (get-in cfg [:langs :by-lower (u/lower suffix)]))
+  (when (some? suffix)
+    (get-in cfg [:langs :by-lower (u/lower (str suffix))])))
+
+(defn disabled-lang-for-suffix
+  "Canonical language keyword for a filename suffix naming a locale omitted from
+  `:langs :enabled` / `langs.edn`, matched case-insensitively. nil when `:enabled`
+  is not active or the suffix is not an omitted locale."
+  [cfg suffix]
+  (when (some? suffix)
+    (get-in cfg [:langs :disabled-by-lower (u/lower (str suffix))])))
 
 (defn write-front-matter?
   [cfg]

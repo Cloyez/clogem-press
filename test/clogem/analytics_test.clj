@@ -192,7 +192,7 @@
 
 (defn- pages [out] (sort (map str (fs/glob out "**.html"))))
 
-(defn- head [html] (subs html 0 (str/index-of html "</head>")))
+(defn- head [html] (str/trimr (subs html 0 (str/index-of html "</head>"))))
 
 (defn- loader-tags [html] (re-seq #"<script [^>]*clogem/js/analytics\.js[^>]*></script>" html))
 

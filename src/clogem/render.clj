@@ -27,6 +27,7 @@
             [clogem.pages :as pages]
             [clogem.search :as search]
             [clogem.seo :as seo]
+            [clogem.static-pages :as static-pages]
             [clogem.theme-ops :as theme-ops]
             [clogem.theme.catalogue :as catalogue]
             [clogem.theme.home :as home]
@@ -698,11 +699,56 @@
                                      "using the number of processors."))
                 (.availableProcessors (Runtime/getRuntime))))))
 
+(def utf8-probe-boundaries
+  "Common HTTP server encoding-sniffer read sizes (in bytes):
+  4000 (`websocket-sharp`), 4096 (4 KiB), and 8192 (8 KiB).
+  When a BOM-less UTF-8 `.html` file has a UTF-8 continuation byte (`10xxxxxx`)
+  at byte index `K`, the first `K` bytes (`0 .. K-1`) end mid-codepoint; servers
+  that probe `K` bytes with strict UTF-8 decoding fall back to the OS legacy
+  codepage (e.g. `charset=gb2312` on Chinese Windows)."
+  [4000 4096 8192])
+
+(defn- utf8-continuation-at?
+  [^bytes bs ^long idx]
+  (and (< idx (alength bs))
+       (= 0x80 (bit-and (long (aget bs idx)) 0xC0))))
+
+(defn align-utf8-probe-bytes
+  "Encode `html` as UTF-8 `^bytes`, returning `bs` unchanged when none of
+  `utf8-probe-boundaries` (`[4000 4096 8192]`) lands on a UTF-8 continuation
+  byte (`0x80..0xBF`). When a probe boundary splits a multi-byte character and
+  `</head>` occurs before byte 4000, insert the smallest `n` (`1..12`) ASCII
+  spaces immediately before `</head>` so every boundary in `[4000 4096 8192]`
+  falls on a character boundary."
+  ^bytes [^String html]
+  (let [bs (.getBytes html "UTF-8")]
+    (if-not (some #(utf8-continuation-at? bs %) utf8-probe-boundaries)
+      bs
+      (if-let [head-idx (str/index-of html "</head>")]
+        (let [head-byte-idx (alength (.getBytes (subs html 0 head-idx) "UTF-8"))]
+          (if (>= head-byte-idx 4000)
+            bs
+            (let [clean-shift? (fn [bounds ^long n]
+                                 (not-any? (fn [^long b]
+                                             (and (>= b (+ head-byte-idx n))
+                                                  (utf8-continuation-at? bs (- b n))))
+                                           bounds))
+                  n            (or (first (filter #(clean-shift? utf8-probe-boundaries %) (range 1 13)))
+                                   (first (filter #(clean-shift? utf8-probe-boundaries %) (range 13 65)))
+                                   (first (filter #(clean-shift? [4000] %) (range 1 5))))]
+              (if n
+                (.getBytes (str (subs html 0 head-idx)
+                                (apply str (repeat n " "))
+                                (subs html head-idx))
+                           "UTF-8")
+                bs))))
+        bs))))
+
 (defn- render-page
   "One page's bytes, rendered under its own diagnostic sink: [bytes ds]."
   [render-fn]
   (diag/collecting
-   (.getBytes (str doctype (h/html (render-fn))) "UTF-8")))
+   (align-utf8-probe-bytes (str doctype (h/html (render-fn))))))
 
 (defn- render-failure
   "An exception while rendering `uri`, as a build failure naming the page.
@@ -1025,11 +1071,12 @@
                                  (get keep-by-lower (u/lower (str f))))))
         bundle          (fs/path real-out search/output-subdir)
         theme           (fs/path real-out "clogem")
+        static-mount    (fs/path real-out static-pages/static-mount-subdir)
         stale           (when (fs/directory? real-out {:nofollow-links true})
                           (->> (fs/glob real-out "**" {:follow-links false :hidden true})
                                (map normal-abs)
                                (filter #(and (or (html-file? %)
-                                                 (and (inside? theme %)
+                                                 (and (or (inside? theme %) (inside? static-mount %))
                                                       (not (str/includes? (str (fs/file-name %)) temp-marker))))
                                              (fs/regular-file? % {:nofollow-links true})
                                              (inside? real-out %)
@@ -1348,6 +1395,7 @@
   "The top-level directories of `<out>` the build fills itself: no static
   file may land in one, search on or off (§11.3 item 15)."
   {"clogem"   ["which holds the theme's own files" nil]
+   "_static"  ["which holds hash-routed :static-pages bundles" nil]
    "assets"   ["which holds the site's assets"
                "Move it into the assets directory (:content :assets-dir) instead, which the build copies to assets/."]
    "pagefind" ["which the search step replaces whole" nil]})
@@ -1675,6 +1723,7 @@
             ;; §11.3 item 15: listed, not read
             (for [[p rel] (static-files cfg)]
               {:file (fs/path out rel) :what (static-what cfg p) :static? true})
+            (static-pages/planned-outputs cfg)
             (reserved-outputs cfg))))))
 
 (defn warn-missing-logo!
@@ -1761,7 +1810,8 @@
       {:outputs  (vec (concat page-outs
                               (asset-outputs cfg theme-files)
                               (seo-outputs cfg model pages)
-                              (static-outputs cfg)))
+                              (static-outputs cfg)
+                              (static-pages/outputs cfg)))
        :reserved (reserved-outputs cfg)
        :pages    (count page-outs)
        :articles (count (:articles model))
@@ -1785,14 +1835,18 @@
   and the next sweeps only what a clogem build wrote there since."
   [{:keys [outputs reserved out] :as rendered}]
   (fs/create-dirs out)
-  (let [marked? (config/out-owned? out)
+  (let [orig-out (normal-abs out)
+        real-out (if (fs/directory? orig-out) (fs/real-path orig-out) orig-out)
+        theme    (fs/path real-out "clogem")
+        marked?  (config/out-owned? out)
         {:keys [written unchanged files]} (write-outputs! out outputs reserved)
-        stale (if marked? (sweep-stale-html! out files) [])
-        pages (count (filter html-file? stale))]
+        stale    (if marked? (sweep-stale-html! out files) [])
+        pages    (count (filter html-file? stale))
+        stheme   (count (filter #(and (not (html-file? %)) (inside? theme %)) stale))]
     (-> rendered
         (dissoc :outputs :reserved)
         (assoc :written written :unchanged unchanged :stale pages
-               :stale-theme (- (count stale) pages)))))
+               :stale-theme stheme))))
 
 (defn build!
   "Render, then export: `render-site`, then `write-site!`. Returns a summary

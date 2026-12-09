@@ -235,7 +235,10 @@
       (diag/warn! file (str "`:lang/names` in " file " is " (pr-str named) ", not a map; no names are taken from it.")
                   "Write it as a map from language code to name: {:lang/names {:en \"English\" :zh-Hans \"Simplified Chinese\"}}.")
       :else
-      (doseq [[k n] (sort-by (comp str key) named)]
+      (doseq [[k n] (sort-by (comp str key) named)
+              :let [disabled? (and (keyword? k) (nil? (namespace k))
+                                   (= k (config/disabled-lang-for-suffix cfg (name k))))]
+              :when (not disabled?)]
         (if-not (some #{k} langs)
           (let [code  (when (or (keyword? k) (string? k) (symbol? k)) (name k))
                 near  (fn [c] (->> langs

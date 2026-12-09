@@ -6,6 +6,8 @@
   stylesheet's budget (item 8) — on theme.css's text and on temp sites.
   What needs a browser is in test/browser/modes.test.mjs."
   (:require [babashka.fs :as fs]
+            [babashka.process :as bp]
+            [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [hiccup2.core :as h]
@@ -171,10 +173,111 @@ html.theme-mode-dark { --f: 1; }
       (is (re-find #"(?m)^ ;; Awaiting native review.*B2a.*\r?\n :mode/current"
                    (slurp (str "src/clogem/theme/resources/i18n/" (name l) ".edn")))
           (str l ": marked for native review"))))
-  (testing "mode.js re-applies the stored mode when the head script did not run"
-    (let [js (slurp "src/clogem/theme/resources/js/mode.js")]
-      (is (str/includes? js "if (!valid(root.getAttribute(\"data-mode\")))"))
-      (is (str/includes? js "button.setAttribute(\"aria-label\", name)")))))
+  (testing "mode.js re-applies the stored mode when the head script did not run and updates aria-label/title"
+    (if-not (fs/which "node")
+      (is (nil? (System/getenv "CI")) "node is required on CI")
+      (let [js-src  (slurp "src/clogem/theme/resources/js/mode.js")
+            harness (str "
+var script = " (json/generate-string js-src) ";
+var store = { 'clogem-mode': 'read' };
+var winListeners = {}, events = [];
+function makeEl(attrs, text) {
+  var a = Object.assign({}, attrs || {}), handlers = {};
+  return {
+    hidden: !!a.hidden,
+    textContent: text || '',
+    className: a.class || '',
+    getAttribute: function(k) { return Object.prototype.hasOwnProperty.call(a, k) ? a[k] : null; },
+    setAttribute: function(k, v) { a[k] = String(v); },
+    addEventListener: function(t, fn) { handlers[t] = fn; },
+    contains: function() { return false; },
+    focus: function() {},
+    _handlers: handlers
+  };
+}
+var root = makeEl({ 'data-default-mode': 'light', class: 'theme-mode-light theme-style-card' });
+var btn = makeEl({ 'aria-controls': 'clogem-mode-menu', 'aria-expanded': 'false', 'data-label': 'Colour mode: {{mode}}' });
+var items = [
+  makeEl({ 'data-mode': 'auto', 'aria-pressed': 'false' }, ' Auto '),
+  makeEl({ 'data-mode': 'light', 'aria-pressed': 'false' }, ' Light '),
+  makeEl({ 'data-mode': 'dark', 'aria-pressed': 'false' }, ' Dark '),
+  makeEl({ 'data-mode': 'read', 'aria-pressed': 'false' }, ' Reading ($&) ')
+];
+var menu = Object.assign(makeEl({ hidden: true }), {
+  querySelectorAll: function() { return items; },
+  querySelector: function() { return items[3]; }
+});
+var box = Object.assign(makeEl({ hidden: true }), {
+  querySelector: function(sel) { return sel === '.clogem-mode__button' ? btn : null; }
+});
+var doc = {
+  documentElement: root,
+  activeElement: null,
+  querySelector: function(sel) { return sel === '[data-clogem-mode]' ? box : null; },
+  getElementById: function(id) { return id === 'clogem-mode-menu' ? menu : null; },
+  addEventListener: function() {},
+  dispatchEvent: function(ev) { events.push(ev.detail); },
+  createEvent: function() { return { initCustomEvent: function(_t, _b, _c, d) { this.detail = d; } }; }
+};
+var mq = { matches: true, addEventListener: function() {} };
+var win = {
+  clogem: { existingProp: 42 },
+  matchMedia: function() { return mq; },
+  addEventListener: function(t, fn) { winListeners[t] = fn; }
+};
+var ls = {
+  getItem: function(k) { return store[k] || null; },
+  setItem: function(k, v) { store[k] = String(v); }
+};
+new Function('window', 'document', 'localStorage', script)(win, doc, ls);
+var initial = {
+  dataMode: root.getAttribute('data-mode'),
+  className: root.className,
+  boxHidden: box.hidden,
+  ariaLabel: btn.getAttribute('aria-label'),
+  title: btn.getAttribute('title'),
+  pressed: items.map(function(i) { return i.getAttribute('aria-pressed'); }),
+  preservedNamespace: win.clogem.existingProp
+};
+win.clogem.setMode('dark');
+var afterSet = {
+  stored: store['clogem-mode'],
+  dataMode: root.getAttribute('data-mode'),
+  ariaLabel: btn.getAttribute('aria-label'),
+  lastEvent: events[events.length - 1]
+};
+winListeners.storage({ key: 'clogem-mode', newValue: 'light' });
+var afterStorage = {
+  dataMode: root.getAttribute('data-mode'),
+  ariaLabel: btn.getAttribute('aria-label'),
+  title: btn.getAttribute('title')
+};
+console.log(JSON.stringify({ initial: initial, afterSet: afterSet, afterStorage: afterStorage }));
+")
+            tmp (fs/create-temp-file {:suffix ".js"})]
+        (try
+          (spit (fs/file tmp) harness)
+          (let [res (bp/shell {:out :string :err :string :continue true} "node" (str tmp))
+                out (json/parse-string (:out res) true)]
+            (is (zero? (:exit res)) (:err res))
+            (is (= {:dataMode "read"
+                    :className "theme-style-card theme-mode-read"
+                    :boxHidden false
+                    :ariaLabel "Colour mode: Reading ($&)"
+                    :title "Colour mode: Reading ($&)"
+                    :pressed ["false" "false" "false" "true"]
+                    :preservedNamespace 42}
+                   (:initial out)))
+            (is (= {:stored "dark"
+                    :dataMode "dark"
+                    :ariaLabel "Colour mode: Dark"
+                    :lastEvent {:mode "dark" :resolved "dark"}}
+                   (:afterSet out)))
+            (is (= {:dataMode "light"
+                    :ariaLabel "Colour mode: Light"
+                    :title "Colour mode: Light"}
+                   (:afterStorage out))))
+          (finally (fs/delete-if-exists tmp)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; 5. Card and line page styles

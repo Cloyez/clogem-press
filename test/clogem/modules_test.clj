@@ -701,7 +701,7 @@
 ;; ---------------------------------------------------------------------------
 ;; Item 3: :head-extra
 
-(defn- head-of [html] (subs html 0 (str/index-of html "</head>")))
+(defn- head-of [html] (str/trimr (subs html 0 (str/index-of html "</head>"))))
 
 (deftest head-extra-goes-after-pagefind-and-before-custom-css
   (let [{:keys [pages]} (build-demo {:analytics {:provider :plausible :domain "clogem-demo.example"}

@@ -17,6 +17,7 @@
             [clogem.render :as render]
             [clogem.scan :as scan]
             [clogem.search :as search]
+            [clogem.static-pages :as static-pages]
             [clogem.tools :as tools]
             [clogem.util :as u]))
 
@@ -91,8 +92,10 @@
                   (str ":site :url is blank, so no canonical or hreflang links, sitemap.xml, "
                        "Atom feeds or generated robots.txt are emitted.")
                   "Set it to the site's origin, e.g. \"https://example.github.io\" (DESIGN.md §6.6)."))
-    (assoc (model/build-model cfg loaded ledger)
-           :site-files (pages/site-files cfg))))
+    (let [m (assoc (model/build-model cfg loaded ledger)
+                   :site-files (pages/site-files cfg))]
+      (static-pages/check! cfg m)
+      m)))
 
 (defn- fill-plan
   "Which files auto-fill would touch, and with what. Computed from the model so

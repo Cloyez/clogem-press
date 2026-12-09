@@ -41,6 +41,7 @@
             [clogem.diag :as diag]
             [clogem.i18n :as i18n]
             [clogem.search :as search]
+            [clogem.static-pages :as static-pages]
             [clogem.tools :as tools]
             [clogem.util :as u]
             [org.httpkit.server :as http])
@@ -52,14 +53,30 @@
 ;; Static files
 
 (def mime-types
-  {"html" "text/html; charset=utf-8"   "css"  "text/css; charset=utf-8"
-   "js"   "text/javascript; charset=utf-8" "json" "application/json; charset=utf-8"
-   "svg"  "image/svg+xml"              "png"  "image/png"
-   "jpg"  "image/jpeg"                 "jpeg" "image/jpeg"
-   "gif"  "image/gif"                  "webp" "image/webp"
-   "ico"  "image/x-icon"               "woff2" "font/woff2"
-   "woff" "font/woff"                  "txt"  "text/plain; charset=utf-8"
-   "xml"  "application/xml; charset=utf-8"})
+  {"html"        "text/html; charset=utf-8"
+   "htm"         "text/html; charset=utf-8"
+   "css"         "text/css; charset=utf-8"
+   "js"          "text/javascript; charset=utf-8"
+   "mjs"         "text/javascript; charset=utf-8"
+   "json"        "application/json; charset=utf-8"
+   "webmanifest" "application/manifest+json; charset=utf-8"
+   "svg"         "image/svg+xml"
+   "png"         "image/png"
+   "jpg"         "image/jpeg"
+   "jpeg"        "image/jpeg"
+   "gif"         "image/gif"
+   "webp"        "image/webp"
+   "ico"         "image/x-icon"
+   "woff2"       "font/woff2"
+   "woff"        "font/woff"
+   "ttf"         "font/ttf"
+   "otf"         "font/otf"
+   "eot"         "application/vnd.ms-fontobject"
+   "pdf"         "application/pdf"
+   "mp4"         "video/mp4"
+   "webm"        "video/webm"
+   "txt"         "text/plain; charset=utf-8"
+   "xml"         "application/xml; charset=utf-8"})
 
 (defn- u-ext [p]
   (let [n (str (fs/file-name p))
@@ -128,6 +145,25 @@
           :else nil)))
     ;; an InvalidPathException, or a file renamed away mid-check
     (catch Exception _ nil)))
+
+(defn- dir-with-index?
+  "Does `rel` (a decoded request path without a trailing slash) name a
+  directory under `root` whose `index.html` exists and stays inside `root`?
+  Lexically gated first (`lexical-segments`), so a refused path never touches
+  the filesystem. Redirecting `/jjp~` -> `/jjp~/` ensures relative `./css/...`
+  assets inside static pages resolve under `/jjp~/` rather than `/`."
+  [root rel]
+  (try
+    (when-let [segs (and (not (str/ends-with? (str rel) "/"))
+                         (lexical-segments rel))]
+      (when (seq segs)
+        (let [base   (fs/canonicalize root)
+              base-s (str base)
+              target (apply fs/path base segs)]
+          (when (fs/directory? target)
+            (let [idx (fs/canonicalize (fs/path target "index.html"))]
+              (and (under? base-s (str idx)) (fs/regular-file? idx)))))))
+    (catch Exception _ false)))
 
 (defn resolve-file
   "Map a request URI to a file under `root`, refusing anything that escapes it."
@@ -359,7 +395,7 @@
   the length: that is its length."
   [f inject-reload? head?]
   (try
-    (let [html?   (= "html" (u-ext f))
+    (let [html?   (contains? #{"html" "htm"} (u-ext f))
           n       (fs/size f)
           headers (cond-> {"Content-Type" (content-type f)}
                     inject-reload? (assoc "Cache-Control" "no-cache"))]
@@ -489,12 +525,16 @@
            :else
            (let [rel (strip-base base path)]
              (or (when rel
-                   (or (when-let [f (resolve-path root rel)] (file-response f inject-reload? head?))
-                       (when-let [f (pagefind-fallback root rel)] (file-response f inject-reload? head?))
-                       ;; Task E2: a miss under the base gets the site's own
-                       ;; 404 page, as a static host serves it
-                       (when-let [f (resolve-path root "/404.html")]
-                         (some-> (file-response f inject-reload? head?) (assoc :status 404)))))
+                   (if (dir-with-index? root rel)
+                     (let [[_ q] (str/split uri #"\?" 2)
+                           loc   (str (u/url-encode-path (str path "/")) (when q (str "?" q)))]
+                       {:status 302 :headers {"Location" loc} :body ""})
+                     (or (when-let [f (resolve-path root rel)] (file-response f inject-reload? head?))
+                         (when-let [f (pagefind-fallback root rel)] (file-response f inject-reload? head?))
+                         ;; Task E2: a miss under the base gets the site's own
+                         ;; 404 page, as a static host serves it
+                         (when-let [f (resolve-path root "/404.html")]
+                           (some-> (file-response f inject-reload? head?) (assoc :status 404))))))
                  (not-found base path)))))
        (catch Throwable _ server-error)))))
 
@@ -783,17 +823,32 @@
     (when (fs/directory? res)
       (if reload-code? (fs/parent res) res))))
 
+(defn- langs-watch-file
+  "The site's `langs.edn` (or `:langs :file`), when present on disk or set to
+  a custom `:langs :file` path."
+  [cfg]
+  (when (:clogem/site-dir cfg)
+    (let [raw (get-in cfg [:langs :file])
+          rel (if (and (string? raw) (not (str/blank? raw))) raw "langs.edn")
+          p   (fs/path (config/site-dir cfg) rel)]
+      (when (or (not= "langs.edn" rel) (fs/exists? p))
+        p))))
+
 (defn watched-paths
   [cfg & [{:keys [reload-code?]}]]
-  (->> [(config/content-dir cfg) (config/assets-dir cfg) (config/strings-dir cfg)
-        (fs/path (config/site-dir cfg) "overrides")
-        ;; §11.3 item 15: only when it is on (nil otherwise)
-        (config/static-dir cfg)
-        (fs/path (:clogem/config-file cfg))
-        (theme-dir reload-code?)]
-       (remove nil?)
-       (filter fs/exists?)
-       vec))
+  (let [{sp-dirs :dirs sp-files :files} (static-pages/watch-targets cfg)]
+    (->> (concat [(config/content-dir cfg) (config/assets-dir cfg) (config/strings-dir cfg)
+                  (fs/path (config/site-dir cfg) "overrides")
+                  ;; §11.3 item 15: only when it is on (nil otherwise)
+                  (config/static-dir cfg)
+                  (fs/path (:clogem/config-file cfg))
+                  (langs-watch-file cfg)
+                  (theme-dir reload-code?)]
+                 sp-dirs
+                 sp-files)
+         (remove nil?)
+         (filter fs/exists?)
+         vec)))
 
 (defn- norm [p] (str (fs/normalize (fs/absolutize (str p)))))
 
@@ -826,18 +881,27 @@
   specs are recomputed from every build's config, so a link pointed
   elsewhere is followed."
   [cfg & [{:keys [reload-code?]}]]
-  (let [cf     (some-> (:clogem/config-file cfg) norm)
-        target (when (and cf (fs/sym-link? cf))
-                 (try (norm (fs/real-path cf)) (catch Exception _ nil)))]
+  (let [cf      (some-> (:clogem/config-file cfg) norm)
+        target  (when (and cf (fs/sym-link? cf))
+                  (try (norm (fs/real-path cf)) (catch Exception _ nil)))
+        lf      (some-> (langs-watch-file cfg) norm)
+        ltarget (when (and lf (fs/sym-link? lf))
+                  (try (norm (fs/real-path lf)) (catch Exception _ nil)))
+        {sp-dirs :dirs sp-files :files} (static-pages/watch-targets cfg)]
     (merge-specs
      (concat
-      (for [p [(config/content-dir cfg) (config/assets-dir cfg) (config/strings-dir cfg)
-               (fs/path (config/site-dir cfg) "overrides")
-               (config/static-dir cfg)]
+      (for [p (concat [(config/content-dir cfg) (config/assets-dir cfg) (config/strings-dir cfg)
+                       (fs/path (config/site-dir cfg) "overrides")
+                       (config/static-dir cfg)]
+                      sp-dirs)
             :when p]
         {:path (norm p) :recursive? true})
       (when cf [{:path (norm (fs/parent cf)) :recursive? false :only #{cf}}])
       (when target [{:path (norm (fs/parent target)) :recursive? false :only #{target}}])
+      (when lf [{:path (norm (fs/parent lf)) :recursive? false :only #{lf}}])
+      (when ltarget [{:path (norm (fs/parent ltarget)) :recursive? false :only #{ltarget}}])
+      (for [f sp-files :let [nf (norm f)]]
+        {:path (norm (fs/parent nf)) :recursive? false :only #{nf}})
       (when-let [t (theme-dir reload-code?)] [{:path (norm t) :recursive? true}])))))
 
 (defn- in-dir? [dir p]

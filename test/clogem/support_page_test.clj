@@ -965,9 +965,12 @@
         (re-find #"(?i).{0,40}\b(?:stores?|price|trial|purchas\w*|buy)\b.{0,40}" text)))
   (doseq [l langs :let [text (body-text (html l))]]
     (is (not (re-find #"(?i)wmark pro|\bpro edition|[$€£¥]\s?\d|价格|價格|购买|購買|preço|precio|comprar|assinatura|suscripción" text)) l))
-  (testing "no address but the hub's, on the pages or in support/"
+  (testing "no address but the hub's, on the pages or in support/ runtime sources"
     (doseq [[what s] (merge (into {} (for [l langs] [l (html l)]))
-                            (into {} (for [f (fs/glob "support" "**") :when (fs/regular-file? f)] [(str f) (slurp (str f))])))]
+                            (into {} (for [f (fs/glob "support" "**")
+                                           :when (and (fs/regular-file? f)
+                                                      (not= "README.md" (str (fs/file-name f))))]
+                                       [(str f) (slurp (str f))])))]
       (is (= #{} (disj (set (re-seq #"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+" s)) "EchoJustus.Studio@outlook.com"))
           what))
     (doseq [l langs]
@@ -1172,10 +1175,10 @@
     (is (<= sp/budget (* 150 1024)) "the budget is at most 150 KB")
     (doseq [l langs]
       (is (< 10000 (sizes l) sp/budget) (str l ": " (sizes l) " bytes"))
-      (is (str/includes? (slurp "README.md") (str "| `clogem-press/" (path-of l) "` | " (fmt (sizes l)) " bytes |"))
-          (str "the README states " l "'s actual size, " (fmt (sizes l)))))
+      (is (str/includes? (slurp "support/README.md") (str "| `clogem-press/" (path-of l) "` | " (fmt (sizes l)) " bytes |"))
+          (str "support/README.md states " l "'s actual size, " (fmt (sizes l)))))
     (is (= (sort (map :bytes (:result built))) (sort (vals sizes))) "the build reports what it wrote")
-    (doseq [f ["README.md" "CHANGELOG.md"]]
+    (doseq [f ["support/README.md" "CHANGELOG.md"]]
       (is (str/includes? (slurp f) (str "**" (fmt total) " bytes** in all")) (str f " states the folder's total, " (fmt total))))))
 
 ;; ---------------------------------------------------------------------------

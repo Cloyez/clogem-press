@@ -181,8 +181,9 @@
 (defn parse-filename
   "Parse one markdown filename per §6.1.
 
-  Returns {:order :title :lang :suffix?} on success, or {:skip reason} /
-  {:error message :hint hint} otherwise. `path` is used only for diagnostics."
+  Returns {:order :title :lang :suffix?} on success, {:ignore true} when the
+  suffix names a language omitted from `:langs :enabled` / `langs.edn`, or
+  {:skip reason} / {:error message :hint hint} otherwise."
   [cfg filename]
   (let [segs (str/split filename #"\." -1)]
     (cond
@@ -195,10 +196,18 @@
       :else
       (let [body0    (vec (butlast segs))
             last-seg (peek body0)
-            lang-hit (when (>= (count body0) 2) (config/lang-for-suffix cfg last-seg))]
-        (if (and (not lang-hit) (>= (count body0) 2) (near-miss? cfg last-seg))
+            lang-hit (when (>= (count body0) 2) (config/lang-for-suffix cfg last-seg))
+            disabled (when (and (not lang-hit) (>= (count body0) 2))
+                       (config/disabled-lang-for-suffix cfg last-seg))]
+        (cond
+          disabled
+          {:ignore true :disabled-lang disabled}
+
+          (and (not lang-hit) (>= (count body0) 2) (near-miss? cfg last-seg))
           {:error (str "unknown language `" last-seg "` in filename " filename)
            :hint  (near-miss-hint cfg last-seg)}
+
+          :else
           (let [body  (if lang-hit (vec (butlast body0)) body0)
                 order (parse-order (first body))
                 title (str/join "." (rest body))]
@@ -245,8 +254,9 @@
         parsed   (parse-filename cfg filename)
         rel      (unix-rel root p)]
     (cond
-      (:error parsed) (do (diag/error! rel (:error parsed) (:hint parsed)) nil)
-      (:skip parsed)  (do (diag/warn! rel (:skip parsed)) nil)
+      (:ignore parsed) nil
+      (:error parsed)  (do (diag/error! rel (:error parsed) (:hint parsed)) nil)
+      (:skip parsed)   (do (diag/warn! rel (:skip parsed)) nil)
       :else
       (merge parsed
              {:path       (str p)
@@ -274,11 +284,16 @@
               (if (not= "md" (u/lower (last segs)))
                 (do (diag/warn! rel "not a markdown file") nil)
                 (let [lang-hit (when (>= (count body0) 2) (config/lang-for-suffix cfg last-seg))
-                      near?    (and (not lang-hit) (>= (count body0) 2) (near-miss? cfg last-seg))]
-                  (if near?
+                      disabled (when (and (not lang-hit) (>= (count body0) 2))
+                                 (config/disabled-lang-for-suffix cfg last-seg))
+                      near?    (and (not lang-hit) (not disabled) (>= (count body0) 2) (near-miss? cfg last-seg))]
+                  (cond
+                    disabled nil
+                    near?
                     (do (diag/error! rel (str "unknown language `" last-seg "` in filename " filename)
                                      (near-miss-hint cfg last-seg))
                         nil)
+                    :else
                     (let [stem (str/join "." (if lang-hit (butlast body0) body0))
                           sub  (let [c (relative-segments posts-dir (fs/parent p))]
                                  (remove #{"." ""} c))]

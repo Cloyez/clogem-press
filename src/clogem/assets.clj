@@ -28,6 +28,7 @@
             [clogem.config :as config]
             [clogem.highlight :as highlight]
             [clogem.sprite :as sprite]
+            [clogem.static-pages :as static-pages]
             [clogem.theme-ops :as theme-ops]
             [clogem.util :as u]))
 
@@ -113,6 +114,8 @@
     ;; ships these unlinked (config.example.edn says so)
     "js/search-all.js"  (not (config/cross-language? cfg))
     "css/search-all.css" (not (config/cross-language? cfg))
+    "css/static-pages.css" (not (static-pages/any-entries? cfg))
+    "js/static-pages.js"   (not (static-pages/hash-entries? cfg))
     false))
 
 (def custom-css

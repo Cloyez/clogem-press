@@ -5,6 +5,7 @@
   and `:title-badge*` — from config to markup, css/identity.css and
   js/bodybg.js. What needs a browser is in test/browser/identity.test.mjs."
   (:require [babashka.fs :as fs]
+            [babashka.process :as bp]
             [cheshire.core :as json]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
@@ -815,10 +816,89 @@
         (is (str/includes? attrs "src=\"/my%20docs/assets/a.png\"") rel)))
     (testing "no inline script is added"
       (is (= (map inline-scripts (vals (:pages none))) (map inline-scripts (vals (:pages one))))))
-    (testing "bodybg.js honours reduced motion and a hidden page"
-      (let [js (slurp bodybg-js)]
-        (is (str/includes? js "matchMedia(\"(prefers-reduced-motion: reduce)\")"))
-        (is (str/includes? js "if (still.matches || document.hidden) return;"))))))
+    (testing "bodybg.js rotates images, preloads the next frame, and pauses under reduced motion or hidden tab"
+      (if-not (fs/which "node")
+        (is (nil? (System/getenv "CI")) "node is required on CI")
+        (let [js-src  (slurp bodybg-js)
+              harness (str "
+var script = " (json/generate-string js-src) ";
+function runCase(reduced, urlsJson, intervalAttr) {
+  var preloaded = [], timers = [];
+  var img = {
+    src: '/a.png',
+    getAttribute: function(k) {
+      if (k === 'data-clogem-bg') return urlsJson;
+      if (k === 'data-interval') return intervalAttr;
+      return null;
+    }
+  };
+  var mq = { matches: reduced };
+  var doc = {
+    hidden: false,
+    querySelector: function(sel) { return sel === 'img.clogem-body-bg[data-clogem-bg]' ? img : null; }
+  };
+  var win = { matchMedia: function(q) { mq.query = q; return mq; } };
+  function FakeImage() {
+    var self = {};
+    Object.defineProperty(self, 'src', { set: function(v) { preloaded.push(v); } });
+    return self;
+  }
+  function fakeSetInterval(fn, ms) { timers.push({ fn: fn, ms: ms }); return timers.length; }
+  new Function('window', 'document', 'matchMedia', 'Image', 'setInterval', script)(
+    win, doc, win.matchMedia, FakeImage, fakeSetInterval
+  );
+  return { img: img, mq: mq, doc: doc, preloaded: preloaded, timers: timers };
+}
+var normal = runCase(false, JSON.stringify(['/a.png', '/b.png', '/c.png']), '2');
+var preloadOnInit = normal.preloaded.slice();
+normal.timers[0].fn();
+var afterTick1 = { src: normal.img.src, preloaded: normal.preloaded.slice() };
+normal.doc.hidden = true;
+normal.timers[0].fn();
+var whileHidden = { src: normal.img.src, preloaded: normal.preloaded.slice() };
+normal.doc.hidden = false;
+normal.timers[0].fn();
+var afterResume = { src: normal.img.src };
+normal.mq.matches = true;
+normal.timers[0].fn();
+var whileReducedLive = { src: normal.img.src };
+
+var reducedInit = runCase(true, JSON.stringify(['/a.png', '/b.png']), '3');
+reducedInit.timers[0].fn();
+
+var badJson = runCase(false, '{not-json', '2');
+
+console.log(JSON.stringify({
+  query: normal.mq.query,
+  intervalMs: normal.timers[0].ms,
+  preloadOnInit: preloadOnInit,
+  afterTick1: afterTick1,
+  whileHidden: whileHidden,
+  afterResume: afterResume,
+  whileReducedLive: whileReducedLive,
+  reducedInit: { src: reducedInit.img.src, preloaded: reducedInit.preloaded },
+  badJsonTimers: badJson.timers.length
+}));
+")
+              tmp (fs/create-temp-file {:suffix ".js"})]
+          (try
+            (spit (fs/file tmp) harness)
+            (let [res (bp/shell {:out :string :err :string :continue true} "node" (str tmp))
+                  out (json/parse-string (:out res) true)]
+              (is (zero? (:exit res)) (:err res))
+              (is (= "(prefers-reduced-motion: reduce)" (:query out)))
+              (is (= 2000 (:intervalMs out)))
+              (is (= ["/b.png"] (:preloadOnInit out)))
+              (is (= {:src "/b.png" :preloaded ["/b.png" "/c.png"]} (:afterTick1 out)))
+              (is (= {:src "/b.png" :preloaded ["/b.png" "/c.png"]} (:whileHidden out))
+                  "hidden tab suppresses both image swap and next-image preload")
+              (is (= {:src "/c.png"} (:afterResume out)))
+              (is (= {:src "/c.png"} (:whileReducedLive out))
+                  "toggling reduced-motion live suppresses rotation")
+              (is (= {:src "/a.png" :preloaded []} (:reducedInit out))
+                  "initial reduced-motion skips preload and rotation")
+              (is (zero? (:badJsonTimers out))))
+            (finally (fs/delete-if-exists tmp))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Item 12: the demo

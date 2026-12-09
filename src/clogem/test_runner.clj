@@ -59,7 +59,11 @@
     clogem.migrate-test
     clogem.indexnow-test
     clogem.theme-ops-test
-    clogem.doctor-phase5-test])
+    clogem.doctor-phase5-test
+    ;; Morphologies, showcase CLI, and third-party static-pages bundles
+    clogem.morphology-theme-test
+    clogem.showcase-test
+    clogem.static-pages-test])
 
 (defn- highlighting-off-by-default!
   "§11.3 item 10 turns highlighting on by default, which would make every

@@ -23,10 +23,11 @@
             [clogem.model :as model]
             [clogem.search :as search]
             [clogem.seo :as seo]
+            [clogem.static-pages :as static-pages]
             [clogem.theme.icons :as icons]
             [clogem.theme.identity :as identity]
-            ;; P4-E1b: the htmlModules slots. `clogem.theme.modules` never
-            ;; requires this namespace, so the dependency is one-way
+            ;; htmlModules slots; `clogem.theme.modules` never requires this
+            ;; namespace, keeping the dependency one-way
             [clogem.theme.modules :as modules]
             [clogem.util :as u]))
 
@@ -90,8 +91,8 @@
   [{:keys [cfg lang] :as ctx} group]
   (let [vl (model/best-variant group lang)
         v  (get-in group [:variants vl])]
-    ;; encoded like every other href: a front-matter permalink may hold
-    ;; CJK, Tamil or a space (0.1.1 emitted those raw)
+    ;; percent-encoded like every emitted href: front-matter permalinks may
+    ;; contain CJK, Tamil, or spaces
     {:href      (href ctx (model/variant-url cfg group vl))
      :title     (:title v)
      :lang      vl
@@ -126,7 +127,7 @@
 (defn title-tag
   "vdoing's `titleTag:` badge beside a title (原创 / 转载 / …), a plain text
   badge. vdoing's title badge — the icon before an article's title — is
-  `clogem.theme.identity/title-badge` (P4-E1a). Chrome, not content:
+  `clogem.theme.identity/title-badge`. Chrome, not content:
   Pagefind would otherwise glue it onto the title (`…before原创`)."
   [ctx variant]
   (when-let [t (u/blank->nil (str (get-in variant [:front-matter :titleTag])))]
@@ -221,7 +222,7 @@
                                 ;; the URI, encoded once below
                                 (model/variant-url cfg g (model/best-variant g lang))
                                 (index-href ctx :categories c))]
-                  ;; the separator is an icon (B1), and decoration: the
+                  ;; the separator icon is decorative (`aria-hidden`); the
                   ;; list's structure is what a screen reader announces
                   [:li (icons/icon ctx :chevron-right {:class "clogem-breadcrumbs__sep"})
                    (if target
@@ -265,7 +266,7 @@
 
 (defn article-row
   "One index row: title (linked per §6.8), the `titleTag` badge of the
-  variant shown (Task E2; vdoing's UpdateArticle rows), fallback marker,
+  variant shown (matching vdoing's UpdateArticle rows), fallback marker,
   ISO date — the order of a home card's title."
   [{:keys [cfg] :as ctx} group]
   (let [{:keys [href title lang fallback?]} (article-link ctx group)]
@@ -305,14 +306,13 @@
   (boolean (and group (not (contains? (:variants group) l)))))
 
 (defn lang-label
-  "How a language list names `l` (the owner's format, 2026-11-01): its own
-  `:label`, then, in brackets, its name in the page's language
-  (`i18n/lang-gloss`): `简体中文 (Simplified Chinese)` on an English page,
-  `English (英文)` on a Simplified Chinese one. No bracket for the page's
-  own language, or where there is no other name to add. The `:label` is
-  marked with `l`'s lang (and its dir, when that differs from the page's);
-  the bracket is in the page's language. `i18n/lang-label-text` is the
-  same, as text."
+  "How a language list names `l`: its own `:label`, then, in brackets, its
+  name in the page's language (`i18n/lang-gloss`): `简体中文 (Simplified
+  Chinese)` on an English page, `English (英文)` on a Simplified Chinese
+  one. No bracket for the page's own language, or where there is no other
+  name to add. The `:label` is marked with `l`'s lang (and its dir, when
+  that differs from the page's); the bracket is in the page's language.
+  `i18n/lang-label-text` formats the same string as plain text."
   [{:keys [cfg lang] :as ctx} l]
   (let [dir #(name (or (:dir (config/locale cfg %)) :ltr))]
     (list [:span (cond-> {:lang (config/html-lang cfg l)}
@@ -325,20 +325,17 @@
   "Navbar language switcher — site-wide, on every page, listing every
   configured language (§6.4 rule 3, D-P2-13). Every target is a real URL to a
   real document: §6.3's point that the buttons only *look* like a client-side
-  toggle. The current language is marked with aria-current.
+  toggle. The current language is marked with aria-current; the per-article
+  `article-lang-switcher` lists only the variants an individual article has.
 
-  Phase 1 narrowed this to the article's own variants; the design specifies
-  the site-wide switcher, with the per-article `variant-bar` below the title
-  as the place that lists only what the article has.
+  Above 50rem the list is a dropdown (`languages`, the `:nav/language` label,
+  `chevron-down`): a closed `<details>` whose list is its NEXT SIBLING, not
+  its content, so CSS can reveal the list wherever the summary is hidden
+  (inside the mobile drawer, or without JS) — a closed `<details>` hides its
+  own children on browsers without `::details-content`.
 
-  P4-B2b: above 50rem the list is a dropdown, after vdoing's (`languages`,
-  the `:nav/language` label, `chevron-down`): a closed `<details>` whose
-  list is its NEXT SIBLING, not its content, so that CSS can show the list
-  wherever the summary is not rendered (the drawer, no JS) — a closed
-  `<details>` hides its content on every browser before `::details-content`.
-
-  Each entry but the current one is named by `lang-label`: its own name,
-  then its name in the page's language (2026-11-01)."
+  Each entry except the current language is formatted by `lang-label`: its
+  native name followed by its gloss in the page's language."
   [{:keys [cfg lang] :as ctx}]
   (let [locales (get-in cfg [:langs :locales])
         langs   (config/lang-keys cfg)]
@@ -386,13 +383,12 @@
                               `/zh-Hans/categories/`)
     a file (`/x.pdf`)       → the base only
 
-  Where only the base is added, the base is percent-encoded and the link
-  appended as written (P4-D.4 item 4): encoding the two together turned a
-  link's `#fragment`, `?query` or `%20` into part of its path. A site page
-  is encoded segment by segment, as on 0.2.0, except that a valid `%XX`
-  escape is kept (`u/url-encode-path-once`), so `/%E6%96%87%E6%A1%A3/` is
-  not encoded a second time (P4 follow-ups item 8) while `/tags/c#/` is
-  still `/tags/c%23/`, the tag page's own URL."
+  Where only the base is added, the base is percent-encoded and the link is
+  appended as written so `#fragment`, `?query`, and existing `%20` escapes stay
+  intact. A site page path is encoded segment by segment while preserving
+  existing valid `%XX` escapes (`u/url-encode-path-once`), so
+  `/%E6%96%87%E6%A1%A3/` is never double-encoded while `/tags/c#/` still
+  resolves to `/tags/c%23/`."
   [{:keys [cfg lang model] :as ctx} link]
   (let [link      (str link)
         with-base #(str (href ctx (config/base-path cfg)) (str/replace % #"^/+" ""))]
@@ -409,9 +405,9 @@
       :else (with-base link))))
 
 (defn- nav-item
-  "One `:nav` item. Its `:aria-label` (vdoing's `ariaLabel`, release 0.3.0;
-  a string or a per-language map, like `:text`) names a dropdown's
-  `<summary>` — the control vdoing's DropdownLink.vue labels — or a link."
+  "One `:nav` item. Its `:aria-label` (vdoing's `ariaLabel`; a string or a
+  per-language map, like `:text`) names a dropdown's `<summary>` — the
+  control vdoing's DropdownLink.vue labels — or a link."
   [ctx {:keys [text link items aria-label]}]
   (let [label (i18n/resolve-str ctx text)
         aria  (some-> aria-label (->> (i18n/resolve-str ctx)) str u/blank->nil)
@@ -433,7 +429,7 @@
   (if (contains? ctx :search-ui) (:search-ui ctx) (search/ui-translations ctx)))
 
 (defn search-merge-data
-  "Task G: the page's `search/merge-data`, precomputed per language by
+  "The page's `search/merge-data`, precomputed per language by
   `render/page-map` (`:search-merge`) or computed here."
   [ctx]
   (if (contains? ctx :search-merge) (:search-merge ctx) (search/merge-data ctx)))
@@ -447,9 +443,9 @@
   no strings for carries them in `data-clogem-translations`, which
   js/search.js hands to `setTranslations`.
 
-  Task G: a page that offers the \"Search all languages\" checkbox also
-  carries `data-clogem-merge`, which js/search-all.js reads; the Component
-  UI's own `register` ignores every attribute it does not know."
+  Pages that enable the \"Search all languages\" checkbox also carry
+  `data-clogem-merge` for `js/search-all.js`; Pagefind's Component UI
+  `register` ignores unknown attributes."
   [{:keys [cfg lang] :as ctx}]
   (when (search/enabled? cfg)
     (let [strings (search-ui-strings ctx)
@@ -494,11 +490,10 @@
   CSS from `<html data-mode>`, which the head script sets before the first
   paint. No Popover API: older iOS Safari lacks it.
 
-  P4-B2a: the button is named for the current mode (`:mode/current`,
-  `Colour mode: {{mode}}`). The server can only know the default, so it
-  renders that; `data-label` carries the page language's pattern, with
-  `{{mode}}` left in, and js/mode.js fills it with the label of the mode
-  chosen (the menu's own text) on every change."
+  The button is named for the active mode (`:mode/current`,
+  `Colour mode: {{mode}}`). The server renders the configured default mode;
+  `data-label` carries the localized template with `{{mode}}` intact so
+  `js/mode.js` updates the accessible label on every mode change."
   [{:keys [cfg] :as ctx}]
   (let [current (fn [m] (i18n/tr ctx :mode/current {:mode (i18n/tr ctx (keyword "mode" (name m)))}))]
     [:div.clogem-mode {:hidden true :data-clogem-mode ""}
@@ -514,8 +509,8 @@
                    (icons/icon ctx ic) " " [:span (i18n/tr ctx (keyword "mode" (name m)))]]]))]))
 
 (defn- menu-toggle
-  "P4-B2b: the drawer's toggle — a `<details>` holding only its summary;
-  CSS shows its next siblings' `#clogem-drawer` while it is open."
+  "Mobile drawer toggle: a `<details>` holding only its `<summary>`; CSS
+  reveals its next sibling `#clogem-drawer` while open."
   [ctx hidden?]
   [:details.clogem-navbar__toggle (when hidden? {:hidden true})
    [:summary {:aria-controls "clogem-drawer"}
@@ -523,7 +518,7 @@
     [:span.clogem-visually-hidden (i18n/tr ctx :nav/menu)]]])
 
 (defn repo-label
-  "The repository link's text (Task E2; vdoing's NavLinks `repoLabel`):
+  "The repository link's text (vdoing's NavLinks `repoLabel`):
   `:theme :repo-label` in the page's language, else GitHub, GitLab or
   Bitbucket by the URL's host, else the page language's `:nav/source`."
   [{:keys [cfg] :as ctx} url]
@@ -535,20 +530,65 @@
       (i18n/tr ctx :nav/source)))
 
 (defn- repo-item
-  "Task E2: `:theme :repo` as the nav's last item — the label and the
-  `external-link` icon, in the same tab like every `:nav` link. Above 50rem
-  and up to 64rem the label is visually hidden (it stays the link's name);
-  in the drawer it is a text link like the others."
+  "`:theme :repo` rendered as the nav's last item: label plus `external-link`
+  icon, opening in the same tab like every `:nav` link. Between 50rem and
+  64rem the label is visually hidden while remaining the link's accessible
+  name; inside the mobile drawer it renders as a full text link."
   [ctx]
   (when-let [url (config/repo-url (:cfg ctx))]
     [:li.clogem-navbar__item
      [:a.clogem-navbar__repo {:href url}
       [:span.clogem-navbar__repo-label (repo-label ctx url)] " " (icons/icon ctx :external-link)]]))
 
+(defn static-jump-link
+  "One `:static-pages` jump anchor for `entry`, or nil when `:label` is
+  absent or blank in the page's language."
+  [{:keys [cfg] :as ctx} entry & [extra-class]]
+  (when-let [label (static-pages/entry-label ctx entry)]
+    (let [aria (static-pages/entry-aria-label ctx entry)]
+      [:a (cond-> {:class (str "clogem-nav-link clogem-static-jump"
+                               (when extra-class (str " " extra-class)))
+                   :href (static-pages/public-href cfg entry)
+                   :data-static-id (:id entry)}
+            aria (assoc :aria-label aria)
+            (:new-tab entry) (assoc :target "_blank" :rel "noopener")
+            (= :hash (:mode entry)) (assoc :data-static-hash (:prefix entry)))
+       [:span.clogem-static-jump__label label]
+       (when (:new-tab entry)
+         (list " " (icons/icon ctx :external-link {:class "clogem-static-jump__icon"})))])))
+
+(defn- static-nav-items
+  "Top-right navbar items for `:static-pages` entries with `:position`
+  `:navbar` (default) or `:both`."
+  [{:keys [cfg] :as ctx}]
+  (vec
+   (keep (fn [entry]
+           (when-let [a (static-jump-link ctx entry)]
+             [:li.clogem-navbar__item.clogem-navbar__item--static a]))
+         (static-pages/navbar-entries cfg))))
+
+(defn blogger-static-jumps
+  "Action pill container for `:static-pages` entries with `:position`
+  `:blogger` or `:both`, or nil when none apply."
+  [{:keys [cfg] :as ctx}]
+  (when-let [links (seq (keep #(static-jump-link ctx % "clogem-static-jump--blogger")
+                              (static-pages/blogger-entries cfg)))]
+    (into [:div.clogem-blogger__static] links)))
+
+(defn with-blogger-jumps
+  "Append `:position :blogger` / `:both` static-page jump pills inside a
+  rendered Blogger card vector when present."
+  [ctx card]
+  (let [jumps (blogger-static-jumps ctx)]
+    (cond
+      (and card jumps) (conj card jumps)
+      card             card
+      :else            nil)))
+
 (defn- brand
-  "The site title linking home; with `:theme :logo` (Task E2), the logo
-  before it — decorative (`alt=\"\"`), the title still the link's name,
-  visually hidden at 64rem and below as vdoing hides it (≤ 959px)."
+  "The site title linking home; when `:theme :logo` is set, renders the logo
+  before it as decorative (`alt=\"\"`) while keeping the title as the link's
+  accessible name (visually hidden at 64rem and below, matching vdoing)."
   [{:keys [cfg lang] :as ctx}]
   (let [h     (href ctx (model/home-url cfg lang))
         title (i18n/resolve-str ctx (get-in cfg [:site :title]))]
@@ -559,27 +599,30 @@
       [:a.clogem-navbar__brand {:href h} title])))
 
 (defn navbar
-  "One row (P4-B2b), in visual order: the brand, the nav, the languages,
-  search and the mode toggle. At 50rem and below, with JS, the nav and the
-  languages are in `#clogem-drawer`, behind the menu toggle, first; above
-  it the drawer is `display: contents`. The nav ends with the repository
-  link (`:theme :repo`, Task E2). A one-language site with no `:nav` and
-  no `:repo` has nothing to put there, except the sidebar js/nav.js moves
-  in: it gets the drawer, with the toggle `hidden`, on a page with a
-  sidebar (`:sidebar?`) only."
+  "Top navigation bar in visual order: brand, primary nav, language switcher,
+  search trigger, and colour-mode toggle. At 50rem and below (with JS), nav
+  and languages sit inside `#clogem-drawer` behind `menu-toggle`; above 50rem
+  the drawer is `display: contents`. Primary nav ends with `:theme :repo`
+  when configured. A single-language site without `:nav`, `:static-pages`, or
+  `:repo` still emits a hidden drawer toggle on pages with a sidebar
+  (`:sidebar?`) so `js/nav.js` can relocate the sidebar into the drawer."
   [{:keys [cfg sidebar?] :as ctx}]
   (let [repo   (repo-item ctx)
-        nav    [:nav.clogem-navbar__nav (-> [:ul] (into (map #(nav-item ctx %) (:nav cfg))) (cond-> repo (conj repo)))]
+        jumps  (static-nav-items ctx)
+        nav    [:nav.clogem-navbar__nav
+                (-> [:ul]
+                    (into (map #(nav-item ctx %) (:nav cfg)))
+                    (into jumps)
+                    (cond-> repo (conj repo)))]
         langs  (lang-switcher ctx)
-        shown? (boolean (or (seq (:nav cfg)) langs repo))]
+        shown? (boolean (or (seq (:nav cfg)) (seq jumps) langs repo))]
     [:header.clogem-navbar
      (when (or shown? sidebar?) (menu-toggle ctx (not shown?)))
      (brand ctx)
      (if (or shown? sidebar?)
        [:div#clogem-drawer.clogem-navbar__drawer
-        ;; P4-E1a: the blogger card, first — opening the drawer focuses
-        ;; its first link
-        (identity/drawer-card ctx)
+        ;; Blogger card leads the drawer so opening it focuses its first link
+        (with-blogger-jumps ctx (identity/drawer-card ctx))
         nav langs]
        nav)
      (search-box ctx)
@@ -617,9 +660,9 @@
     (set (map #(str "/" (str/join "/" (take % segs))) (range 1 (inc (count segs)))))))
 
 (defn- sidebar-node-of
-  "The sidebar tree node a page shows (`sidebar`), or nil: none when the
-  primary variant's front matter says `sidebar: false` or, as in vdoing's
-  Layout.vue (`shouldShowSidebar`, release 0.3.0), `showSidebar: false`."
+  "The sidebar tree node a page shows (`sidebar`), or nil: omitted when the
+  primary variant's front matter sets `sidebar: false` or `showSidebar: false`
+  (matching vdoing's `shouldShowSidebar` in Layout.vue)."
   [{:keys [model group]}]
   (when-let [top (and group
                       (let [fm (get-in group [:variants (:primary group) :front-matter])]
@@ -647,7 +690,7 @@
   [{:keys [cfg group] :as ctx}]
   (when-let [node (sidebar-node-of ctx)]
     [:aside#clogem-sidebar.clogem-sidebar
-     ;; P4-E1b: vdoing's sidebarT and sidebarB, around the tree
+     ;; vdoing's sidebarT and sidebarB htmlModules slots wrap the tree
      (modules/module ctx :sidebar-t)
      [:nav {:aria-label (i18n/tr ctx :page/sidebar)}
       (sidebar-node ctx node
@@ -656,14 +699,12 @@
      (modules/module ctx :sidebar-b)]))
 
 (defn sidebar-toggle
-  "P4-B2b: the sidebar's collapse button (vdoing's sidebar button), on a
-  page with a sidebar only: the main column's first child, outside the
-  article. Rendered `hidden`; js/nav.js reveals it, and collapses the
-  sidebar under a class only it sets (`is-sidebar-collapsed` on the
-  shell), above 50rem — so without JS, or with a failed nav.js, the
-  sidebar shows and there is no button. `chevron-left` while the sidebar
-  is expanded, `chevron-right` while it is collapsed (CSS, from
-  `aria-expanded`)."
+  "Desktop sidebar collapse button, emitted only on pages with a sidebar as
+  the main column's first child outside `<article>`. Rendered `hidden`;
+  `js/nav.js` reveals it and toggles `is-sidebar-collapsed` on the shell
+  above 50rem, so without JS the sidebar remains visible with no dead button.
+  CSS switches between `chevron-left` (expanded) and `chevron-right`
+  (collapsed) via `aria-expanded`."
   [ctx]
   (when (sidebar? ctx)
     [:button.clogem-sidebar-toggle {:type "button" :hidden true :aria-expanded "true"
@@ -752,13 +793,12 @@
     [:div.clogem-shell (cond-> {:class (str/join " " (remove nil? [(when-not sb "clogem-shell--single")
                                                                    (when tc "clogem-shell--toc")
                                                                    (when (and al (not tc)) "clogem-shell--rail")
-                                                                   ;; P4-B2b.1: the TOC dropped by
-                                                                   ;; `:right-menu-bar false`, its
-                                                                   ;; room goes to the article from 80rem
+                                                                   ;; when `:right-menu-bar false` suppresses a
+                                                                   ;; non-empty TOC, widen the article column from 80rem
                                                                    (when (and sb (seq (:toc ctx)) (not tc))
                                                                      "clogem-shell--wide")]))}
-                         ;; P4-B2b: `:theme :sidebar-collapsed true`, read by
-                         ;; js/nav.js alone (no CSS rule reads it)
+                         ;; `:theme :sidebar-collapsed true`, read by js/nav.js
+                         ;; alone so no-JS pages never hide the sidebar
                          (and sb (true? (get-in cfg [:theme :sidebar-collapsed])))
                          (assoc :data-clogem-collapsed ""))
      sb
@@ -782,9 +822,9 @@
        [:span.clogem-pagination__next.is-disabled (i18n/tr ctx :index/next-page)])]))
 
 (defn footer
-  "P4-E1a: the social links, the copyright line and \"Powered by\"
-  (`clogem.theme.identity/footer`); nothing when there is none of them.
-  The version is in `<meta name=\"generator\">`."
+  "Site footer: social icon links, copyright line, and \"Powered by\" credit
+  (`clogem.theme.identity/footer`), or nil when all three are empty. The
+  generator version is emitted in `<meta name=\"generator\">`."
   [ctx]
   (when-let [body (identity/footer ctx)]
     (into [:footer.clogem-footer] body)))
@@ -838,13 +878,12 @@
               (vals (:variants group))))))
 
 (defn code-head
-  "§11.3 item 10: js/code.js and what it needs — the button's strings in
-  the page's language and the sprite's `copy` and `check` icons — on a page
-  with a code block (`:has-code?` in `ctx`, or another variant of a
-  multi-language article), unless :highlight :copy-button is false. The button
-  itself is created by the script, and only where the clipboard API
-  exists, so a page without JS has no dead button, and neither Pagefind
-  nor a feed has anything to index."
+  "Code-block copy support (`js/code.js`), localized button labels, and the
+  sprite's `copy`/`check` icon hrefs on any page with a code block
+  (`:has-code?` in `ctx`, or another variant of a multi-language article),
+  unless `:highlight :copy-button` is false. `js/code.js` injects the button
+  only when the Clipboard API is available, so no-JS pages have no dead
+  button and Pagefind / Atom feeds never index button chrome."
   [{:keys [cfg] :as ctx}]
   (when (and (highlight/copy-button? cfg) (or (:has-code? ctx) (group-has-code? ctx)))
     (list
@@ -994,10 +1033,9 @@
                  :data-lang (str (get-in cfg [:langs :locales lang :giscus]))
                  :data-loading "lazy"
                  :crossorigin "anonymous"
-                 ;; B1: deferred, not async — deferred scripts run in
-                 ;; document order, so js/comments.js (in <head>) sets
-                 ;; data-theme from the stored colour mode before client.js
-                 ;; reads it (client.js reads it once, via currentScript)
+                 ;; deferred, not async: deferred scripts execute in document
+                 ;; order, so js/comments.js (in <head>) sets data-theme from
+                 ;; the stored colour mode before client.js reads currentScript
                  :defer true}]])))
 
 ;; ---------------------------------------------------------------------------
@@ -1005,8 +1043,9 @@
 
 (def mode-script
   "The inline head script of D-P4-2, BYTE-IDENTICAL on every page so one CSP
-  `sha256-…` covers the whole site (the hash is in DESIGN.md §6.8 and the
-  README; a test pins it). It runs before any stylesheet is linked:
+  `sha256-…` covers the whole site (documented in DESIGN.md §6.8 and
+  docs/configuration-and-security.md; pinned in theme_modes_test). Runs before
+  any stylesheet is linked:
 
     - the mode is `localStorage['clogem-mode']` when that holds one of
       auto|light|dark|read — read inside try/catch, since storage can be
@@ -1082,12 +1121,12 @@
                   :href (u/url-encode-path (seo/feed-uri cfg lang))}]])))))
 
 ;; ---------------------------------------------------------------------------
-;; Verification and analytics (§11.3 items 14, 15)
+;; Verification and analytics
 
 (defn verification-head
   "One `<meta name=\"google-site-verification\">` per `:seo :verification
   :google` token and one `<meta name=\"msvalidate.01\">` per `:bing`
-  token (`config/check-verification!` made each a vector)."
+  token (`config/check-verification!` normalizes each to a vector)."
   [cfg]
   (let [v (get-in cfg [:seo :verification])]
     (concat
@@ -1103,11 +1142,10 @@
     (str k)))
 
 (defn plausible-init
-  "`:analytics :init` as plausible.init takes it: every option name
-  camelCased, `:file-downloads`' own included; the keys inside
-  `:custom-properties` are the site's data, left as written. An option
-  `config/known-keys` does not know was warned about as ignored, so it is
-  dropped (P4-F.1 item 7)."
+  "`:analytics :init` formatted for `plausible.init`: every option name is
+  camelCased (including nested `:file-downloads` options), while keys inside
+  `:custom-properties` remain verbatim user data. Unknown keys rejected by
+  `config/known-keys` are omitted."
   [init]
   (let [known? (fn [path k] (= :ok (get-in config/known-keys [path k])))]
     (into (sorted-map)
@@ -1142,18 +1180,17 @@
              :umami     {:data-website-id website-id}))))
 
 (defn analytics-head
-  "§11.3 item 14: the loader, js/analytics.js, deferred, configured by its
-  own attributes — on every page built through `document`, when the site
-  loads a provider and this is not `bb dev`."
+  "Deferred `js/analytics.js` loader configured via data-* attributes on
+  every page built through `document` when an analytics provider is active
+  outside `bb dev`."
   [{:keys [cfg] :as ctx}]
   (when-let [attrs (analytics-attrs cfg)]
     [:script (merge {:src (asset-href ctx "js/analytics.js") :defer true} attrs)]))
 
 (defn back-to-top
-  "P4-B2b: the back-to-top button, last in `<body>` on every page with the
-  navbar, unless `:theme :back-to-top` is false. Rendered `hidden`:
-  js/nav.js shows it while the page is scrolled more than 100 px down
-  (vdoing's threshold), so without JS there is none."
+  "Back-to-top button emitted last in `<body>` on every navbar page unless
+  `:theme :back-to-top` is false. Rendered `hidden` and revealed by
+  `js/nav.js` once scrolled past 100 px, so no-JS pages show no dead control."
   [{:keys [cfg] :as ctx}]
   (when-not (false? (get-in cfg [:theme :back-to-top]))
     [:button.clogem-back-to-top {:type "button" :hidden true
@@ -1166,13 +1203,12 @@
   #"[A-Za-z_][A-Za-z0-9_-]*")
 
 (defn page-classes
-  "Front matter `pageClass` (vdoing's, Layout.vue; Task E2) — a
-  whitespace-separated string or a list of strings — as the class tokens
-  `document` appends to `<body class>`. The front matter is the page's
-  variant's, or `:page-fm` in `ctx` (a home's `index.md`, an index page's
-  `@pages/` file). A token that is not `class-token-re`, or a value that is
-  neither, is warned about naming the file — `:page-file`, or the
-  variant's, so each file warns once, from one page — and dropped."
+  "Front matter `pageClass` (vdoing's Layout.vue) — a whitespace-separated
+  string or sequence of strings — validated and returned as distinct CSS class
+  tokens for `<body class>`. Reads `:page-fm` in `ctx` (home `index.md` or
+  `@pages/*`) or the article variant's front matter. Invalid values or tokens
+  emit one warning per source file (`:page-file` or `:rel-path`) and are
+  dropped."
   [{:keys [variant] :as ctx}]
   (let [[fm file] (if (contains? ctx :page-fm)
                     [(:page-fm ctx) (:page-file ctx)]
@@ -1221,80 +1257,80 @@
                      (when (not= st title) (str " · " st))))]
       (when-let [d (u/blank->nil (i18n/resolve-str ctx (get-in cfg [:site :description])))]
         [:meta {:name "description" :content d}])
-      ;; §11.3 item 15: the search consoles' ownership tokens, on every
-      ;; page (a redirect stub, noindex, never comes through here)
+      ;; Search console ownership verification tags (redirect stubs never pass through `document`)
       (verification-head cfg)
-      ;; Task E2: the 404 page
+      ;; 404 and explicit non-indexed pages
       (when (:noindex? ctx) [:meta {:name "robots" :content "noindex"}])
       (seo-head ctx)
-      ;; D-P3-13/14: the preference, the banner data and :redirect — before
-      ;; the stylesheets, which the inline redirect would otherwise wait for
+      ;; Stored language preference, banner payload, and inline `:redirect` before stylesheets
       (lang-head ctx)
       [:link {:rel "stylesheet" :href (asset-href ctx "css/theme.css")}]
-      ;; P4-E1a: css/identity.css right after theme.css, and js/bodybg.js,
-      ;; each only while the site uses them
+      ;; Optional visual identity rules (`css/identity.css`) and `js/bodybg.js` when configured
       (identity/head ctx)
-      ;; §11.3 item 10: the token colours, right after the palette they
-      ;; sit on; only when the build highlights
+      ;; :static-pages: jump button & hash-overlay rules only when configured
+      (when (static-pages/any-entries? cfg)
+        [:link {:rel "stylesheet" :href (asset-href ctx "css/static-pages.css")}])
+      ;; Syntax-highlighting token palette, emitted only when highlighting is enabled
       (when (assets/version cfg assets/highlight-css)
         [:link {:rel "stylesheet" :href (asset-href ctx assets/highlight-css)}])
-      ;; D-P3-12: the @font-face rules live beside the font files, so a
-      ;; :system site links no font CSS and ships no font bytes
+      ;; Self-hosted Tamil `@font-face` stylesheet; `:system` sites link no font CSS or font bytes
       (when (= :self-hosted (get-in cfg [:theme :fonts :tamil]))
         [:link {:rel "stylesheet" :href (asset-href ctx "fonts/tamil.css")}])
-      ;; D-P3-10: Pagefind's Component UI, from the bundle the build writes;
-      ;; nothing at all under :search {:provider :none}
+      ;; Pagefind Component UI assets; omitted completely under `:search {:provider :none}`
       (when (search/enabled? cfg)
         (list
          [:link {:rel "stylesheet" :href (search-href ctx "pagefind-component-ui.css")}]
-         ;; Task G: the checkbox row's rules, after Pagefind's own
+         ;; Cross-language search checkbox styles, loaded after Pagefind's stylesheet
          (when (search-merge-data ctx)
            [:link {:rel "stylesheet" :href (asset-href ctx "css/search-all.css")}])
          [:script {:src (search-href ctx "pagefind-component-ui.js") :type "module"}]
-         ;; a module script is deferred, and deferred scripts run in document
-         ;; order, so this runs after the components are defined
+         ;; Module scripts and deferred scripts run in document order, so `js/search.js`
+         ;; executes after Pagefind registers its custom elements
          (when (search-ui-strings ctx)
            [:script {:src (asset-href ctx "js/search.js") :defer true}])
-         ;; Task G: after the module and after search.js's setTranslations,
-         ;; which on `ms` is what creates the modal this augments
+         ;; Runs after Pagefind's module and `js/search.js`'s `setTranslations` modal creation
          (when (search-merge-data ctx)
            [:script {:src (asset-href ctx "js/search-all.js") :defer true}])))
-      ;; P4-E1b: `:head-extra` as written, and js/window.js on a page with
-      ;; a window — after Pagefind's tags, before the site's own stylesheet
+      ;; `:head-extra` tags and `js/window.js` (when window modules are present), before custom.css
       (modules/head ctx)
-      ;; D-P4-8: the site's own stylesheet, LAST, after Pagefind's — so a
-      ;; rule of the same specificity overrides anything above it
+      ;; User override stylesheet (`overrides/custom.css`), linked last so equal-specificity rules win
       (when (assets/version cfg assets/custom-css)
         [:link {:rel "stylesheet" :href (asset-href ctx assets/custom-css)}])
-      ;; D-P4-3: the toggle and window.clogem.getMode/setMode
+      ;; Colour-mode toggle and `window.clogem.getMode` / `setMode`
       [:script {:src (asset-href ctx "js/mode.js") :defer true}]
-      ;; P4-B2b: the drawer and the navbar's dropdowns
+      ;; Mobile navigation drawer, dropdown dismissal, and sidebar collapse
       [:script {:src (asset-href ctx "js/nav.js") :defer true}]
-      ;; D-P3-15: window.clogem.setCommentsTheme, beside the widget it drives
+      ;; :static-pages: full-viewport hash router (#/ or #/cv/) when configured
+      (when (static-pages/hash-entries? cfg)
+        [:script {:src (asset-href ctx "js/static-pages.js") :defer true}])
+      ;; `window.clogem.setCommentsTheme` bridge for giscus iframes
       (when (comments? ctx)
         [:script {:src (asset-href ctx "js/comments.js") :defer true}])
-      ;; vendored vanilla scroll-spy (D-P2-9); no CDN, no deps — deferred,
-      ;; on pages with a TOC or multi-language articles that may swap one in
+      ;; Self-hosted scroll-spy on pages with a TOC or multi-language articles that may swap one in
       (when (or (toc? ctx) (and (article-langs? ctx) (right-menu-bar? cfg)))
         [:script {:src (asset-href ctx "js/toc.js") :defer true}])
       (code-head ctx)
-      ;; §11.3 item 14: LAST — the provider's script is the page's least
-      ;; important resource
+      ;; Analytics loader last so third-party telemetry never competes with page resources
       (analytics-head ctx)]
      (-> [:body {:class (str "lang-" (name lang)
                              (when-let [k (:page-kind ctx)] (str " page-" (name k)))
-                             ;; Task E2: after page-<kind>, which check_search.clj
-                             ;; reads as the first page- token
+                             ;; appended after `page-<kind>` so `page-<kind>` remains the first `page-` token
                              (apply str (map #(str " " %) (page-classes ctx))))}
           (search-config ctx)]
          (into body)
-         ;; P4-E1a: the background image, fixed behind the page
+         ;; Fixed background layer when `:theme :body-bg-img` is configured
          (conj (identity/body-bg ctx))
-         ;; P4-E1b: vdoing's windowLB and windowRB, before back to top
+         ;; Floating bottom-left / bottom-right htmlModules windows (`:window-lb`, `:window-rb`)
          (into (modules/windows ctx))
          ;; every page built here has the navbar; outside it, which is the
          ;; containing block of anything fixed inside it
-         (conj (back-to-top ctx)))]))
+         (conj (back-to-top ctx))
+         (cond-> (static-pages/hash-entries? cfg)
+           (conj [:div.clogem-static-mounts
+                  (merge (pagefind ctx :data-pagefind-ignore)
+                         {:hidden true
+                          :data-mounts (json/generate-string (static-pages/hash-mount-descriptors ctx))
+                          :data-back-label (str "← " (i18n/tr ctx :nav/home))})])))]))
 
 (defn page
   "A page with no sidebar tree — home, index, catalogue and paginated pages

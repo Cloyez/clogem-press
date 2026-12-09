@@ -158,3 +158,45 @@
             (is (str/includes? (html "/zh-Hant/") "繁體正文"))
             (is (not (str/includes? (html "/zh-Hans/") "繁體正文"))))))
       (finally (fs/delete-tree dir)))))
+
+;; ---------------------------------------------------------------------------
+;; align-utf8-probe-bytes (4000 / 4096 / 8192 encoding-sniffer boundary guard)
+
+(defn- continuation-byte?
+  [^bytes bs ^long idx]
+  (and (< idx (alength bs))
+       (= 0x80 (bit-and (long (aget bs idx)) 0xC0))))
+
+(deftest align-utf8-probe-bytes-pads-split-codepoints-and-leaves-clean-html-unchanged
+  (let [head "<!DOCTYPE html>\n<html lang=\"zh-Hans\"><head><meta charset=\"utf-8\" /><title>归档</title></head><body>"
+        tail "</body></html>"
+        head-len (alength (.getBytes head "UTF-8"))]
+    (testing "normal HTML without a multi-byte split at 4000/4096/8192 is byte-for-byte unchanged"
+      (let [clean-html (str head (apply str (repeat (- 4000 head-len) "a")) "归档首页" tail)
+            raw-bs     (.getBytes clean-html "UTF-8")
+            out-bs     (render/align-utf8-probe-bytes clean-html)]
+        (is (not-any? #(continuation-byte? raw-bs %) [4000 4096 8192]))
+        (is (java.util.Arrays/equals raw-bs out-bs)
+            "clean pages must suffer zero byte changes")))
+
+    (testing "3-byte Chinese characters split across byte 4000 (both 2nd and 3rd UTF-8 byte) are padded before </head>"
+      (doseq [[pad-delta expected-spaces] [[1 1]   ;; lead byte at 3999, 2nd byte at 4000 -> +1 space
+                                           [2 2]]] ;; lead byte at 3998, 3rd byte at 4000 -> +2 spaces
+        (let [prefix-pad (apply str (repeat (- 4000 head-len pad-delta) "x"))
+              ;; Also place Chinese text past 8192 so all three boundaries [4000 4096 8192] are active
+              filler     (apply str (repeat 1500 "首页a"))
+              split-html (str head prefix-pad "归档首页" filler tail)
+              raw-bs     (.getBytes split-html "UTF-8")
+              out-bs     (render/align-utf8-probe-bytes split-html)
+              out-str    (String. out-bs "UTF-8")]
+          (is (continuation-byte? raw-bs 4000)
+              (str "fixture must split a 3-byte char at 4000 (delta=" pad-delta ")"))
+          (is (not-any? #(continuation-byte? out-bs %) [4000 4096 8192])
+              "aligned output must have zero continuation bytes at 4000, 4096, and 8192")
+          (is (>= (- (alength out-bs) (alength raw-bs)) expected-spaces))
+          (is (<= (- (alength out-bs) (alength raw-bs)) 12))
+          (is (str/includes? out-str (str "</title>" (apply str (repeat (- (alength out-bs) (alength raw-bs)) " ")) "</head>"))
+              "padding spaces are inserted immediately before </head>")
+          (is (= (str/replace split-html "</head>" "")
+                 (str/replace out-str #" +</head>" ""))
+              "all markup outside the pre-</head> spaces is identical"))))))

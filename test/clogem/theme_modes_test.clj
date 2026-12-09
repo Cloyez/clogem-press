@@ -55,8 +55,9 @@
 ;; 1. Mode classes on <html> and the head script (D-P4-2)
 
 (def pinned-hash
-  "The CSP source of `layout/mode-script`. DESIGN.md §6.8 and the README
-  quote it: a change to the script must update both, and this."
+  "The CSP source of `layout/mode-script`. DESIGN.md §6.8 and
+  docs/configuration-and-security.md quote it: a change to the script must
+  update both, and this."
   "'sha256-aykGrfu05czJ6oIj+Xn+Qrjxa7JG8hF3RGl0W0liGmw='")
 
 (deftest the-mode-script-is-byte-identical-and-precedes-every-stylesheet
@@ -78,7 +79,8 @@
     (testing "small, and its hash is the documented one"
       (is (< (count (.getBytes ^String layout/mode-script "UTF-8")) 600))
       (is (= pinned-hash (layout/mode-script-hash)))
-      (is (str/includes? (slurp "README.md") pinned-hash) "README quotes it")
+      (is (str/includes? (slurp "docs/configuration-and-security.md") pinned-hash)
+          "docs/configuration-and-security.md quotes it")
       (is (str/includes? (slurp "DESIGN.md") pinned-hash) "DESIGN.md §6.8 quotes it"))))
 
 (deftest the-mode-script-chooses-and-applies-the-mode
