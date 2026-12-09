@@ -50,4 +50,7 @@
   support-fonts {:doc "Print the support page's font plan (support/fonts.edn) as lines for support/fonts.sh."
                  :requires ([support-page])
                  :task (support-page/print-font-plan)}
+  lint    {:doc "Run fast static checks (clj-kondo + node --check)."
+           :requires ([clogem.lint])
+           :task (apply clogem.lint/-main *command-line-args*)}
   test    {:doc "Run the test suite."                          :task (exec 'clogem.cli/test-cmd)}}}

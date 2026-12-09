@@ -1,0 +1,15 @@
+;; Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
+;; clj-kondo static analysis configuration for clogem-press (Babashka >= 1.13.219).
+{:lint-as {clogem.diag/collecting                    clojure.core/future
+           clogem.diag/quietly                       clojure.core/future
+           clogem.i18n/reporting-missing-keys        clojure.core/future
+           clogem.search/with-tool-env               clojure.core/future
+           clogem.theme-ops/with-namespace-overrides clojure.core/future
+           clogem.dev-round2-test/late               clojure.core/quote
+           clogem.dev-round2-test/with-real-pod      clojure.core/future}
+
+ :linters {:unresolved-symbol {:level :error}
+           :invalid-arity     {:level :error}
+           :type-mismatch     {:level :error}
+           :duplicate-map-key {:level :error}
+           :duplicate-set-key {:level :error}}}

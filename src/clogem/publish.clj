@@ -219,7 +219,7 @@
   [dir]
   (when (fs/directory? dir)
     (let [root (real-path dir)]
-      (loop [queue (clojure.lang.PersistentQueue/EMPTY)
+      (loop [queue clojure.lang.PersistentQueue/EMPTY
              cur   root]
         (when cur
           (let [entries (try (vec (fs/list-dir cur))
