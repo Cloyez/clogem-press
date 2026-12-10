@@ -11,12 +11,12 @@
 {:url         "https://echojustus.github.io/clogem-support/clogem-press/zh-Hans/"
  :hub         "https://echojustus.github.io/clogem-support/"
  :title       "clogem-press：帮助与源代码"
- :description "clogem-press 是一个开源的知识库、博客和文档生成器，支持最多五种语言，基于 babashka 构建。本页介绍它能做什么、如何上手、去哪里提问，以及它的隐私说明。"
+ :description "clogem-press 是一个单二进制文件的开源知识库、博客和文档生成器，内置十种语言，基于 babashka 构建。本页介绍它能做什么、如何上手、去哪里提问，以及它的隐私说明。"
  :eyebrow     "Clogem · 开源"
  :name        "clogem-press"
  :subtitle    "用 Markdown 生成知识库、博客和文档"
  :icon-alt    "clogem-press 的图标：三张叠放的玉绿色页面，带一枚书签"
- :lead        "一个开源的静态网站生成器，通过 babashka 命令行使用。它把一个存放 Markdown 文件的文件夹变成网站，带有侧边栏、索引、搜索，并支持最多五种语言。"
+ :lead        "一个开源的静态网站生成器，仅需单个独立的 babashka 可执行文件即可运行，无需安装 Node.js、npm、Python、JDK 或配置环境变量。把存放 Markdown 的文件夹构建为四种站点形态，内置七套视觉主题、搜索、公式、图表与十种界面语言。"
  :jump-label  "本页内容"
  :lang-name   "简体中文"
  :lang-label  "语言："
@@ -34,7 +34,7 @@
                :dark   ["深色" "始终使用深色"]}
  :footer      {:hub     "Clogem Support"
                :licence ["clogem-press 是自由软件，采用 "
-                         [:a "https://github.com/EchoJustus/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
+                         [:a "https://github.com/Cloyez/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
                          " 许可证。"]
                :note    "本页不设置 Cookie，也不从其他网站加载任何内容。"
                :font    ["正文字体："
@@ -44,40 +44,60 @@
  :sections
  [{:id     "about"
    :title  "clogem-press 是什么"
-   :blocks [[:p "clogem-press 用一个存放 Markdown 文件的文件夹构建静态网站：知识库、博客、文档，或者三者合一的网站。它沿用 "
-             [:a "https://github.com/xugaoyi/vuepress-theme-vdoing" "vuepress-theme-vdoing"]
-             " 的内容约定：带编号的文件夹成为侧边栏，front matter 会自动替你写好，每篇文章都有一个简短的永久地址。"]
-            [:p "它运行在 " [:a "https://babashka.org/" "babashka"]
-             " 上，无需安装任何库：Markdown、模板、YAML、HTTP 和订阅源都已内置在 babashka 中。"]
-            [:p "一个网站最多可以包含五种语言：英语、简体中文、繁体中文、马来语和泰米尔语。同一篇文章的各语言版本共用一个地址，读者可以在它们之间切换。"]]}
+   :blocks [[:p "clogem-press 从纯 Markdown 文件构建静态网站，同一套引擎自然支持四种站点形态：知识库兼博客（带编号的文件夹自动生成可折叠侧边栏，并搭配目录页、分类、标签、归档页与个人资料卡）、独立知识库、无需维护目录树而只需将文章直接放入 "
+             [:code "content/_posts/"]
+             " 的单文件夹博客，以及项目文档站（例如 "
+             [:a "https://cloyez.github.io/clogem-press/" "clogem-press 官方文档"]
+             "）。缺失的 front matter 会自动无损补全，每篇文章都有一个简短的永久地址，移动或重命名文件也不会失效。"]
+            [:p "它仅需单个预编译的 " [:a "https://babashka.org/" "babashka"] "（" [:code "bb"]
+             "）可执行文件即可运行，没有任何运行时工具链负担：无需安装 Node.js、npm、Python、Java 或 JDK，无需下载 Maven 或 JAR 包，也无需配置任何环境变量；无论是今天在本地构建、本地零软件安装直接通过 GitHub Actions 云端自动发布，还是多年后重新构建同一个仓库，都能直接运行。"]
+            [:p "开箱内置十种界面语言：英语、繁体中文、简体中文、法语、德语、西班牙语、葡萄牙语、意大利语、马来语和泰米尔语。你可以在 "
+             [:code "langs.edn"]
+             " 中自由选择启用语种与排序：全站界面语言与单篇文章阅读语言彼此独立切换，而同一篇文章的各语言译本共用同一个永久地址、同一个侧边栏条目与同一个评论讨论串。"]]}
 
   {:id     "status"
    :title  "目前能做什么"
-   :blocks [[:p "最新版本是 " [:strong "0.3.0"] "。此后的改动会先合入 main 分支，"
-             [:a "https://github.com/EchoJustus/clogem-press/blob/main/CHANGELOG.md" "更新日志"]
+   :blocks [[:p "最新标签发布版本是 " [:strong "0.3.0"] "，后续新增特性会先合入 main 分支；"
+             [:a "https://github.com/Cloyez/clogem-press/blob/main/CHANGELOG.md" "更新日志"]
              "会随时列出每一项已合入的改动。"]
             [:cards
              {:chip  "已发布 · 0.2.0"
-              :title "内容与结构"
-              :text  ["由带编号的文件夹生成侧边栏，自动写好 front matter 并提供稳定的永久链接，分类、标签和归档页面，可分页并支持置顶文章的博客首页，面包屑导航，上一篇和下一篇链接，目录页，以及 Markdown 容器。"]}
+              :title "四种形态与内容结构"
+              :text  ["同一引擎支持知识库兼博客、独立知识库、单文件夹博客与文档站：带编号文件夹驱动的侧边栏、无损自动补全 front matter 与稳定永久地址、分类与标签及归档页面、支持置顶文章的分页首页、面包屑导航、目录卡片页以及 Markdown 容器。"]}
              {:chip  "已发布 · 0.2.0"
-              :title "多语言与内容发现"
-              :text  ["五种语言，每篇文章一个地址；canonical 和 hreflang 链接，每种语言一个 Atom 订阅源，站点地图，每种语言各有索引的 Pagefind 搜索，以及可选的 giscus 评论，每篇文章一个讨论串。"]}
+              :title "十种语言与内容发现"
+              :text  ["内置十种语言并可通过 "
+                      [:code "langs.edn"]
+                      " 裁剪子集，全站界面与单篇译文独立切换并共用同一地址，提供 canonical 和 hreflang 链接、各语言 Atom 订阅源、站点地图、分语言与跨语言 Pagefind 搜索，以及每篇文章共用讨论串的可选 giscus 评论。"]}
              {:chip  "已发布 · 0.3.0"
-              :title "主题"
-              :text  ["浅色、深色和阅读三种配色模式，代码高亮，卡片式和列表式页面样式，带移动端抽屉菜单的导航栏，编辑链接和最后更新日期，404 页面，博客的个人资料卡片和首页横幅，自定义 HTML 插槽，可选的统计分析标签和搜索引擎站长平台验证标签，可选的跨语言搜索，以及更好用的 "
+              :title "七套主题与开发预览"
+              :text  ["内置七套符合 WCAG-AA 的视觉主题与四种配色模式（自动、浅色、深色和阅读），支持自定义主题与代码字体、Chroma 代码高亮、卡片式与线条式页面、带移动端抽屉菜单的导航栏、外部静态 HTML 与在线简历挂载，以及更敏捷的 "
                       [:code "bb dev"]
-                      "：一连串保存只重新构建一次，构建错误直接显示在浏览器中，主题改动即时重新加载，并按网站发布后的基础路径提供页面。"]}]]}
+                      "：一连串保存只重新构建一次，构建错误直接显示在浏览器中，主题样式改动即时重新加载，并按发布后的基础路径提供页面。"]}
+             {:chip  "插件与公式 · 自托管"
+              :title "科学排版与一键发布"
+              :text  ["自托管 KaTeX 数学公式与纯 EDN Plugin API v1 插件（代码标签页、Mermaid 与 WebAssembly TikZ 图表、图片点击放大），仅在使用该功能的页面按需加载且零外部 CDN；并支持 "
+                      [:code "bb release"]
+                      " 本地干净导出与零密钥 GitHub Actions 自动部署。"]}]]}
 
   {:id     "start"
    :title  "快速上手"
-   :blocks [[:p "你需要 " [:a "https://babashka.org/" "babashka"] " 1.13.219 或更新版本，以及 git。clogem-press 在你的网站文件夹中运行，使用放在它旁边的一份生成器副本："]
-            [:pre "git clone https://github.com/EchoJustus/clogem-press\ncd my-site\nbb --config ../clogem-press/bb.edn dev      # build, serve on localhost:1888, rebuild on change\nbb --config ../clogem-press/bb.edn build    # write the site to dist/\nbb --config ../clogem-press/bb.edn doctor   # report content problems without building"]
+   :blocks [[:p "本地只需要一个独立的 " [:a "https://babashka.org/" "babashka"] "（" [:code "bb"]
+             " 1.13.219 或更新版本）可执行文件；git 为可选，且无需安装 Node.js、npm、Python、JDK 或配置环境变量。从最新发布页下载 "
+             [:a "https://github.com/Cloyez/clogem-press/releases/latest" "clogem-starter.zip"]
+             " 并解压后，直接在你的网站文件夹内运行："]
+            [:pre "unzip clogem-starter.zip && mv clogem-starter my-site\ncd my-site\nbb init                          # cache engine, set site title/URL, optional git setup\nbb dev                           # build, serve on localhost:1888, rebuild on change\nbb new --dir 01.Guide \"Welcome\"  # scaffold a numbered article (or --post for a blog post)\nbb release --to ../published     # clean static export (or push to main for GitHub Actions)"]
+            [:p "如果希望直接基于本地克隆的生成器源码目录运行，也可以在任意内容文件夹中执行 "
+             [:code "bb --config ../clogem-press/bb.edn dev"]
+             "，或通过 "
+             [:code "bb showcase --dir <sites-dir> --open"]
+             " 同时启动并预览多个本地站点。"]
             [:ul
-             [[:a "https://github.com/EchoJustus/clogem-press#readme" "README"] "：每个命令和选项、一屏看完的约定，以及主题的设置。"]
-             [[:a "https://github.com/EchoJustus/clogem-press/tree/main/test/examples/demo-site" "演示网站"] "：一个可以照着复制的完整网站，每次改动时测试都会构建它。"]
-             [[:a "https://github.com/EchoJustus/clogem-press/blob/main/config.example.edn" "config.example.edn"] "：每项设置及其默认值。"]
-             [[:a "https://github.com/EchoJustus/clogem-press/blob/main/DESIGN.md" "DESIGN.md"] "：设计及其背后的理由。"]]]}
+             [[:a "https://cloyez.github.io/clogem-press/" "官方文档"] "：分步上手指南、主题展示、命令行参考与 Plugin API v1 规范（提供简体中文与英文双语版）。"]
+             [[:a "https://github.com/Cloyez/clogem-press#readme" "README"] "：快速开始、四种站点形态、写作约定与全部命令行任务一屏总览。"]
+             [[:a "https://github.com/Cloyez/clogem-press/tree/main/test/examples/demo-site" "演示网站"] "：每次提交都会由测试套件实际构建校验的完整多语言参考站点。"]
+             [[:a "https://github.com/Cloyez/clogem-press/blob/main/config.example.edn" "config.example.edn"] "：site.edn 的每项配置及其默认值。"]
+             [[:a "https://github.com/Cloyez/clogem-press/blob/main/DESIGN.md" "DESIGN.md"] "：系统架构设计及其背后的理由。"]]]}
 
   {:id     "help"
    :title  "帮助与反馈"
@@ -86,12 +106,12 @@
              {:chip   "缺陷"
               :title  "报告问题"
               :text   ["clogem-press 的某项功能与描述不符。请说明是哪个版本或提交，以及你运行了什么。"]
-              :href   "https://github.com/EchoJustus/clogem-press/issues"
+              :href   "https://github.com/Cloyez/clogem-press/issues"
               :action "提交 issue"}
              {:chip   "代码"
               :title  "提出修改"
               :text   ["对代码或文档的修复或改进。"]
-              :href   "https://github.com/EchoJustus/clogem-press/pulls"
+              :href   "https://github.com/Cloyez/clogem-press/pulls"
               :action "查看 pull request"}
              {:chip   "问答"
               :title  "提出问题"
@@ -133,10 +153,11 @@
   {:id     "source"
    :title  "许可证与源代码"
    :blocks [[:p "clogem-press 是自由软件，采用 "
-             [:a "https://github.com/EchoJustus/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
+             [:a "https://github.com/Cloyez/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
              " 许可证。它的源代码、历史和设计都是公开的。"]
             [:ul
-             [[:a "https://github.com/EchoJustus/clogem-press" "GitHub 上的源代码"]]
-             [[:a "https://github.com/EchoJustus/clogem-press/blob/main/CHANGELOG.md" "更新日志"]]
-             [[:a "https://github.com/EchoJustus/clogem-press/blob/main/DESIGN.md" "设计文档"]]]
+             [[:a "https://cloyez.github.io/clogem-press/" "官方文档"]]
+             [[:a "https://github.com/Cloyez/clogem-press" "GitHub 上的源代码"]]
+             [[:a "https://github.com/Cloyez/clogem-press/blob/main/CHANGELOG.md" "更新日志"]]
+             [[:a "https://github.com/Cloyez/clogem-press/blob/main/DESIGN.md" "设计文档"]]]
             [:p "clogem-press 和 Clogem 这两个名称以及图标，是其所属项目的商标：许可证涵盖代码和图形，但不涵盖把这些名称作为商标使用。"]]}]}

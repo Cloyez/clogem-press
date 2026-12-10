@@ -12,12 +12,12 @@
 {:url         "https://echojustus.github.io/clogem-support/clogem-press/zh-Hant/"
  :hub         "https://echojustus.github.io/clogem-support/"
  :title       "clogem-press：說明與原始碼"
- :description "clogem-press 是一套開放原始碼的知識庫、部落格與文件產生器，最多支援五種語言，以 babashka 打造。本頁介紹它能做什麼、如何開始、到哪裡提問，以及它的隱私權說明。"
+ :description "clogem-press 是一套單一執行檔的開放原始碼知識庫、部落格與文件產生器，內建十種語言，以 babashka 打造。本頁介紹它能做什麼、如何開始、到哪裡提問，以及它的隱私權說明。"
  :eyebrow     "Clogem · 開放原始碼"
  :name        "clogem-press"
  :subtitle    "用 Markdown 產生知識庫、部落格與文件"
  :icon-alt    "clogem-press 的圖示：三張疊放的玉綠色頁面，附一枚書籤"
- :lead        "一套開放原始碼的靜態網站產生器，透過 babashka 命令列使用。它把一個存放 Markdown 檔案的資料夾變成網站，具備側邊欄、索引、搜尋，並支援最多五種語言。"
+ :lead        "一套開放原始碼的靜態網站產生器，僅需單一 babashka 執行檔即可運作，無須安裝 Node.js、npm、Python、JDK 或設定環境變數。將存放 Markdown 的資料夾轉為四種網站形態，內建七套視覺主題、搜尋、公式、圖表與十種介面語言。"
  :jump-label  "本頁內容"
  :lang-name   "繁體中文"
  :lang-label  "語言："
@@ -35,7 +35,7 @@
                :dark   ["深色" "一律使用深色"]}
  :footer      {:hub     "Clogem Support"
                :licence ["clogem-press 是自由軟體，採用 "
-                         [:a "https://github.com/EchoJustus/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
+                         [:a "https://github.com/Cloyez/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
                          " 授權。"]
                :note    "本頁不設定 Cookie，也不從其他網站載入任何內容。"
                :font    ["內文字型："
@@ -45,40 +45,60 @@
  :sections
  [{:id     "about"
    :title  "clogem-press 是什麼"
-   :blocks [[:p "clogem-press 從一個存放 Markdown 檔案的資料夾建置靜態網站：知識庫、部落格、文件，或三者合一的網站。它沿用 "
-             [:a "https://github.com/xugaoyi/vuepress-theme-vdoing" "vuepress-theme-vdoing"]
-             " 的內容慣例：加上編號的資料夾會成為側邊欄，front matter 會自動替你寫好，每篇文章都有一個簡短的永久網址。"]
-            [:p "它在 " [:a "https://babashka.org/" "babashka"]
-             " 上執行，不需要安裝任何函式庫：Markdown、範本、YAML、HTTP 與訂閱源都已內建於 babashka。"]
-            [:p "一個網站最多可以容納五種語言：英語、簡體中文、繁體中文、馬來語和泰米爾語。同一篇文章的各語言版本共用一個網址，讀者可以在它們之間切換。"]]}
+   :blocks [[:p "clogem-press 從純 Markdown 檔案建置靜態網站，同一套核心自然支援四種網站形態：知識庫兼部落格（編號資料夾自動產生可摺疊側邊欄，並搭配目錄頁、分類、標籤、彙整頁與個人資料卡）、獨立知識庫、免維護目錄樹而只需把文章直接放進 "
+             [:code "content/_posts/"]
+             " 的單一資料夾部落格，以及專案說明文件站（例如 "
+             [:a "https://cloyez.github.io/clogem-press/" "clogem-press 官方說明文件"]
+             "）。缺少的 front matter 會自動無損補齊，每篇文章都有一個簡短的永久網址，搬移或重新命名檔案也不會失效。"]
+            [:p "它僅需單一預編譯的 " [:a "https://babashka.org/" "babashka"] "（" [:code "bb"]
+             "）執行檔即可運作，完全沒有執行期工具鏈負擔：無須安裝 Node.js、npm、Python、Java 或 JDK，無須下載 Maven 或 JAR 套件，也無須設定任何環境變數；無論今天在本機建置、電腦零安裝直接透過 GitHub Actions 自動發布，或多年後重新建置同一個儲存庫，都能直接執行。"]
+            [:p "開箱內建十種介面語言：英語、繁體中文、簡體中文、法語、德語、西班牙語、葡萄牙語、義大利語、馬來語與泰米爾語。你可在 "
+             [:code "langs.edn"]
+             " 中自由挑選啟用的語言與排序：全站介面語言與單篇文章閱讀語言彼此獨立切換，而同一篇文章的各語言譯本共用同一個永久網址、同一個側邊欄項目與同一個留言討論串。"]]}
 
   {:id     "status"
    :title  "目前能做什麼"
-   :blocks [[:p "最新版本是 " [:strong "0.3.0"] "。此後的變更會先合併到 main 分支，"
-             [:a "https://github.com/EchoJustus/clogem-press/blob/main/CHANGELOG.md" "變更紀錄"]
+   :blocks [[:p "最新標籤發行版本是 " [:strong "0.3.0"] "，後續新增功能會先合併到 main 分支；"
+             [:a "https://github.com/Cloyez/clogem-press/blob/main/CHANGELOG.md" "變更紀錄"]
              "會隨時列出每一項已合併的變更。"]
             [:cards
              {:chip  "已發布 · 0.2.0"
-              :title "內容與結構"
-              :text  ["由加上編號的資料夾產生側邊欄，自動寫好 front matter 並提供穩定的永久連結，分類、標籤與彙整頁面，可分頁並支援置頂文章的部落格首頁，麵包屑導覽，上一篇與下一篇連結，目錄頁，以及 Markdown 容器。"]}
+              :title "四種形態與內容結構"
+              :text  ["同一核心支援知識庫兼部落格、獨立知識庫、單一資料夾部落格與說明文件站：編號資料夾側邊欄、自動補齊 front matter 與穩定永久連結、分類與標籤及彙整頁面、支援置頂文章的分頁首頁、麵包屑導覽、目錄卡片頁與 Markdown 容器。"]}
              {:chip  "已發布 · 0.2.0"
-              :title "多語言與內容探索"
-              :text  ["五種語言，每篇文章一個網址；canonical 與 hreflang 連結，每種語言一個 Atom 訂閱源，網站地圖，每種語言各有索引的 Pagefind 搜尋，以及可選用的 giscus 留言，每篇文章一個討論串。"]}
+              :title "十種語言與內容探索"
+              :text  ["內建十種語言並可透過 "
+                      [:code "langs.edn"]
+                      " 裁切子集，全站介面與單篇譯文獨立切換並共用同一網址，提供 canonical 與 hreflang 連結、各語言 Atom 訂閱源、網站地圖、分語言與跨語言 Pagefind 搜尋，以及每篇文章共用討論串的可選用 giscus 留言。"]}
              {:chip  "已發布 · 0.3.0"
-              :title "佈景主題"
-              :text  ["淺色、深色與閱讀三種色彩模式，程式碼語法標示，卡片式與清單式頁面樣式，附行動裝置抽屜選單的導覽列，編輯連結與最後更新日期，404 頁面，部落格的個人資料卡與首頁橫幅，自訂 HTML 插槽，可選用的流量分析標籤與搜尋引擎網站驗證標籤，可選用的跨語言搜尋，以及更好用的 "
+              :title "七套主題與即時預覽"
+              :text  ["內建七套符合 WCAG-AA 的視覺主題預設與四種色彩模式（自動、淺色、深色與閱讀），支援自訂主題與自訂程式碼字型、Chroma 程式碼語法標示、卡片式與線條式頁面、行動裝置抽屜導覽列、外部靜態 HTML 與線上履歷掛載，以及更敏捷的 "
                       [:code "bb dev"]
-                      "：連續多次儲存只重新建置一次，建置錯誤直接顯示在瀏覽器中，佈景主題變更即時重新載入，並依網站發布後的基礎路徑提供頁面。"]}]]}
+                      "：連續多次儲存只重新建置一次、建置錯誤直接顯示於瀏覽器、主題樣式變更即時重新載入，並依發布後的基礎路徑提供預覽。"]}
+             {:chip  "外掛與公式 · 自託管"
+              :title "科學排版與一鍵發布"
+              :text  ["自託管 KaTeX 數學公式與純 EDN Plugin API v1 外掛（分頁標籤、Mermaid 與 WebAssembly TikZ 圖表、圖片點擊放大），僅在使用該功能的頁面按需載入且零外部 CDN；並支援 "
+                      [:code "bb release"]
+                      " 本機乾淨匯出與免金鑰 GitHub Actions 自動部署。"]}]]}
 
   {:id     "start"
    :title  "開始使用"
-   :blocks [[:p "你需要 " [:a "https://babashka.org/" "babashka"] " 1.13.219 或更新版本，以及 git。clogem-press 在你的網站資料夾中執行，搭配放在它旁邊的一份產生器副本："]
-            [:pre "git clone https://github.com/EchoJustus/clogem-press\ncd my-site\nbb --config ../clogem-press/bb.edn dev      # build, serve on localhost:1888, rebuild on change\nbb --config ../clogem-press/bb.edn build    # write the site to dist/\nbb --config ../clogem-press/bb.edn doctor   # report content problems without building"]
+   :blocks [[:p "本機只需要一個獨立的 " [:a "https://babashka.org/" "babashka"] "（" [:code "bb"]
+             " 1.13.219 或更新版本）執行檔；git 為選用，且無須安裝 Node.js、npm、Python、JDK 或設定環境變數。從最新發行版下載 "
+             [:a "https://github.com/Cloyez/clogem-press/releases/latest" "clogem-starter.zip"]
+             " 並解壓縮後，直接在你的網站資料夾內執行："]
+            [:pre "unzip clogem-starter.zip && mv clogem-starter my-site\ncd my-site\nbb init                          # cache engine, set site title/URL, optional git setup\nbb dev                           # build, serve on localhost:1888, rebuild on change\nbb new --dir 01.Guide \"Welcome\"  # scaffold a numbered article (or --post for a blog post)\nbb release --to ../published     # clean static export (or push to main for GitHub Actions)"]
+            [:p "若偏好搭配本機複製的產生器原始碼資料夾運作，也可在任何內容資料夾中執行 "
+             [:code "bb --config ../clogem-press/bb.edn dev"]
+             "，或使用 "
+             [:code "bb showcase --dir <sites-dir> --open"]
+             " 同時啟動並預覽多個本機網站。"]
             [:ul
-             [[:a "https://github.com/EchoJustus/clogem-press#readme" "README"] "：每個指令與選項、一頁看完的慣例，以及佈景主題的設定。"]
-             [[:a "https://github.com/EchoJustus/clogem-press/tree/main/test/examples/demo-site" "示範網站"] "：一個可以照著複製的完整網站，每次變更時測試都會建置它。"]
-             [[:a "https://github.com/EchoJustus/clogem-press/blob/main/config.example.edn" "config.example.edn"] "：每項設定及其預設值。"]
-             [[:a "https://github.com/EchoJustus/clogem-press/blob/main/DESIGN.md" "DESIGN.md"] "：設計及其背後的理由。"]]]}
+             [[:a "https://cloyez.github.io/clogem-press/" "官方說明文件"] "：完整入門指南、主題展示、命令列參考與 Plugin API v1 規範（提供英文與簡體中文版）。"]
+             [[:a "https://github.com/Cloyez/clogem-press#readme" "README"] "：快速上手、四種網站形態、寫作慣例與所有命令列任務一頁總覽。"]
+             [[:a "https://github.com/Cloyez/clogem-press/tree/main/test/examples/demo-site" "示範網站"] "：每次變更都會由測試套件實際建置驗證的多語言參考網站。"]
+             [[:a "https://github.com/Cloyez/clogem-press/blob/main/config.example.edn" "config.example.edn"] "：site.edn 的每項設定及其預設值。"]
+             [[:a "https://github.com/Cloyez/clogem-press/blob/main/DESIGN.md" "DESIGN.md"] "：系統架構設計及其背後的理由。"]]]}
 
   {:id     "help"
    :title  "說明與意見回饋"
@@ -87,12 +107,12 @@
              {:chip   "錯誤"
               :title  "回報問題"
               :text   ["clogem-press 的某項功能與說明不符。請註明是哪個版本或 commit，以及你執行了什麼。"]
-              :href   "https://github.com/EchoJustus/clogem-press/issues"
+              :href   "https://github.com/Cloyez/clogem-press/issues"
               :action "建立 issue"}
              {:chip   "程式碼"
               :title  "提出修改"
               :text   ["對程式碼或文件的修正或改進。"]
-              :href   "https://github.com/EchoJustus/clogem-press/pulls"
+              :href   "https://github.com/Cloyez/clogem-press/pulls"
               :action "查看 pull request"}
              {:chip   "問答"
               :title  "提出問題"
@@ -134,10 +154,11 @@
   {:id     "source"
    :title  "授權與原始碼"
    :blocks [[:p "clogem-press 是自由軟體，採用 "
-             [:a "https://github.com/EchoJustus/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
+             [:a "https://github.com/Cloyez/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
              " 授權。它的原始碼、歷史與設計都是公開的。"]
             [:ul
-             [[:a "https://github.com/EchoJustus/clogem-press" "GitHub 上的原始碼"]]
-             [[:a "https://github.com/EchoJustus/clogem-press/blob/main/CHANGELOG.md" "變更紀錄"]]
-             [[:a "https://github.com/EchoJustus/clogem-press/blob/main/DESIGN.md" "設計文件"]]]
+             [[:a "https://cloyez.github.io/clogem-press/" "官方說明文件"]]
+             [[:a "https://github.com/Cloyez/clogem-press" "GitHub 上的原始碼"]]
+             [[:a "https://github.com/Cloyez/clogem-press/blob/main/CHANGELOG.md" "變更紀錄"]]
+             [[:a "https://github.com/Cloyez/clogem-press/blob/main/DESIGN.md" "設計文件"]]]
             [:p "clogem-press 與 Clogem 這兩個名稱以及圖示，是其所屬專案的商標：授權涵蓋程式碼與圖形，但不涵蓋把這些名稱作為商標使用。"]]}]}

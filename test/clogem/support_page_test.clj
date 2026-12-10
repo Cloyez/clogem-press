@@ -134,11 +134,16 @@
 (def ^:private english-only
   "Links to pages in English only (DESIGN.md §7.5): marked hreflang=\"en\",
   with a note, on the other pages."
-  #{"https://github.com/EchoJustus/clogem-press#readme"
-    "https://github.com/EchoJustus/clogem-press/blob/main/CHANGELOG.md"
-    "https://github.com/EchoJustus/clogem-press/blob/main/DESIGN.md"
-    "https://github.com/EchoJustus/clogem-press/tree/main/test/examples/demo-site"
-    "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"})
+  #{"https://github.com/Cloyez/clogem-press#readme"
+    "https://github.com/Cloyez/clogem-press/blob/main/CHANGELOG.md"
+    "https://github.com/Cloyez/clogem-press/blob/main/DESIGN.md"
+    "https://github.com/Cloyez/clogem-press/blob/main/LICENSE"
+    "https://github.com/Cloyez/clogem-press/blob/main/config.example.edn"
+    "https://github.com/Cloyez/clogem-press/releases/latest"
+    "https://github.com/Cloyez/clogem-press/tree/main/test/examples/demo-site"
+    "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
+    "https://babashka.org/"
+    "https://echojustus.github.io/clogem-support/"})
 
 ;; ---------------------------------------------------------------------------
 ;; The five files
@@ -977,20 +982,16 @@
         (doseq [w ["computadora" "usted" "vosotros" "descargue"]] (is (not (str/includes? es w)) w))))))
 
 (deftest no-page-claims-more-content-languages
-  (let [names {"en"      ["English" "Simplified" "Traditional Chinese" "Malay" "Tamil"]
-               "zh-Hans" ["英语" "简体中文" "繁体中文" "马来语" "泰米尔语"]
-               "zh-Hant" ["英語" "簡體中文" "繁體中文" "馬來語" "泰米爾語"]
-               "pt-BR"   ["inglês" "chinês simplificado" "chinês tradicional" "malaio" "tâmil"]
-               "es-ES"   ["inglés" "chino simplificado" "chino tradicional" "malayo" "tamil"]}]
+  (let [names {"en"      ["English" "Traditional Chinese" "Simplified Chinese" "French" "German" "Spanish" "Portuguese" "Italian" "Malay" "Tamil"]
+               "zh-Hant" ["英語" "繁體中文" "簡體中文" "法語" "德語" "西班牙語" "葡萄牙語" "義大利語" "馬來語" "泰米爾語"]
+               "zh-Hans" ["英语" "繁体中文" "简体中文" "法语" "德语" "西班牙语" "葡萄牙语" "意大利语" "马来语" "泰米尔语"]
+               "pt-BR"   ["inglês" "chinês tradicional" "chinês simplificado" "francês" "alemão" "espanhol" "português" "italiano" "malaio" "tâmil"]
+               "es-ES"   ["inglés" "chino tradicional" "chino simplificado" "francés" "alemán" "español" "portugués" "italiano" "malayo" "tamil"]}]
     (doseq [l langs :let [h (html l)]]
       (testing l
-        (testing "the site generator's five content languages, named in the page's own words"
+        (testing "the site generator's ten built-in languages, named in the page's own words"
           (let [about (body-text (str (section-html h "about")))]
-            (doseq [n (names l)] (is (str/includes? about n) n))))
-        (testing "and never Portuguese or Spanish, outside the language switcher"
-          (let [text (body-text (str/replace h (or (switcher h) "") ""))]
-            (is (not (re-find #"(?i)portugu|spanish|español|espanhol|castellano|葡萄牙|西班牙" text))
-                (re-find #"(?i).{0,40}(?:portugu|spanish|español|espanhol|castellano|葡萄牙|西班牙).{0,40}" text))))))))
+            (doseq [n (names l)] (is (str/includes? about n) n))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Words
@@ -1016,8 +1017,8 @@
   (doseq [l langs :let [hrefs (set (hrefs-of (html l)))]]
     (testing l
       (testing "code: issues and pull requests in this repository"
-        (is (hrefs "https://github.com/EchoJustus/clogem-press/issues"))
-        (is (hrefs "https://github.com/EchoJustus/clogem-press/pulls")))
+        (is (hrefs "https://github.com/Cloyez/clogem-press/issues"))
+        (is (hrefs "https://github.com/Cloyez/clogem-press/pulls")))
       (testing "questions and ideas: the hub's Discussions"
         (is (hrefs "https://github.com/EchoJustus/clogem-support/discussions/new?category=q-a"))
         (is (hrefs "https://github.com/EchoJustus/clogem-support/discussions/new?category=ideas")))
@@ -1031,7 +1032,7 @@
 
 (deftest the-status-follows-the-changelog
   (let [text (body-text (html "en"))]
-    (is (re-find #"(?i)five languages" text))
+    (is (re-find #"(?i)ten built-in|ten languages" text))
     (testing "live reload shipped in 0.1.0; Phase 4 made bb dev quicker (SP.4 item 6)"
       (is (not (re-find #"(?i)live-reload" text)))
       (is (str/includes? text "one rebuild per burst of saves"))))

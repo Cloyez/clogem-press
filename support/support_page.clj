@@ -247,11 +247,13 @@
 (def english-only
   "Pages that are in English only, whatever the reader's language: on the
   other pages, their links carry hreflang=\"en\" and the page's :en-note."
-  #{"https://github.com/EchoJustus/clogem-press#readme"
-    "https://github.com/EchoJustus/clogem-press/blob/main/CHANGELOG.md"
-    "https://github.com/EchoJustus/clogem-press/blob/main/DESIGN.md"
-    "https://github.com/EchoJustus/clogem-press/blob/main/LICENSE"
-    "https://github.com/EchoJustus/clogem-press/tree/main/test/examples/demo-site"
+  #{"https://github.com/Cloyez/clogem-press#readme"
+    "https://github.com/Cloyez/clogem-press/blob/main/CHANGELOG.md"
+    "https://github.com/Cloyez/clogem-press/blob/main/DESIGN.md"
+    "https://github.com/Cloyez/clogem-press/blob/main/LICENSE"
+    "https://github.com/Cloyez/clogem-press/blob/main/config.example.edn"
+    "https://github.com/Cloyez/clogem-press/releases/latest"
+    "https://github.com/Cloyez/clogem-press/tree/main/test/examples/demo-site"
     "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
     "https://babashka.org/"
     "https://echojustus.github.io/clogem-support/"})

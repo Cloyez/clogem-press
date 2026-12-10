@@ -41,12 +41,12 @@
 {:url         "https://echojustus.github.io/clogem-support/clogem-press/"
  :hub         "https://echojustus.github.io/clogem-support/"
  :title       "clogem-press: help and source"
- :description "clogem-press is an open-source generator for knowledge bases, blogs and docs, in up to five languages, built with babashka. What it does, how to start, where to ask, and its privacy note."
+ :description "clogem-press is a single-binary open-source generator for knowledge bases, blogs and docs in up to ten languages, built with babashka. What it does, how to start, where to ask, and its privacy note."
  :eyebrow     "Clogem · Open source"
  :name        "clogem-press"
  :subtitle    "Knowledge bases, blogs and docs from Markdown"
  :icon-alt    "The clogem-press icon: three stacked jade pages with a bookmark"
- :lead        "An open-source static site generator with a babashka command line. It turns a folder of Markdown into a site with a sidebar, indexes, search and up to five languages."
+ :lead        "An open-source static site generator that runs on one standalone babashka binary, with no Node.js, npm, Python, JDK or environment setup. Turn a folder of Markdown into four site layouts with seven visual themes, search, math, diagrams and ten built-in languages."
  :jump-label  "On this page"
  :lang-name   "English"
  :lang-label  "Language:"
@@ -63,7 +63,7 @@
                :dark   ["Dark" "Always dark"]}
  :footer      {:hub     "Clogem Support"
                :licence ["clogem-press is free software under the "
-                         [:a "https://github.com/EchoJustus/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
+                         [:a "https://github.com/Cloyez/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
                          "."]
                :note    "This page sets no cookies and loads nothing from other sites."
                :font    ["Text set in "
@@ -73,40 +73,60 @@
  :sections
  [{:id     "about"
    :title  "What clogem-press is"
-   :blocks [[:p "clogem-press builds a static website from a folder of Markdown files: a knowledge base, a blog, documentation, or all three in one site. It follows the content conventions of "
-             [:a "https://github.com/xugaoyi/vuepress-theme-vdoing" "vuepress-theme-vdoing"]
-             ": numbered folders become the sidebar, front matter is written for you, and every article gets a short permanent address."]
-            [:p "It runs on " [:a "https://babashka.org/" "babashka"]
-             ", with no library to install: Markdown, templates, YAML, HTTP and feeds all come built into babashka."]
-            [:p "One site can hold up to five languages: English, Simplified and Traditional Chinese, Malay and Tamil. An article's versions share one address, so a reader can switch between them."]]}
+   :blocks [[:p "clogem-press builds a static website from plain Markdown files in four natural layouts from one engine: a knowledge base with a blog (numbered folders become a collapsible sidebar alongside catalogue pages, categories, tags, archives and a profile card), a standalone knowledge base, a single-folder blog where you drop posts straight into "
+             [:code "content/_posts/"]
+             " with no folder tree to maintain, or a documentation site such as the "
+             [:a "https://cloyez.github.io/clogem-press/" "official clogem-press documentation"]
+             ". Missing front matter is filled in surgically, and every article gets a short permanent address that survives file moves and renames."]
+            [:p "It runs on one prebuilt " [:a "https://babashka.org/" "babashka"] " (" [:code "bb"]
+             ") executable with zero runtime toolchain bloat: no Node.js, npm, Python, Java or JDK, no Maven or JAR downloads, and no environment variables to configure, whether you build locally today, publish straight from GitHub Actions with nothing installed on your computer, or rebuild the same repository years later."]
+            [:p "Ten built-in UI languages ship out of the box: English, Traditional Chinese, Simplified Chinese, French, German, Spanish, Portuguese, Italian, Malay and Tamil. Pick your active subset and order in "
+             [:code "langs.edn"]
+             ": site interface language and article reading language switch independently, while all translations of an article share one permanent address, one sidebar entry and one comment thread."]]}
 
   {:id     "status"
    :title  "What it does today"
-   :blocks [[:p "The latest release is " [:strong "0.3.0"] ". Changes after it land on the main branch first, and the "
-             [:a "https://github.com/EchoJustus/clogem-press/blob/main/CHANGELOG.md" "changelog"]
+   :blocks [[:p "The latest tagged release is " [:strong "0.3.0"] ", with newer additions on the main branch; the "
+             [:a "https://github.com/Cloyez/clogem-press/blob/main/CHANGELOG.md" "changelog"]
              " lists every change as it lands."]
             [:cards
              {:chip  "Released · 0.2.0"
-              :title "Content and structure"
-              :text  ["A sidebar from numbered folders, front matter written for you with stable permanent links, category, tag and archive pages, a paginated blog home with pinned posts, breadcrumbs, previous and next links, catalogue pages and Markdown containers."]}
+              :title "Four layouts and structure"
+              :text  ["Knowledge base with blog, standalone knowledge base, single-folder blog and documentation site from one engine: numbered-folder sidebars, surgical front matter with permanent links, category, tag and archive indexes, paginated home with pinned posts, breadcrumbs, catalogue grids and Markdown callout containers."]}
              {:chip  "Released · 0.2.0"
-              :title "Languages and discovery"
-              :text  ["Five languages with one address per article, canonical and hreflang links, an Atom feed per language, a sitemap, Pagefind search with an index per language, and optional giscus comments with one thread per article."]}
+              :title "Ten languages and discovery"
+              :text  ["Ten built-in languages subsettable via "
+                      [:code "langs.edn"]
+                      ", decoupled site UI and per-article language switchers sharing one address per article, canonical and hreflang links, an Atom feed per language, a sitemap, per-language and cross-language Pagefind search, and optional giscus comments with one thread per article."]}
              {:chip  "Released · 0.3.0"
-              :title "The theme"
-              :text  ["Light, dark and reading colour modes, code highlighting, card and line page styles, a navbar with a mobile drawer, edit links and last-updated dates, a 404 page, the blog's profile card and home banner, custom HTML slots, optional analytics and search-console tags, optional search across languages, and a quicker "
+              :title "Seven themes and dev loop"
+              :text  ["Seven WCAG-AA visual theme presets across four colour modes (auto, light, dark and reading), custom themes and configurable code fonts, Chroma code highlighting, card and line styles, responsive navbar and mobile drawer, external static HTML or CV mounting, and a fast "
                       [:code "bb dev"]
-                      ": one rebuild per burst of saves, build errors shown in the browser, the theme reloaded as it changes, and a site's base path served as it will be published."]}]]}
+                      ": one rebuild per burst of saves, build errors shown in the browser, theme CSS reloaded on change, and base-path serving."]}
+             {:chip  "Plugins · Self-hosted"
+              :title "Math, diagrams and release"
+              :text  ["Self-hosted KaTeX math and pure-EDN Plugin API v1 modules (tabs, Mermaid and WebAssembly TikZ diagrams, and image zoom) loaded only on pages that use them with no external CDNs, plus atomic local publishing via "
+                      [:code "bb release"]
+                      " and zero-secret GitHub Actions deployment."]}]]}
 
   {:id     "start"
    :title  "Getting started"
-   :blocks [[:p "You need " [:a "https://babashka.org/" "babashka"] " 1.13.219 or newer, and git. clogem-press runs from your site's folder against a copy of the generator beside it:"]
-            [:pre "git clone https://github.com/EchoJustus/clogem-press\ncd my-site\nbb --config ../clogem-press/bb.edn dev      # build, serve on localhost:1888, rebuild on change\nbb --config ../clogem-press/bb.edn build    # write the site to dist/\nbb --config ../clogem-press/bb.edn doctor   # report content problems without building"]
+   :blocks [[:p "You only need one standalone " [:a "https://babashka.org/" "babashka"] " (" [:code "bb"]
+             " 1.13.219 or newer) binary; git is optional, and no Node.js, npm, Python, JDK or environment setup is required. Download "
+             [:a "https://github.com/Cloyez/clogem-press/releases/latest" "clogem-starter.zip"]
+             " from the latest release, unpack it, and run directly inside your site folder:"]
+            [:pre "unzip clogem-starter.zip && mv clogem-starter my-site\ncd my-site\nbb init                          # cache engine, set site title/URL, optional git setup\nbb dev                           # build, serve on localhost:1888, rebuild on change\nbb new --dir 01.Guide \"Welcome\"  # scaffold a numbered article (or --post for a blog post)\nbb release --to ../published     # clean static export (or push to main for GitHub Actions)"]
+            [:p "Working against a local clone of the generator repository is supported too: run "
+             [:code "bb --config ../clogem-press/bb.edn dev"]
+             " from any content folder, or preview multiple local sites concurrently with "
+             [:code "bb showcase --dir <sites-dir> --open"]
+             "."]
             [:ul
-             [[:a "https://github.com/EchoJustus/clogem-press#readme" "The README"] ": every task and option, the conventions on one screen, and the theme's settings."]
-             [[:a "https://github.com/EchoJustus/clogem-press/tree/main/test/examples/demo-site" "The demo site"] ": a complete site to copy from, which the tests build on every change."]
-             [[:a "https://github.com/EchoJustus/clogem-press/blob/main/config.example.edn" "config.example.edn"] ": every setting with its default."]
-             [[:a "https://github.com/EchoJustus/clogem-press/blob/main/DESIGN.md" "DESIGN.md"] ": the design and the reasons behind it."]]]}
+             [[:a "https://cloyez.github.io/clogem-press/" "Official documentation"] ": step-by-step guides, theme presets, CLI reference and Plugin API v1 (in English and Simplified Chinese)."]
+             [[:a "https://github.com/Cloyez/clogem-press#readme" "The README"] ": quick start, the four site layouts, authoring conventions and every CLI task on one screen."]
+             [[:a "https://github.com/Cloyez/clogem-press/tree/main/test/examples/demo-site" "The demo site"] ": a complete multilingual reference site built and verified by the test suite."]
+             [[:a "https://github.com/Cloyez/clogem-press/blob/main/config.example.edn" "config.example.edn"] ": every setting in site.edn with its default value."]
+             [[:a "https://github.com/Cloyez/clogem-press/blob/main/DESIGN.md" "DESIGN.md"] ": the system architecture and design reasons behind it."]]]}
 
   {:id     "help"
    :title  "Help and feedback"
@@ -115,12 +135,12 @@
              {:chip   "Bug"
               :title  "Report a problem"
               :text   ["Something in clogem-press doesn't work as described. Say which version or commit, and what you ran."]
-              :href   "https://github.com/EchoJustus/clogem-press/issues"
+              :href   "https://github.com/Cloyez/clogem-press/issues"
               :action "Open an issue"}
              {:chip   "Code"
               :title  "Propose a change"
               :text   ["A fix or an improvement to the code or its documentation."]
-              :href   "https://github.com/EchoJustus/clogem-press/pulls"
+              :href   "https://github.com/Cloyez/clogem-press/pulls"
               :action "Pull requests"}
              {:chip   "Q&A"
               :title  "Ask a question"
@@ -162,10 +182,11 @@
   {:id     "source"
    :title  "Licence and source"
    :blocks [[:p "clogem-press is free software under the "
-             [:a "https://github.com/EchoJustus/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
+             [:a "https://github.com/Cloyez/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
              ". Its source, its history and its design are public."]
             [:ul
-             [[:a "https://github.com/EchoJustus/clogem-press" "Source on GitHub"]]
-             [[:a "https://github.com/EchoJustus/clogem-press/blob/main/CHANGELOG.md" "Changelog"]]
-             [[:a "https://github.com/EchoJustus/clogem-press/blob/main/DESIGN.md" "Design"]]]
+             [[:a "https://cloyez.github.io/clogem-press/" "Official documentation"]]
+             [[:a "https://github.com/Cloyez/clogem-press" "Source on GitHub"]]
+             [[:a "https://github.com/Cloyez/clogem-press/blob/main/CHANGELOG.md" "Changelog"]]
+             [[:a "https://github.com/Cloyez/clogem-press/blob/main/DESIGN.md" "Design"]]]
             [:p "The names clogem-press and Clogem, and the icon, are marks of their project: the licence covers the code and the drawing, not the use of the names as marks."]]}]}
