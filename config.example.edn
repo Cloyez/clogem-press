@@ -269,6 +269,21 @@
                                       ; 400/700 woff2 (~24 KB each, SIL OFL) and
                                       ; links clogem/fonts/tamil.css; :system
                                       ; ships no font bytes at all
+         :code-font nil               ; nil (default) uses --fontMono ("Cascadia Code",
+                                      ; "Cascadia Mono", ui-monospace, ...). Set here
+                                      ; or under :highlight :code-font (:theme wins if
+                                      ; both are set). Uncomment any form below:
+                                      ; ;; 1. System / installed font name or CSS stack:
+                                      ; ;; :code-font "Fira Code"
+                                      ; ;; 2. Self-hosted local .woff2 (fingerprinted & CSP 'self'):
+                                      ; ;; :code-font {:family    "Fira Code"
+                                      ; ;;             :src       "assets/fonts/FiraCode-VF.woff2"
+                                      ; ;;             :weight    "300 700"
+                                      ; ;;             :ligatures true}
+                                      ; ;; 3. External CDN stylesheet:
+                                      ; ;; :code-font {:family     "Fira Code"
+                                      ; ;;             :stylesheet "https://cdn.jsdelivr.net/npm/firacode@6.2.0/distr/fira_code.css"
+                                      ; ;;             :ligatures  true}
          :html-modules {}             ; vdoing's htmlModules (Phase 4 Task E1b): trusted
                                       ; raw HTML, injected as written — never escaped.
                                       ; Each slot is a string, or a map by language
@@ -511,6 +526,18 @@
              ;; Optional fallback Chroma lexer (e.g. "clojure" or "text") for
              ;; bare ``` fences that omit a language tag. Default: nil (unstyled).
              ;; :default-lang "clojure"
+
+             ;; Optional monospace font override for code blocks & inline code
+             ;; (default nil -> "Cascadia Code", "Cascadia Mono", ui-monospace, ...;
+             ;; also accepted under :theme :code-font, which wins if both are set):
+             ;; :code-font "Fira Code"
+             ;; :code-font {:family    "Fira Code"
+             ;;             :src       "assets/fonts/FiraCode-VF.woff2"
+             ;;             :weight    "300 700"
+             ;;             :ligatures true}
+             ;; :code-font {:family     "Fira Code"
+             ;;             :stylesheet "https://cdn.jsdelivr.net/npm/firacode@6.2.0/distr/fira_code.css"
+             ;;             :ligatures  true}
              }
  ;; Fences: ```clojure, ```clj, ```edn — a lexer's name, alias or file
  ;; extension. ```js{1,3-5} or ```js {2} highlights lines. An unknown

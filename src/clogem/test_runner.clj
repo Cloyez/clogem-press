@@ -65,6 +65,7 @@
     clogem.showcase-test
     clogem.static-pages-test
     clogem.themes-test
+    clogem.code-font-test
     clogem.plugins-test
     clogem.starter-test])
 

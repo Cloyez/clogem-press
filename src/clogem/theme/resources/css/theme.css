@@ -35,6 +35,7 @@
   --fontCjkSansHant: "Source Han Sans TC", "Source Han Sans TW", "Source Han Sans HK", "Noto Sans TC", "Noto Sans CJK TC", "思源黑體", "Source Han Sans SC", "Noto Sans SC", "Noto Sans CJK SC", "PingFang TC", "Microsoft JhengHei", sans-serif;
   --fontCjkSerifHans: "Source Han Serif SC", "Source Han Serif CN", "Noto Serif SC", "Noto Serif CJK SC", "思源宋体", "Source Han Serif TC", "Source Han Serif TW", "Source Han Serif HK", "Noto Serif TC", "Noto Serif CJK TC", "思源宋體", serif;
   --fontCjkSerifHant: "Source Han Serif TC", "Source Han Serif TW", "Source Han Serif HK", "Noto Serif TC", "Noto Serif CJK TC", "思源宋體", "Source Han Serif SC", "Source Han Serif CN", "Noto Serif SC", "Noto Serif CJK SC", "思源宋体", serif;
+  --fontMono: "Cascadia Code", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Source Han Sans SC", "Source Han Sans TC", "Noto Sans Mono CJK SC", monospace;
 }
 
 .theme-mode-read {
@@ -451,12 +452,15 @@ pre.clogem-code.is-wrap.line-numbers .line::before { text-indent: 0; }
 }
 .clogem-copy:hover { border-color: var(--codeLineNumber); }
 .clogem-copy.is-copied { color: var(--codeColor); }
-code, pre, kbd, samp { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; }
+code, pre, kbd, samp, code *, kbd *, samp * { font-family: var(--codeFont, var(--fontMono)); }
 code { font-size: 0.9em; }
 :not(pre) > code { background: var(--customBlockBg); padding: 0.1em 0.35em; border-radius: 3px; }
 
 table { border-collapse: collapse; display: block; overflow-x: auto; max-width: 100%; }
 th, td { border: 1px solid var(--borderColor); padding: 0.4rem 0.7rem; }
+th { white-space: nowrap; }
+td { min-width: 7em; }
+th:first-child, td:first-child { min-width: 9.75em; }
 
 blockquote {
   margin: 1rem 0; padding: 0.1rem 1rem; border-left: 3px solid var(--borderColor);

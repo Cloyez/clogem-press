@@ -78,7 +78,7 @@
   the provider in `defaults` off; this map keeps the shipped values."
   {:provider :chroma :line-numbers true :copy-button true
    :style "github" :dark-style "github-dark"
-   :wrap-lines false :default-lang nil})
+   :wrap-lines false :default-lang nil :code-font nil})
 
 (def markdown-defaults
   "Built-in `:markdown` options — 100% backward-compatible with CommonMark +
@@ -128,6 +128,7 @@
              :sidebar-depth 2            ; TOC depth: h2–h3 (front matter `sidebarDepth` overrides)
              :per-page 10                ; homepage / category / tag pagination
              :fonts {:tamil :system}     ; :system | :self-hosted (§6.9, D-P3-12)
+             :code-font nil              ; optional monospace code font (string or {:family :src :stylesheet :ligatures ...})
              ;; P4-B2b: the page chrome (`check-page-chrome!`)
              :sidebar-collapsed false :right-menu-bar true :page-button true
              :content-bg-style nil :back-to-top true
@@ -806,7 +807,7 @@
                            ;; Phase 4 Task F (§11.3 item 15): `check-static-dir!`
                            :static-dir :ok}
    [:theme]               {:default-mode :ok :page-style :ok :sidebar-open :ok :sidebar-depth :ok
-                           :per-page :ok :fonts :ok
+                           :per-page :ok :fonts :ok :code-font :ok
                            ;; Multi-theme preset & custom-themes system (`clogem.themes`)
                            :preset :ok :presets :ok :custom-themes :ok
                            ;; Phase 4 Task E1b (check-html-modules!)
@@ -823,6 +824,9 @@
                            ;; Release 0.3.0: vdoing's prevLinks / nextLinks
                            :prev-links :ok :next-links :ok}
    [:theme :fonts]        {:tamil :ok}
+   [:theme :code-font]    {:family :ok :src :ok :stylesheet :ok :ligatures :ok
+                           :weight :ok :style :ok :fallback :ok}
+   [:theme :code-font :src :*] {:path :ok :url :ok :weight :ok :style :ok :format :ok}
    ;; Multi-theme custom themes (`check-items!`); `:label` and `:desc` may be
    ;; strings or per-language user maps and are not walked
    [:theme :custom-themes :*] {:id :ok :label :ok :desc :ok :swatch :ok :surface :ok :css :ok}
@@ -843,7 +847,10 @@
                            :page-t :ok :page-b :ok :page-t-show-mode :ok :page-b-show-mode :ok
                            :window-lb :ok :window-rb :ok}
    [:highlight]           {:provider :ok :line-numbers :ok :copy-button :ok :style :ok :dark-style :ok
-                           :wrap-lines :ok :default-lang :ok}
+                           :wrap-lines :ok :default-lang :ok :code-font :ok}
+   [:highlight :code-font] {:family :ok :src :ok :stylesheet :ok :ligatures :ok
+                            :weight :ok :style :ok :fallback :ok}
+   [:highlight :code-font :src :*] {:path :ok :url :ok :weight :ok :style :ok :format :ok}
    [:markdown]            {:autolinks :ok :github-alerts :ok :subscript :ok :superscript :ok
                            :highlight :ok :smart-punctuation :ok :breaks :ok :indent-first-line :ok
                            :math :ok}
@@ -1054,6 +1061,8 @@
     (= :static-pages (first path)) "static-pages item"
     (= [:theme :social :icons] (vec (take 3 path))) "social link"
     (= [:theme :custom-themes] (vec (take 2 path))) "custom theme"
+    (or (= [:theme :code-font :src] (vec (take 3 path)))
+        (= [:highlight :code-font :src] (vec (take 3 path)))) "code-font :src entry"
     (= [:langs :locales] (vec (take 2 path))) "locale"
     :else (str/join " " (map #(if (keyword? %) (name %) (str %)) path))))
 
@@ -1143,6 +1152,12 @@
      (= [:static-pages] path) (check-items! m path [:static-pages :*] nil)
      (= [:theme :social :icons] path) (check-items! m path [:theme :social :icons :*] nil)
      (= [:theme :custom-themes] path) (check-items! m path [:theme :custom-themes :*] nil)
+     (or (= [:theme :code-font :src] path)
+         (= [:highlight :code-font :src] path))
+     (cond
+       (map? m)        (check-items! [m] path (conj path :*) nil)
+       (sequential? m) (check-items! m path (conj path :*) nil)
+       :else           nil)
      (= [:site :author] path) (check-author! m path)
      (map? m)
      (if-let [known (entry-for path)]

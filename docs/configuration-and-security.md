@@ -162,7 +162,8 @@ Use `:static-pages` in `site.edn` to mount standalone HTML documents (such as a 
   - `:theme :last-updated true` — git commit calendar date (`yyyy-mm-dd`) via a single `git log` pass (requires full history in CI: `actions/checkout` with `fetch-depth: 0`; shallow clones warn and omit dates).
   - `:theme :update-bar {:show-to-article true :more-article nil}` — 3 newest articles + *More →* footer block.
   - Front matter `pageClass` — appends validated CSS class names to `<body>`.
-- **Chroma syntax highlighting (`:highlight`):** Enabled by default (`:provider :chroma`, `:style "github"`, `:dark-style "github-dark"`, `:line-numbers true`, `:copy-button true`). Supports fence ranges (`` ```clojure{1,3-5} ``) and per-block `:no-line-numbers` / `:line-numbers`. Line numbers are pure CSS counters (never copied or indexed). Disable with `--no-highlight` or `:highlight {:provider :none}`.
+- **Chroma syntax highlighting & configurable code font (`:highlight` / `:theme :code-font`):** Highlighting is enabled by default (`:provider :chroma`, `:style "github"`, `:dark-style "github-dark"`, `:line-numbers true`, `:copy-button true`), supporting fence ranges (`` ```clojure{1,3-5} ``) and per-block `:no-line-numbers` / `:line-numbers` with pure CSS-counter line numbers (never copied or indexed). Disable with `--no-highlight` or `:highlight {:provider :none}`.
+  - **Default & custom monospace font (`:code-font`):** Code blocks, inline `code`, `kbd`, `samp`, and inner Chroma token spans across all 10 locales and all 7 theme presets default to `--fontMono` (`"Cascadia Code", "Cascadia Mono", ui-monospace, ...`) with zero extra CSS or font bytes shipped. Set `:code-font` under `:theme` or `:highlight` (`:theme :code-font` wins if both are set) to a font name/stack string (`"Fira Code"`) or a map (`{:family "Fira Code" :src "assets/fonts/FiraCode-VF.woff2" :weight "300 700" :ligatures true}` or `:stylesheet "https://..."`). Local `:src` font files are validated inside `site-dir`, exported under `clogem/fonts/code/`, and fingerprinted in external `clogem/css/code-font.css?v=<sha8>` with zero inline `<style>` tags.
 - **Pagefind & cross-language search (`:search`):** `:search {:provider :pagefind}` indexes `<article data-pagefind-body>` into per-language WASM chunks. Adding `:cross-language true` places an opt-in *Search all languages* checkbox inside the search modal (`localStorage['clogem-search-all']`), lazily merging other active languages' indexes via `pagefind.mergeIndex` (`indexWeight: 0.001`) with a language filter dropdown.
 
 ---
@@ -227,7 +228,8 @@ Add directives only for the optional features your site enables:
 
 | Feature / Option | Additional CSP Directives Required |
 | --- | --- |
-| **Baseline theme + Chroma copy button** | `default-src 'self'; script-src 'self' 'sha256-aykGrfu05czJ6oIj+Xn+Qrjxa7JG8hF3RGl0W0liGmw='; style-src 'self'; img-src 'self'; font-src 'self'` |
+| **Baseline theme + Chroma copy button** (incl. self-hosted `:code-font {:src "assets/fonts/..."}`) | `default-src 'self'; script-src 'self' 'sha256-aykGrfu05czJ6oIj+Xn+Qrjxa7JG8hF3RGl0W0liGmw='; style-src 'self'; img-src 'self'; font-src 'self'` |
+| **External CDN `:code-font`** (`:stylesheet "https://..."` / remote `:src`) | Add the CDN origin to `style-src` (for `:stylesheet`) and `font-src` |
 | **Pagefind search** (`:search {:provider :pagefind}`, incl. `:cross-language true`) | `script-src 'wasm-unsafe-eval'`; `worker-src 'self'`; `connect-src 'self'` |
 | **giscus comments** (`:comments {:provider :giscus}`) | `script-src https://giscus.app`; `frame-src https://giscus.app`; `style-src https://giscus.app` *(client.js injects `default.css` into `<head>`)* |
 | **Immediate bare-URL language redirect** (`:i18n {:preference :redirect}`) | Adds a second per-page inline redirect `<script>` in `<head>` (requires its SHA-256 hash or `'unsafe-inline'`; default `:banner` adds none) |

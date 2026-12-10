@@ -660,3 +660,201 @@ test('plugins/zoom opens lightbox on content images, excludes .no-zoom and linke
   );
   await plainPage.close();
 });
+
+test('Chroma token spans on zh-Hans, zh-Hant, and Tamil pages use Cascadia Code monospace stack and honor configurable :code-font', async ({ t }) => {
+  // 1. Verify zh-Hant and Tamil Chroma-highlighted code blocks on the built demo site
+  for (const [rel, expectLang] of [
+    ['zh-Hant/pages/e19a7c/index.html', 'zh-Hant'],
+    ['ta/pages/e19a7c/index.html', 'ta'],
+  ]) {
+    const demoPage = await t.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+    await demoPage.goto(t.url(rel), { waitUntil: 'load' });
+    const info = await demoPage.evaluate(() => {
+      const span = document.querySelector('pre.clogem-code.chroma code .cl span');
+      return {
+        htmlLang: document.documentElement.lang,
+        hasSpan: !!span,
+        fontFamily: span ? getComputedStyle(span).fontFamily : '',
+      };
+    });
+    t.check(info.htmlLang === expectLang, `${rel}: <html lang> is ${expectLang} (got ${info.htmlLang})`);
+    t.check(
+      info.hasSpan &&
+        /^"?Cascadia Code"?\b/.test(info.fontFamily) &&
+        !/^(?:"?Source Han Sans|"?Segoe UI|"?Noto Sans Tamil)/i.test(info.fontFamily),
+      `${rel}: inner Chroma token span uses Cascadia Code stack (${info.fontFamily})`
+    );
+    await demoPage.close();
+  }
+
+  // 2. Build a dedicated zh-Hans site with Chroma highlighting (default stack + configurable :code-font)
+  const runSiteBuild = (siteDir) =>
+    new Promise((resolve) => {
+      let out = '';
+      const child = spawn(
+        'bb',
+        ['--config', path.join(repo, 'bb.edn'), 'build', '--no-search', '--no-write'],
+        { cwd: siteDir, env: process.env }
+      );
+      child.stdout.on('data', (d) => { out += d; });
+      child.stderr.on('data', (d) => { out += d; });
+      child.on('error', (e) => resolve({ code: -1, out: e.message, missing: e.code === 'ENOENT' }));
+      child.on('close', (code) => resolve({ code, out }));
+    });
+
+  const zhMd = `---
+title: 中文代码高亮字体测试
+date: "2026-04-01"
+permalink: /pages/zhcf01/
+---
+
+这是一段中文散文段落，并包含 \`inline-code\` 与按键 <kbd><span>Ctrl</span></kbd>。
+
+| 对比维度 | 高斯核密度估计 | 直方图分箱法 | 自适应局部平滑 |
+| --- | --- | --- | --- |
+| 默认带宽规则 | 采用 Silverman 经验法则自动估计平滑窗口宽度并保持连续可微性 | 依赖固定箱宽与起始锚点位置，对离散跳变较为敏感 | 根据局部样本稠密度动态伸缩邻域半径 |
+| 多峰分布敏感度 | 当分布存在多个紧邻峰值时单全局带宽可能产生过度平滑现象 | 箱宽过大会吞并次峰，箱宽过小则引入高频采样噪声 | 在高密度峰区自动收窄带宽以保留多峰细节 |
+| 边界与数值稳定性 | 在有界支撑集边缘存在轻微核质量泄漏，但数值积分非常稳定 | 边界截断自然无越界质量，但导数处处不连续 | 稀疏尾部需设置最小带宽下界以防止方差膨胀 |
+
+\`\`\`clojure
+(defn 计算总和 [列表]
+  (reduce + 0 列表))
+\`\`\`
+`;
+
+  const tmpRoot = await mkdtemp(path.join(os.tmpdir(), 'clogem-code-font-e2e-'));
+  try {
+    // 2a. Default :code-font nil across presets on <html lang="zh-Hans">
+    const defaultSite = path.join(tmpRoot, 'default-site');
+    await mkdir(path.join(defaultSite, 'content', '01.Guide'), { recursive: true });
+    await writeFile(
+      path.join(defaultSite, 'site.edn'),
+      `{:site {:title "代码字体默认栈" :url "https://example.org"}
+ :langs {:default :zh-Hans :enabled [:zh-Hans :en]}
+ :theme {:presets :all}
+ :search {:provider :none}
+ :highlight {:provider :chroma}}
+`,
+      'utf8'
+    );
+    await writeFile(path.join(defaultSite, 'content', '01.Guide', '01.code.zh-Hans.md'), zhMd, 'utf8');
+
+    const defRes = await runSiteBuild(defaultSite);
+    if (defRes.missing) {
+      console.log('  skip: bb is not on PATH');
+      return;
+    }
+    t.check(defRes.code === 0, `zh-Hans default code-font build exited ${defRes.code}: ${defRes.out.slice(-400)}`);
+    if (defRes.code === 0) {
+      for (const presetQuery of ['', '?theme=gazette', '?theme=monograph']) {
+        const p = await t.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+        await mountDist(p, t, path.join(defaultSite, 'dist'));
+        await p.goto(new URL(`pages/zhcf01/${presetQuery}`, t.baseURL).href, { waitUntil: 'load' });
+        const styles = await p.evaluate(() => {
+          const tokenSpan = document.querySelector('pre.clogem-code.chroma code .cl span');
+          const kbdSpan = document.querySelector('.clogem-content kbd span');
+          const proseP = document.querySelector('.clogem-content p');
+          const switcherSpan = document.querySelector('.clogem-langs [lang="zh-Hans"]');
+          const labelTd = [...document.querySelectorAll('.clogem-content table tbody td:first-child')].pop();
+          const tdRect = labelTd ? labelTd.getBoundingClientRect() : null;
+          let lineCount = 0;
+          if (labelTd) {
+            const range = document.createRange();
+            range.selectNodeContents(labelTd);
+            lineCount = range.getClientRects().length;
+          }
+          return {
+            htmlLang: document.documentElement.lang,
+            tokenFont: tokenSpan ? getComputedStyle(tokenSpan).fontFamily : '',
+            kbdSpanFont: kbdSpan ? getComputedStyle(kbdSpan).fontFamily : '',
+            proseFont: proseP ? getComputedStyle(proseP).fontFamily : '',
+            switcherFont: switcherSpan ? getComputedStyle(switcherSpan).fontFamily : '',
+            firstColWidth: tdRect ? tdRect.width : 0,
+            firstColLines: lineCount,
+          };
+        });
+        t.check(styles.htmlLang === 'zh-Hans', `zh-Hans${presetQuery}: <html lang="zh-Hans">`);
+        t.check(
+          styles.firstColWidth >= 150 && styles.firstColLines === 1,
+          `zh-Hans${presetQuery}: 8-char CJK table first-column label stays on 1 line (width=${styles.firstColWidth.toFixed(1)}px, lines=${styles.firstColLines})`
+        );
+        t.check(
+          /^"?Cascadia Code"?\b/.test(styles.tokenFont) &&
+            !/^(?:"?Source Han|"?Segoe UI)/i.test(styles.tokenFont),
+          `zh-Hans${presetQuery}: Chroma tokenSpan fontFamily begins with Cascadia Code (${styles.tokenFont})`
+        );
+        t.check(
+          /^"?Cascadia Code"?\b/.test(styles.kbdSpanFont),
+          `zh-Hans${presetQuery}: nested <kbd><span> fontFamily begins with Cascadia Code (${styles.kbdSpanFont})`
+        );
+        t.check(
+          Boolean(styles.proseFont) &&
+            !/^"?Cascadia Code"?\b/.test(styles.proseFont) &&
+            /Source Han/i.test(styles.proseFont),
+          `zh-Hans${presetQuery}: prose paragraph keeps CJK body font stack (${styles.proseFont})`
+        );
+        t.check(
+          Boolean(styles.switcherFont) &&
+            !/^"?Cascadia Code"?\b/.test(styles.switcherFont) &&
+            /Source Han/i.test(styles.switcherFont),
+          `zh-Hans${presetQuery}: navbar language switcher <span lang="zh-Hans"> keeps CJK font stack (${styles.switcherFont})`
+        );
+        await p.close();
+      }
+    }
+
+    // 2b. Configurable self-hosted :code-font {:family "Fira Code" :src ... :ligatures true} on <html lang="zh-Hans">
+    const customSite = path.join(tmpRoot, 'custom-site');
+    await mkdir(path.join(customSite, 'content', '01.Guide'), { recursive: true });
+    await mkdir(path.join(customSite, 'assets', 'fonts'), { recursive: true });
+    await cp(
+      path.join(repo, 'src', 'clogem', 'theme', 'resources', 'fonts', 'noto-sans-tamil-400.woff2'),
+      path.join(customSite, 'assets', 'fonts', 'FiraCode-Regular.woff2')
+    );
+    await writeFile(
+      path.join(customSite, 'site.edn'),
+      `{:site {:title "自定义代码字体" :url "https://example.org"}
+ :langs {:default :zh-Hans :enabled [:zh-Hans]}
+ :theme {:preset :monograph
+         :code-font {:family "Fira Code"
+                     :src "assets/fonts/FiraCode-Regular.woff2"
+                     :ligatures true}}
+ :search {:provider :none}
+ :highlight {:provider :chroma}}
+`,
+      'utf8'
+    );
+    await writeFile(path.join(customSite, 'content', '01.Guide', '01.code.zh-Hans.md'), zhMd, 'utf8');
+
+    const custRes = await runSiteBuild(customSite);
+    t.check(custRes.code === 0, `zh-Hans custom :code-font build exited ${custRes.code}: ${custRes.out.slice(-400)}`);
+    if (custRes.code === 0) {
+      const requested = [];
+      const p = await t.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+      await mountDist(p, t, path.join(customSite, 'dist'), requested);
+      await p.goto(new URL('pages/zhcf01/', t.baseURL).href, { waitUntil: 'load' });
+      const customStyles = await p.evaluate(() => {
+        const tokenSpan = document.querySelector('pre.clogem-code.chroma code .cl span');
+        return {
+          tokenFont: tokenSpan ? getComputedStyle(tokenSpan).fontFamily : '',
+          ligatures: tokenSpan ? getComputedStyle(tokenSpan).fontVariantLigatures : '',
+        };
+      });
+      t.check(
+        /^"?Fira Code"?\b/.test(customStyles.tokenFont),
+        `zh-Hans custom :code-font: Chroma tokenSpan fontFamily begins with Fira Code (${customStyles.tokenFont})`
+      );
+      t.check(
+        customStyles.ligatures === 'contextual',
+        `zh-Hans custom :code-font (:ligatures true on monograph): fontVariantLigatures is contextual (${customStyles.ligatures})`
+      );
+      t.check(
+        requested.some((u) => u === '/clogem/css/code-font.css'),
+        `zh-Hans custom :code-font loaded /clogem/css/code-font.css (${JSON.stringify(requested)})`
+      );
+      await p.close();
+    }
+  } finally {
+    await rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
+  }
+});

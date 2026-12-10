@@ -8,6 +8,7 @@
   (:require [babashka.cli :as bcli]
             [babashka.fs :as fs]
             [clojure.string :as str]
+            [clogem.code-font :as code-font]
             [clogem.config :as config]
             [clogem.diag :as diag]
             [clogem.frontmatter :as fm]
@@ -99,6 +100,7 @@
                    :site-files (pages/site-files cfg))]
       (static-pages/check! cfg m)
       (themes/check! cfg)
+      (code-font/check! cfg)
       m)))
 
 (defn- fill-plan

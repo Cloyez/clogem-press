@@ -36,6 +36,7 @@
             [cheshire.core :as json]
             [clojure.string :as str]
             [clogem.assets :as assets]
+            [clogem.code-font :as code-font]
             [clogem.config :as config]
             [clogem.diag :as diag]
             [clogem.i18n :as i18n]
@@ -849,7 +850,8 @@
   [cfg & [{:keys [reload-code?]}]]
   (let [{sp-dirs :dirs sp-files :files} (static-pages/watch-targets cfg)
         {pl-dirs :dirs pl-files :files} (plugins/watch-paths cfg)
-        ct-files (themes/watch-files cfg)]
+        ct-files (themes/watch-files cfg)
+        cf-files (code-font/watch-files cfg)]
     (->> (concat [(config/content-dir cfg) (config/assets-dir cfg) (config/strings-dir cfg)
                   (fs/path (config/site-dir cfg) "overrides")
                   ;; §11.3 item 15: only when it is on (nil otherwise)
@@ -861,7 +863,8 @@
                  sp-files
                  pl-dirs
                  pl-files
-                 ct-files)
+                 ct-files
+                 cf-files)
          (remove nil?)
          (filter fs/exists?)
          vec)))
@@ -905,7 +908,8 @@
                   (try (norm (fs/real-path lf)) (catch Exception _ nil)))
         {sp-dirs :dirs sp-files :files} (static-pages/watch-targets cfg)
         {pl-dirs :dirs pl-files :files} (plugins/watch-paths cfg)
-        ct-files (themes/watch-files cfg)]
+        ct-files (themes/watch-files cfg)
+        cf-files (code-font/watch-files cfg)]
     (merge-specs
      (concat
       (for [p (concat [(config/content-dir cfg) (config/assets-dir cfg) (config/strings-dir cfg)
@@ -919,7 +923,7 @@
       (when target [{:path (norm (fs/parent target)) :recursive? false :only #{target}}])
       (when lf [{:path (norm (fs/parent lf)) :recursive? false :only #{lf}}])
       (when ltarget [{:path (norm (fs/parent ltarget)) :recursive? false :only #{ltarget}}])
-      (for [f (concat sp-files pl-files ct-files) :let [nf (norm f)]]
+      (for [f (concat sp-files pl-files ct-files cf-files) :let [nf (norm f)]]
         {:path (norm (fs/parent nf)) :recursive? false :only #{nf}})
       (when-let [t (theme-dir reload-code?)] [{:path (norm t) :recursive? true}])))))
 

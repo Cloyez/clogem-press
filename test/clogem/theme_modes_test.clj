@@ -242,12 +242,15 @@ console.log(JSON.stringify([
         ;; P4-B2a.1: the boxes lose their shadow (page_style_test), not `*`:
         ;; a highlighted code line keeps its inset bar
         (is (not (str/includes? print "*, *::before, *::after { box-shadow")) "no blanket shadow rule in print")))
-    (testing "language font rules are zero-specificity, so code keeps its monospace stack"
+    (testing "language font rules are zero-specificity, and code + inner token spans keep monospace"
       (is (str/includes? css ":where(:lang(ta))"))
       (is (str/includes? css ":where(:lang(zh-Hans))"))
       (is (str/includes? css ":where(:lang(zh-Hant))"))
       (is (empty? (re-seq #"(?m)^\s*:lang\(" css)) "no bare :lang() rule")
-      (is (re-find #"code, pre, kbd, samp \{ font-family: ui-monospace" css)))
+      (is (str/starts-with? ((cp/palette css :light) "--fontMono")
+                            "\"Cascadia Code\", \"Cascadia Mono\", ui-monospace"))
+      (is (= "var(--codeFont, var(--fontMono))"
+             ((cp/rule css "code, pre, kbd, samp, code *, kbd *, samp *") "font-family"))))
     (testing "the selectors are unqualified"
       (is (not (str/includes? css "body.theme-"))))))
 

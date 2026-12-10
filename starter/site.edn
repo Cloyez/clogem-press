@@ -39,7 +39,18 @@
  :search    {:provider       :pagefind
              :cross-language true}
 
- :highlight {:provider :chroma}
+ :highlight {:provider :chroma
+             ;; Default code font stack is "Cascadia Code", "Cascadia Mono", ui-monospace, ...
+             ;; Uncomment one of the :code-font examples below (or place under :theme) to customize:
+             ;; :code-font "Fira Code"
+             ;; :code-font {:family    "Fira Code"
+             ;;             :src       "assets/fonts/FiraCode-VF.woff2"
+             ;;             :weight    "300 700"
+             ;;             :ligatures true}
+             ;; :code-font {:family     "Fira Code"
+             ;;             :stylesheet "https://cdn.jsdelivr.net/npm/firacode@6.2.0/distr/fira_code.css"
+             ;;             :ligatures  true}
+             }
 
  :markdown  {:math {:provider :katex}}
 

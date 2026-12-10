@@ -48,7 +48,7 @@
   transform: translate(-50%, -3px);
   z-index: 30;
   padding: 0.2rem 0.5rem;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-family: var(--codeFont, var(--fontMono));
   font-size: 0.72rem;
   font-weight: 500;
   line-height: 1.3;

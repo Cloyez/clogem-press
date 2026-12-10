@@ -25,6 +25,7 @@
   (:require [babashka.fs :as fs]
             [clojure.java.io :as io]
             [clojure.string :as str]
+            [clogem.code-font :as code-font]
             [clogem.config :as config]
             [clogem.highlight :as highlight]
             [clogem.math :as math]
@@ -139,6 +140,11 @@
   "§11.3 item 10: the token colours, generated from the Chroma styles."
   "css/highlight.css")
 
+(def code-font-css
+  "Generated `@font-face`, `--codeFont`, and ligature stylesheet when
+  `:theme :code-font` or `:highlight :code-font` is configured."
+  "css/code-font.css")
+
 (defn- override-or
   "Return the site's `<site>/overrides/<rel>` bytes when present and safe,
   else invoke `fallback-fn` to produce the built-in bytes."
@@ -177,7 +183,13 @@
             (get-in cfg [:clogem/math :files math/katex-css])
             (assoc math/katex-css
                    (rewrite-css-bytes (get-in cfg [:clogem/math :files math/katex-css])
-                                      math/katex-css v-of)))
+                                      math/katex-css v-of))
+
+            (code-font/css-bytes cfg)
+            (assoc code-font-css
+                   (rewrite-css-bytes (override-or cfg code-font-css
+                                                   #(code-font/css-bytes cfg))
+                                      code-font-css v-of)))
           (themes/custom-css-files cfg)))
 
 (defn files
@@ -203,12 +215,15 @@
           math-plain (for [[rel bs] (get-in cfg [:clogem/math :files])
                            :when (not (str/ends-with? rel ".css"))]
                        [rel bs])
-          ;; non-CSS files first (including `icons.svg` and KaTeX .woff2/.js):
-          ;; a stylesheet's url()s name them
+          code-font-plain (for [{:keys [asset-rel source-path]} (code-font/font-files cfg)]
+                            [asset-rel (raw-bytes source-path)])
+          ;; non-CSS files first (including `icons.svg`, KaTeX .woff2/.js, and
+          ;; local `:code-font` font files): a stylesheet's url()s name them
           plain (-> (into (sorted-map)
                           (for [[rel p] raw :when (not (str/ends-with? rel ".css"))]
                             [rel (override-or cfg rel #(raw-bytes p))]))
                     (into math-plain)
+                    (into code-font-plain)
                     (assoc "icons.svg"
                            (override-or cfg "icons.svg"
                                         #(.getBytes ^String (sprite/sprite (sprite/brands-in-use cfg)) "UTF-8"))))

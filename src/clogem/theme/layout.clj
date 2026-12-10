@@ -15,6 +15,7 @@
             [clojure.string :as str]
             [hiccup2.core :as h]
             [clogem.assets :as assets]
+            [clogem.code-font :as code-font]
             [clogem.config :as config]
             [clogem.diag :as diag]
             [clogem.highlight :as highlight]
@@ -1410,6 +1411,11 @@
         (cons [:link {:rel "stylesheet" :href (asset-href ctx "css/themes.css")}]
               (for [{:keys [asset-rel]} (themes/custom-css-files cfg)]
                 [:link {:rel "stylesheet" :href (asset-href ctx asset-rel)}])))
+      ;; Configurable `:code-font` external stylesheet(s) and generated `css/code-font.css`
+      (for [url (code-font/stylesheets cfg)]
+        [:link {:rel "stylesheet" :href (if (str/starts-with? url "/") (markdown/with-base cfg url) url)}])
+      (when (assets/version cfg assets/code-font-css)
+        [:link {:rel "stylesheet" :href (asset-href ctx assets/code-font-css)}])
       ;; Pagefind Component UI assets; omitted completely under `:search {:provider :none}`
       (when (search/enabled? cfg)
         (list

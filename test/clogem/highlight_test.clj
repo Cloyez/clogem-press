@@ -859,7 +859,7 @@
 
 (deftest highlight-config-is-validated-as-warnings
   (is (= {:provider :chroma :line-numbers true :copy-button true :style "github" :dark-style "github-dark"
-          :wrap-lines false :default-lang nil}
+          :wrap-lines false :default-lang nil :code-font nil}
          config/highlight-defaults)
       "on by default (the test runner turns the default off for other fixtures)")
   (doseq [[edn re path expected]
