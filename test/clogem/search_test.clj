@@ -964,7 +964,7 @@
   (if-let [real (System/getenv "CLOGEM_PAGEFIND")]
     (let [site (fs/create-temp-dir {:prefix "clogem-demo"})]
       (try
-        (fs/copy-tree "examples/demo-site" site)
+        (fs/copy-tree "test/examples/demo-site" site)
         (binding [diag/*sink* (atom [])
                   search/*env* {"CLOGEM_PAGEFIND" real}]
           (let [out   (fs/path site "dist")

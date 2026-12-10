@@ -43,7 +43,7 @@ function run(cmd, args, opts) {
 
 async function build() {
   const site = await mkdtemp(path.join(os.tmpdir(), 'clogem-e1b-'));
-  await cp(path.join(repo, 'examples', 'demo-site'), site, {
+  await cp(path.join(repo, 'test', 'examples', 'demo-site'), site, {
     recursive: true, filter: (src) => !src.split(path.sep).includes('dist'),
   });
   const edn = await readFile(path.join(site, 'site.edn'), 'utf8');

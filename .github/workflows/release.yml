@@ -2,8 +2,8 @@
 #
 # Release engineering workflow (DESIGN.md §8 Phase 5, D-14):
 #   1. Verifies the vX.Y.Z tag matches src/clogem/version.edn (`X.Y.Z`).
-#   2. Runs the full test suite and read-only builds of `examples/demo-site`,
-#      `doc/`, and `starter/`.
+#   2. Runs the full test suite and read-only builds of `test/examples/demo-site`,
+#      `docs/`, and `starter/`.
 #   3. Packages pinned `clogem-starter` release archives + `SHA256SUMS.txt`.
 #   4. Extracts the X.Y.Z section from CHANGELOG.md and creates/refreshes the
 #      GitHub Release idempotently with starter assets attached.
@@ -143,7 +143,7 @@ jobs:
       - name: Fetch Pagefind and export CLOGEM_PAGEFIND
         run: |
           set -euo pipefail
-          bin=$(bb fetch-tool --site-dir examples/demo-site | tail -n 1)
+          bin=$(bb fetch-tool --site-dir test/examples/demo-site | tail -n 1)
           test -x "$bin"
           "$bin" --version
           echo "CLOGEM_PAGEFIND=$bin" >> "$GITHUB_ENV"
@@ -151,7 +151,7 @@ jobs:
       - name: Fetch Chroma and export CLOGEM_CHROMA
         run: |
           set -euo pipefail
-          bin=$(bb fetch-tool --site-dir examples/demo-site --tool chroma | tail -n 1)
+          bin=$(bb fetch-tool --site-dir test/examples/demo-site --tool chroma | tail -n 1)
           test -x "$bin"
           "$bin" --version
           echo "CLOGEM_CHROMA=$bin" >> "$GITHUB_ENV"
@@ -159,14 +159,14 @@ jobs:
       - name: Fetch the fswatcher pod and export CLOGEM_FSWATCHER
         run: |
           set -euo pipefail
-          bin=$(bb fetch-tool --site-dir examples/demo-site --tool fswatcher | tail -n 1)
+          bin=$(bb fetch-tool --site-dir test/examples/demo-site --tool fswatcher | tail -n 1)
           test -x "$bin"
           echo "CLOGEM_FSWATCHER=$bin" >> "$GITHUB_ENV"
 
       - name: Fetch KaTeX and export CLOGEM_KATEX
         run: |
           set -euo pipefail
-          bin=$(bb fetch-tool --site-dir examples/demo-site --tool katex | tail -n 1)
+          bin=$(bb fetch-tool --site-dir test/examples/demo-site --tool katex | tail -n 1)
           test -d "$bin"
           test -f "$bin/katex.min.js"
           echo "CLOGEM_KATEX=$bin" >> "$GITHUB_ENV"
@@ -180,10 +180,23 @@ jobs:
         run: bb test
 
       - name: Build demo site (read-only)
-        run: bb build --site-dir examples/demo-site --no-write
+        run: bb build --site-dir test/examples/demo-site --no-write
 
       - name: Build documentation site (read-only)
-        run: bb build --site-dir doc --no-write
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/clogem-docs-site
+          mkdir -p /tmp/clogem-docs-site/content
+          for item in docs/*; do
+            name="$(basename "$item")"
+            case "$name" in
+              *.edn|public) cp -R "$item" "/tmp/clogem-docs-site/$name" ;;
+              *)            cp -R "$item" "/tmp/clogem-docs-site/content/$name" ;;
+            esac
+          done
+          bb doctor --site-dir /tmp/clogem-docs-site
+          bb build --site-dir /tmp/clogem-docs-site --no-write
+          rm -rf /tmp/clogem-docs-site
 
       - name: Validate and build starter template (read-only)
         run: |

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
 //
 // Auto-start helper for `@playwright/test`'s `webServer`:
-//   1. Ensures `examples/demo-site/dist/index.html` exists (building the demo
+//   1. Ensures `test/examples/demo-site/dist/index.html` exists (building the demo
 //      site with `--no-write` if missing, so a fresh checkout works out of the
 //      box without dirtying tracked source files).
 //   2. Execs/spawns `bb serve` on `http://127.0.0.1:8000/`.
@@ -18,7 +18,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..');
 const bbConfig = path.join(repo, 'bb.edn');
-const demoSite = path.join(repo, 'examples', 'demo-site');
+const demoSite = path.join(repo, 'test', 'examples', 'demo-site');
 const defaultDist = path.join(demoSite, 'dist');
 const customDist = process.env.CLOGEM_BROWSER_DIST
   ? path.resolve(process.env.CLOGEM_BROWSER_DIST)

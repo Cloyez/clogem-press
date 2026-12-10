@@ -302,7 +302,7 @@ test('non-root --base /clogem-demo/ build and serve', async ({ t }) => {
     if (!process.env.CLOGEM_PAGEFIND) {
       console.log('  skip: the base part needs CLOGEM_PAGEFIND (a real Pagefind index)');
     } else {
-      await cp(path.join(repo, 'examples', 'demo-site'), site, {
+      await cp(path.join(repo, 'test', 'examples', 'demo-site'), site, {
         recursive: true, filter: (src) => !src.split(path.sep).includes('dist'),
       });
       const built = await run('bb', ['--config', path.join(repo, 'bb.edn'), 'build',

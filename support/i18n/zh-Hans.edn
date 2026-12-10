@@ -75,7 +75,7 @@
             [:pre "git clone https://github.com/EchoJustus/clogem-press\ncd my-site\nbb --config ../clogem-press/bb.edn dev      # build, serve on localhost:1888, rebuild on change\nbb --config ../clogem-press/bb.edn build    # write the site to dist/\nbb --config ../clogem-press/bb.edn doctor   # report content problems without building"]
             [:ul
              [[:a "https://github.com/EchoJustus/clogem-press#readme" "README"] "：每个命令和选项、一屏看完的约定，以及主题的设置。"]
-             [[:a "https://github.com/EchoJustus/clogem-press/tree/main/examples/demo-site" "演示网站"] "：一个可以照着复制的完整网站，每次改动时测试都会构建它。"]
+             [[:a "https://github.com/EchoJustus/clogem-press/tree/main/test/examples/demo-site" "演示网站"] "：一个可以照着复制的完整网站，每次改动时测试都会构建它。"]
              [[:a "https://github.com/EchoJustus/clogem-press/blob/main/config.example.edn" "config.example.edn"] "：每项设置及其默认值。"]
              [[:a "https://github.com/EchoJustus/clogem-press/blob/main/DESIGN.md" "DESIGN.md"] "：设计及其背后的理由。"]]]}
 

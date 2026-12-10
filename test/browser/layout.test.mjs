@@ -995,7 +995,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 async function item3RightMenuBar(t) {
   const site = await mkdtemp(path.join(os.tmpdir(), 'clogem-rmb-'));
   try {
-    await cp(path.join(repo, 'examples', 'demo-site'), site, { recursive: true, filter: (src) => !src.split(path.sep).includes('dist') });
+    await cp(path.join(repo, 'test', 'examples', 'demo-site'), site, { recursive: true, filter: (src) => !src.split(path.sep).includes('dist') });
     const edn = await readFile(path.join(site, 'site.edn'), 'utf8');
     t.check(edn.includes(':theme {'), ':right-menu-bar false: the demo has a :theme map');
     await writeFile(path.join(site, 'site.edn'), edn.replace(':theme {', ':theme {:right-menu-bar false '));

@@ -1,16 +1,16 @@
 # Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
 #
-# Dogfooding workflow (DESIGN.md §5.1, §8 Phase 5): builds the user
-# documentation site in `doc/` (non-root `:base "/clogem-press/"`) with
-# clogem-press itself and deploys it to GitHub Project Pages via the
-# artifact flow.
+# Dogfooding workflow (DESIGN.md §5.1, §8 Phase 5): stages the flattened user
+# documentation site in `docs/` (non-root `:base "/clogem-press/"`) into a
+# temporary site tree, builds it with clogem-press itself, and deploys it to
+# GitHub Project Pages via the artifact flow.
 name: Pages
 
 on:
   push:
     branches: [main]
     paths:
-      - 'doc/**'
+      - 'docs/**'
       - 'src/**'
       - 'bb.edn'
       - '.github/workflows/pages.yml'
@@ -33,7 +33,7 @@ jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      # Full history is needed for `:theme {:last-updated true}` in doc/site.edn.
+      # Full history is needed for `:theme {:last-updated true}` in docs/site.edn.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -65,10 +65,25 @@ jobs:
           path: ~/.cache/clogem-press/tools
           key: ${{ steps.pins.outputs.key }}
 
+      - name: Stage flattened docs/ site
+        run: |
+          set -euo pipefail
+          STAGE="$RUNNER_TEMP/clogem-docs-site"
+          rm -rf "$STAGE"
+          mkdir -p "$STAGE/content"
+          for item in docs/*; do
+            name="$(basename "$item")"
+            case "$name" in
+              *.edn|public) cp -R "$item" "$STAGE/$name" ;;
+              *)            cp -R "$item" "$STAGE/content/$name" ;;
+            esac
+          done
+
       - name: Fetch Pagefind and export CLOGEM_PAGEFIND
         run: |
           set -euo pipefail
-          bin=$(bb fetch-tool --site-dir doc | tail -n 1)
+          STAGE="$RUNNER_TEMP/clogem-docs-site"
+          bin=$(bb fetch-tool --site-dir "$STAGE" | tail -n 1)
           test -x "$bin"
           "$bin" --version
           echo "CLOGEM_PAGEFIND=$bin" >> "$GITHUB_ENV"
@@ -76,32 +91,33 @@ jobs:
       - name: Fetch Chroma and export CLOGEM_CHROMA
         run: |
           set -euo pipefail
-          bin=$(bb fetch-tool --site-dir doc --tool chroma | tail -n 1)
+          STAGE="$RUNNER_TEMP/clogem-docs-site"
+          bin=$(bb fetch-tool --site-dir "$STAGE" --tool chroma | tail -n 1)
           test -x "$bin"
           "$bin" --version
           echo "CLOGEM_CHROMA=$bin" >> "$GITHUB_ENV"
 
       - name: Lint documentation site
-        run: bb doctor --site-dir doc
+        run: bb doctor --site-dir "$RUNNER_TEMP/clogem-docs-site"
 
       - name: Build documentation site (read-only)
-        run: bb build --site-dir doc --no-write
+        run: bb build --site-dir "$RUNNER_TEMP/clogem-docs-site" --no-write --out "$PWD/dist-docs"
 
       - name: Verify built documentation output
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
-          test -s doc/dist/index.html                         || fail "missing doc/dist/index.html"
-          test -s doc/dist/404.html                           || fail "missing doc/dist/404.html"
-          test -s doc/dist/sitemap.xml                        || fail "missing doc/dist/sitemap.xml"
-          test -s doc/dist/pagefind/pagefind-component-ui.js  || fail "missing Pagefind bundle in doc/dist"
-          if find doc/dist -type l | grep -q .; then
-            fail "doc/dist/ contains symlinks"
+          test -s dist-docs/index.html                         || fail "missing dist-docs/index.html"
+          test -s dist-docs/404.html                           || fail "missing dist-docs/404.html"
+          test -s dist-docs/sitemap.xml                        || fail "missing dist-docs/sitemap.xml"
+          test -s dist-docs/pagefind/pagefind-component-ui.js  || fail "missing Pagefind bundle in dist-docs"
+          if find dist-docs -type l | grep -q .; then
+            fail "dist-docs/ contains symlinks"
           fi
-          size=$(du -sm doc/dist | cut -f1)
-          echo "doc/dist/ is ${size} MB ($(find doc/dist -name index.html | wc -l) pages)"
+          size=$(du -sm dist-docs | cut -f1)
+          echo "dist-docs/ is ${size} MB ($(find dist-docs -name index.html | wc -l) pages)"
           if [ "$size" -ge 500 ]; then
-            fail "doc/dist/ is ${size} MB, exceeding the 500 MB budget (GitHub Pages caps sites at 1 GB)"
+            fail "dist-docs/ is ${size} MB, exceeding the 500 MB budget (GitHub Pages caps sites at 1 GB)"
           fi
 
       - name: Setup Pages
@@ -110,7 +126,7 @@ jobs:
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
         with:
-          path: doc/dist
+          path: dist-docs
 
   deploy:
     needs: build

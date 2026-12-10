@@ -5,7 +5,7 @@
 // Preserves 100% of the original `run.mjs` harness semantics per test case:
 //   - `t.browser`: Playwright Browser instance
 //   - `t.baseURL`: served site root URL (`http://127.0.0.1:8000/` by default)
-//   - `t.dist`:    built directory path (`examples/demo-site/dist` by default)
+//   - `t.dist`:    built directory path (`test/examples/demo-site/dist` by default)
 //   - `t.pages`:   sorted list of relative `.html` paths under `t.dist`
 //   - `t.url(rel)`: reader-facing URL for `rel` (percent-encoded per segment)
 //   - `t.newPage(opts)`: creates an isolated BrowserContext whose route guard
@@ -23,7 +23,7 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const baseURL = new URL(process.env.CLOGEM_BROWSER_BASE_URL || 'http://127.0.0.1:8000/');
 const dist = path.resolve(
-  process.env.CLOGEM_BROWSER_DIST || path.join(here, '..', '..', 'examples', 'demo-site', 'dist')
+  process.env.CLOGEM_BROWSER_DIST || path.join(here, '..', 'examples', 'demo-site', 'dist')
 );
 
 async function htmlFiles(dir, rel = '') {

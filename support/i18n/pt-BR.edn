@@ -73,7 +73,7 @@
             [:pre "git clone https://github.com/EchoJustus/clogem-press\ncd my-site\nbb --config ../clogem-press/bb.edn dev      # build, serve on localhost:1888, rebuild on change\nbb --config ../clogem-press/bb.edn build    # write the site to dist/\nbb --config ../clogem-press/bb.edn doctor   # report content problems without building"]
             [:ul
              [[:a "https://github.com/EchoJustus/clogem-press#readme" "O README"] ": todas as tarefas e opções, as convenções em uma tela só e as configurações do tema."]
-             [[:a "https://github.com/EchoJustus/clogem-press/tree/main/examples/demo-site" "O site de demonstração"] ": um site completo para copiar, que os testes geram a cada mudança."]
+             [[:a "https://github.com/EchoJustus/clogem-press/tree/main/test/examples/demo-site" "O site de demonstração"] ": um site completo para copiar, que os testes geram a cada mudança."]
              [[:a "https://github.com/EchoJustus/clogem-press/blob/main/config.example.edn" "config.example.edn"] ": cada configuração com o seu valor padrão."]
              [[:a "https://github.com/EchoJustus/clogem-press/blob/main/DESIGN.md" "DESIGN.md"] ": o design e os motivos por trás dele."]]]}
 

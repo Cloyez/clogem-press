@@ -15,11 +15,11 @@
 ;;
 ;; Common invocations (from the clogem-press directory, passing `--site-dir <your-site>`):
 ;;
-;;   clj -M:doctor  --site-dir examples/demo-site
-;;   clj -M:build   --site-dir examples/demo-site
-;;   clj -M:dev     --site-dir examples/demo-site
-;;   clj -M:release --site-dir examples/demo-site --to ../published
-;;   clj -M:cli new --site-dir examples/demo-site --post "Hello JVM"
+;;   clj -M:doctor  --site-dir test/examples/demo-site
+;;   clj -M:build   --site-dir test/examples/demo-site
+;;   clj -M:dev     --site-dir test/examples/demo-site
+;;   clj -M:release --site-dir test/examples/demo-site --to ../published
+;;   clj -M:cli new --site-dir test/examples/demo-site --post "Hello JVM"
 ;;   clj -M:test --pattern markdown-options
 ;;
 ;; Runtime notes on JVM Clojure vs. Babashka:

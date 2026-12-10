@@ -17,7 +17,7 @@
             [clogem.render :as render]
             [clogem.theme.parity :as parity]))
 
-(def demo "examples/demo-site")
+(def demo "test/examples/demo-site")
 (def theme-css "src/clogem/theme/resources/css/theme.css")
 
 ;; ---------------------------------------------------------------------------
@@ -274,7 +274,7 @@
     (let [page (html "pages" "cjk001" "index.html")]
       (is (str/includes? page
                          (str "<div class=\"clogem-page-edit\"><a class=\"clogem-page-edit__link\" "
-                              "href=\"https://github.com/EchoJustus/clogem-press/edit/main/examples/demo-site/content/"
+                              "href=\"https://github.com/EchoJustus/clogem-press/edit/main/test/examples/demo-site/content/"
                               "04.%E4%B8%AD%E6%96%87%E7%AC%94%E8%AE%B0/01.first.zh-Hans.md\">")))
       (testing "after </article>, before prev/next and comments, in the same tab"
         (let [i-art  (str/index-of page "</article>")
@@ -289,13 +289,13 @@
             "the pencil icon, then the page language's :page/edit"))))
   (testing "each variant links its own file"
     (is (str/includes? (page-edit-of (html "pages" "643259" "index.html"))
-                       "/edit/main/examples/demo-site/content/01.Guide/10.Basics/02.conventions.md\""))
+                       "/edit/main/test/examples/demo-site/content/01.Guide/10.Basics/02.conventions.md\""))
     (is (str/includes? (page-edit-of (html "zh-Hans" "pages" "643259" "index.html"))
-                       "/edit/main/examples/demo-site/content/01.Guide/10.Basics/02.conventions.zh-Hans.md\""))
+                       "/edit/main/test/examples/demo-site/content/01.Guide/10.Basics/02.conventions.zh-Hans.md\""))
     (is (str/includes? (page-edit-of (html "zh-Hans" "pages" "643259" "index.html")) "> 编辑此页</a>")))
   (testing "a catalogue page has one, before its prev/next links"
     (let [page (html "pages" "559f0f" "index.html")]
-      (is (str/includes? (page-edit-of page) "/edit/main/examples/demo-site/content/00.Catalogue/01.Guide.md\""))
+      (is (str/includes? (page-edit-of page) "/edit/main/test/examples/demo-site/content/00.Catalogue/01.Guide.md\""))
       (is (< (str/index-of page "</article>") (str/index-of page "<div class=\"clogem-page-edit\">")))))
   (testing "never on a home, an index or a tag page"
     (doseq [p [["index.html"] ["zh-Hans" "index.html"] ["archives" "index.html"] ["tags" "index.html"]
@@ -367,12 +367,12 @@
   (testing "true inherits {:url :branch :dir} from :content :edit-link"
     (let [[cfg ws] (cfg-warnings {:content {:edit-link {:repo "EchoJustus/clogem-press"
                                                         :branch "dev"
-                                                        :dir "examples/demo-site"}
+                                                        :dir "test/examples/demo-site"}
                                             :history-link true}})]
       (is (= [] ws))
       (is (= {:url "https://github.com/EchoJustus/clogem-press"
               :branch "dev"
-              :dir "examples/demo-site"}
+              :dir "test/examples/demo-site"}
              (config/history-link cfg)))))
   (testing "true inherits from :theme :repo when :edit-link is absent"
     (let [[cfg ws] (cfg-warnings {:theme {:repo "EchoJustus/EchoJustus.github.io"}
@@ -474,9 +474,9 @@
         (is (str/includes? (page-edit-of (pages "pages/bad001/index.html")) "/03.badfm.md\"")))))
   (testing "the demo renders both edit and history links per variant"
     (is (str/includes? (page-edit-of (html "pages" "643259" "index.html"))
-                       "/commits/main/examples/demo-site/content/01.Guide/10.Basics/02.conventions.md\""))
+                       "/commits/main/test/examples/demo-site/content/01.Guide/10.Basics/02.conventions.md\""))
     (is (str/includes? (page-edit-of (html "zh-Hans" "pages" "643259" "index.html"))
-                       "/commits/main/examples/demo-site/content/01.Guide/10.Basics/02.conventions.zh-Hans.md\""))
+                       "/commits/main/test/examples/demo-site/content/01.Guide/10.Basics/02.conventions.zh-Hans.md\""))
     (is (str/includes? (page-edit-of (html "zh-Hans" "pages" "643259" "index.html")) "#history\"></use></svg> 修订历史</a>"))))
 
 ;; ---------------------------------------------------------------------------

@@ -623,7 +623,7 @@
  ;; ============================================================================
  ;; Plugins — Plugin API v1 (:plugins)
  ;; ============================================================================
- ;; Data-driven Babashka plugins (see `docs/plugin-api.md` for the full guide).
+ ;; Data-driven Babashka plugins (see `docs/02.Reference/60.plugin-api.md` for the full guide).
  ;; Core clogem-press stays zero-bloat (`:deps {}`): plugin CSS, JS, WASM, and
  ;; font bundles are self-hosted under `<out>/clogem/plugins/<slug>/` with 8-hex
  ;; SHA-256 `?v=` fingerprints, and are injected ONLY on pages that use them

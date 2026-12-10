@@ -1113,7 +1113,7 @@
 (def mode-script
   "The inline head script of D-P4-2, BYTE-IDENTICAL on every page so one CSP
   `sha256-…` covers the whole site (documented in DESIGN.md §6.8 and
-  docs/configuration-and-security.md; pinned in theme_modes_test). Runs before
+  docs/02.Reference/50.configuration-and-security.md; pinned in theme_modes_test). Runs before
   any stylesheet is linked:
 
     - the mode is `localStorage['clogem-mode']` when that holds one of

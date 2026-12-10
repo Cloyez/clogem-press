@@ -1,7 +1,7 @@
 ;; Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
 (ns clogem.write-test
   "Build robustness and speed (Phase 4 Task A, D-P4-11) and cache-busting
-  (D-P4-7), end to end over a copy of `examples/demo-site`.
+  (D-P4-7), end to end over a copy of `test/examples/demo-site`.
 
   The robustness case is the pre-flight's reproduction: a good build, then an
   edited article, a deleted zh-Hant variant, a new article and a renamed site
@@ -26,7 +26,7 @@
             [clogem.theme.page :as page]
             [clogem.util :as u]))
 
-(def demo "examples/demo-site")
+(def demo "test/examples/demo-site")
 
 (defn- with-demo-copy
   "Copy the demo site to a temp directory and call (f dir out) with
@@ -301,10 +301,12 @@
   "Build the demo with the generator at `gen-dir` into `out` (search off,
   read-only), as a subprocess so the two generators never share a JVM."
   [gen-dir out]
-  (p/shell {:dir (str (fs/path gen-dir "examples" "demo-site")) :out :string :err :string}
-           (str (or (some-> (java.lang.ProcessHandle/current) .info .command (.orElse nil)) "bb"))
-           "--config" (str (fs/path gen-dir "bb.edn"))
-           "build" "--no-write" "--no-search" "--out" (str out)))
+  (let [demo-dir (let [p (fs/path gen-dir "test" "examples" "demo-site")]
+                   (if (fs/exists? p) p (fs/path gen-dir "examples" "demo-site")))]
+    (p/shell {:dir (str demo-dir) :out :string :err :string}
+             (str (or (some-> (java.lang.ProcessHandle/current) .info .command (.orElse nil)) "bb"))
+             "--config" (str (fs/path gen-dir "bb.edn"))
+             "build" "--no-write" "--no-search" "--out" (str out))))
 
 (deftest stripping-versions-gives-the-reference-build
   (if-let [rev (System/getenv reference-rev-env)]

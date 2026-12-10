@@ -2,7 +2,7 @@
 //
 // The analytics loader (Phase 4 Task F, DESIGN.md §11.3 item 14) in a real
 // browser. Like dev.test.mjs it does not use the served `dist/`: it builds
-// temp copies of examples/demo-site, one per provider, with
+// temp copies of test/examples/demo-site, one per provider, with
 // `bb build --no-search --no-highlight`, and serves each `dist/` through
 // `page.route` at the demo's `:site :url`, https://clogem-demo.example —
 // and the same files at http://127.0.0.1:8799, where the loader must stay
@@ -60,7 +60,7 @@ function run(cmd, args, opts) {
 // a temp copy of the demo with `analytics` in its site.edn, built
 async function build(analytics) {
   const site = await mkdtemp(path.join(os.tmpdir(), 'clogem-analytics-'));
-  await cp(path.join(repo, 'examples', 'demo-site'), site, {
+  await cp(path.join(repo, 'test', 'examples', 'demo-site'), site, {
     recursive: true, filter: (src) => !src.split(path.sep).includes('dist'),
   });
   const edn = await readFile(path.join(site, 'site.edn'), 'utf8');

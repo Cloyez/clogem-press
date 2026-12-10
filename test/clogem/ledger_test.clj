@@ -15,7 +15,7 @@
             [clogem.diag :as diag]
             [clogem.model :as model]))
 
-(def demo "examples/demo-site")
+(def demo "test/examples/demo-site")
 
 (def tombstones
   "A ledger the owner has been accumulating: a deleted article and one whose

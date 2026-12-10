@@ -126,9 +126,9 @@ That's it! On every push to `main`, the bundled `.github/workflows/publish.yml` 
 
   ```bash
   git clone https://github.com/Cloyez/clogem-press.git
-  cd clogem-press/examples/demo-site
-  bb --config ../../bb.edn dev                        # live-reload demo at http://127.0.0.1:1888/
-  bb --config ../../bb.edn release --to ../published  # clean local static export
+  cd clogem-press/test/examples/demo-site
+  bb --config ../../../bb.edn dev                        # live-reload demo at http://127.0.0.1:1888/
+  bb --config ../../../bb.edn release --to ../published  # clean local static export
   ```
 
 - **Tool binary cache & air-gapped CI overrides:** On first use, `pagefind`, `chroma`, `katex`, and `fswatcher` are downloaded and SHA-256-verified into `~/.cache/clogem-press/tools/` (`$XDG_CACHE_HOME`). Pre-warm them with `bb fetch-tool` (`--tool pagefind|chroma|katex|fswatcher`), or override paths via `CLOGEM_PAGEFIND`, `CLOGEM_CHROMA`, `CLOGEM_KATEX`, `CLOGEM_FSWATCHER`, `CLOGEM_TOOLS_DIR`, and `CLOGEM_ENGINE_DIR`. Set `CLOGEM_RELEASE_DIR` as a default `bb release` target or `CLOGEM_JOBS=1` for single-threaded builds.
@@ -161,7 +161,7 @@ modes (`auto`, `light`, `dark`, `read`):
 
 | Preset (`:preset`) | Theme Name | Visual Style & Comfort Highlights | Inspiration |
 | --- | --- | --- | --- |
-| `:default` | **Default** (默认经典) | Classic `vdoing` emerald accents (`#1a7350`), clean `:card` / `:line` page styles, balanced 3-column hierarchy | [`vuepress-theme-vdoing`](https://github.com/xugaoyi/vuepress-theme-vdoing) |
+| `:default` | **Classic** (经典原版) | Classic `vdoing` emerald accents (`#1a7350`), clean `:card` / `:line` page styles, balanced 3-column hierarchy | [`vuepress-theme-vdoing`](https://github.com/xugaoyi/vuepress-theme-vdoing) |
 | `:porcelain` | **Porcelain** (素瓷纯白) | Pure `#ffffff` canvas, zero shadows, crisp `1px #e2e4e8` hairlines, `#124f8f` academic blue, soft ice-blue `h2` rule | [Hyunsik Yoo](https://hsyoo32.github.io/#about) |
 | `:bento` | **Elevated Bento** (悬浮秩序) | Cool `#f1f5f9` slate canvas, borderless `18px` `#ffffff` floating islands, ambient shadows, `-2px` hover lift, `#2563eb` pills | [Junha Hyung](https://junhahyung.github.io/) |
 | `:washi` | **Charcoal & Washi** (撞色和纸) | Dark `#292b2f` honeycomb topbar (`#d1ae15` gold active bar) over `#f2f1ed` Japanese wave-paper SVG canvas & frosted panels | [Yasushi Kawase (`yambi.jp`)](https://yambi.jp/#/) |
@@ -185,8 +185,8 @@ register your own `[data-theme="<id>"]` stylesheets under `:custom-themes`:
 ```
 
 > **Authoring your own theme:** Read the full step-by-step **Theme Presets & Custom Theme Manual** in
-> [`doc/content/01.Guide/50.custom-themes.md`](doc/content/01.Guide/50.custom-themes.md)
-> (简体中文版：[`doc/content/01.Guide/50.custom-themes.zh-Hans.md`](doc/content/01.Guide/50.custom-themes.zh-Hans.md)).
+> [`docs/01.Guide/50.custom-themes.md`](docs/01.Guide/50.custom-themes.md)
+> (简体中文版：[`docs/01.Guide/50.custom-themes.zh-Hans.md`](docs/01.Guide/50.custom-themes.zh-Hans.md)).
 
 ---
 
@@ -260,7 +260,7 @@ external CDNs), and injected **only on pages that actually use them**:
            {:path "plugins/callout.clj"}]}
 ```
 
-> **Full installation & authoring specification:** See [`docs/plugin-api.md`](docs/plugin-api.md)
+> **Full installation & authoring specification:** See [`docs/02.Reference/60.plugin-api.md`](docs/02.Reference/60.plugin-api.md)
 > for `:containers`, `:code-fences`, `:ast-renderers`, `:page-transform`, multi-file/WASM/font
 > bundling, and verified download caching.
 
@@ -296,26 +296,26 @@ Inside a `clogem-starter` site, run `bb init --help` for first-time setup flags 
 - **[`config.example.edn`](config.example.edn)** — Complete `.vimrc`-style annotated `site.edn`
   schema with defaults and ready-to-uncomment recipes (plus optional [`deps.edn.example`](deps.edn.example)
   for running on traditional JVM Clojure `clj`).
-- **[`docs/plugin-api.md`](docs/plugin-api.md)** — Plugin API v1 reference & author guide (`:ns` /
+- **[`docs/02.Reference/60.plugin-api.md`](docs/02.Reference/60.plugin-api.md)** — Plugin API v1 reference & author guide (`:ns` /
   `:deps/root` / local `:path` loading, the 4 extension hooks, multi-file/WASM/font bundling, and
   verified SHA-256 asset caching).
-- **[`doc/content/01.Guide/50.custom-themes.md`](doc/content/01.Guide/50.custom-themes.md)**
-  ([简体中文](doc/content/01.Guide/50.custom-themes.zh-Hans.md)) — End-to-end manual for the 7
+- **[`docs/01.Guide/50.custom-themes.md`](docs/01.Guide/50.custom-themes.md)**
+  ([简体中文](docs/01.Guide/50.custom-themes.zh-Hans.md)) — End-to-end manual for the 7
   built-in theme presets, zero-storage `?theme=<id>` switcher, CSS custom properties, and authoring
   `:custom-themes`.
-- **[`docs/configuration-and-security.md`](docs/configuration-and-security.md)** — Deep reference
+- **[`docs/02.Reference/50.configuration-and-security.md`](docs/02.Reference/50.configuration-and-security.md)** — Deep reference
   for `langs.edn`, decoupled language switching, `:static-pages` CV mounting, theme presets & modes,
   `:html-modules`, `:static-dir`, CSP SHA-256 hashes, analytics guards, and privacy/PDPA notes.
 - **[`DESIGN.md`](DESIGN.md)** — Present-tense system architecture, pipeline stages, filename
   grammar, URL/SEO invariants, and active design contracts.
 - **[`CHANGELOG.md`](CHANGELOG.md)** — Release history in Keep a Changelog format (`Unreleased`,
   `0.3.0`, `0.2.0`, `0.1.1`, `0.1.0`).
-- **[`doc/`](doc/)** — Dogfooded bilingual (`en` + `zh-Hans`) user documentation site built by
+- **[`docs/`](docs/)** — Dogfooded bilingual (`en` + `zh-Hans`) user documentation site built by
   `clogem-press` under `:base "/clogem-press/"`.
 - **[`starter/`](starter/)** — Standalone beginner-ready site starter template packaged into
   `clogem-starter.zip` on every GitHub Release (`bb init`, bundled guides, multilingual `Welcome`,
   scientific showcase, and zero-setup `.github/workflows/publish.yml`).
-- **[`examples/demo-site/`](examples/demo-site/)** — Multilingual reference site built and verified
+- **[`test/examples/demo-site/`](test/examples/demo-site/)** — Multilingual reference site built and verified
   on every CI push.
 - **[`support/README.md`](support/README.md)** — Operational manual for the five-language Clogem
   Support page (`bb support-page` and `support/fonts.sh`).

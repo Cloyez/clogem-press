@@ -62,7 +62,7 @@ function png([r, g, b], n = 8) {
 // handed) and a heroText, so the en home has a clear banner with a title
 async function build(one = false) {
   const site = await mkdtemp(path.join(os.tmpdir(), 'clogem-e1a-'));
-  await cp(path.join(repo, 'examples', 'demo-site'), site, {
+  await cp(path.join(repo, 'test', 'examples', 'demo-site'), site, {
     recursive: true, filter: (src) => !src.split(path.sep).includes('dist'),
   });
   await writeFile(path.join(site, 'assets', 'bg-red.png'), png([255, 0, 0]));

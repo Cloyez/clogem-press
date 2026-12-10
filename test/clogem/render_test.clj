@@ -18,7 +18,7 @@
             [clogem.search :as search]
             [hiccup2.core]))
 
-(def demo "examples/demo-site")
+(def demo "test/examples/demo-site")
 
 ;; ---------------------------------------------------------------------------
 ;; uri->file

@@ -644,7 +644,7 @@
   (let [out (fs/create-temp-dir {:prefix "clogem-e1b-demo"})]
     (try
       (let [cfg (first (diag/collecting
-                        (config/load-config "examples/demo-site" nil
+                        (config/load-config "test/examples/demo-site" nil
                                             (merge-with merge {:build {:out (str out)}
                                                                :content {:write-front-matter false}}
                                                         overrides))))
@@ -672,7 +672,7 @@
   (if-let [real (System/getenv "CLOGEM_PAGEFIND")]
     (let [site (fs/create-temp-dir {:prefix "clogem-e1b-pf"})]
       (try
-        (fs/copy-tree "examples/demo-site" site)
+        (fs/copy-tree "test/examples/demo-site" site)
         (spit (fs/file site "site.edn")
               (pr-str (assoc-in (clojure.edn/read-string (slurp (fs/file site "site.edn")))
                                 [:theme :html-modules]

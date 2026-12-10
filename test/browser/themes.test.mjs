@@ -123,7 +123,7 @@ async function buildThemesFixture() {
   if (!sharedBuildPromise) {
     sharedBuildPromise = (async () => {
       const site = await mkdtemp(path.join(os.tmpdir(), 'clogem-themes-e2e-'));
-      await cp(path.join(repo, 'examples', 'demo-site'), site, {
+      await cp(path.join(repo, 'test', 'examples', 'demo-site'), site, {
         recursive: true,
         filter: (src) => !src.split(path.sep).includes('dist'),
       });

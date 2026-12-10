@@ -13,7 +13,7 @@
             [clogem.diag :as diag]
             [clogem.theme.layout :as layout]))
 
-(def demo "examples/demo-site")
+(def demo "test/examples/demo-site")
 
 (def ^:private url {:site {:url "https://s.example"}})
 

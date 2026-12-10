@@ -32,7 +32,7 @@
 (def builtin-presets
   "The seven built-in theme presets in canonical display order."
   [{:id      "default"
-    :label   {:en "Default" :zh-Hans "默认经典" :zh-Hant "預設經典"}
+    :label   {:en "Classic" :zh-Hans "经典原版" :zh-Hant "經典原版"}
     :desc    {:en      "Classic vdoing emerald & card layout"
               :zh-Hans "经典翠绿与卡片层次"
               :zh-Hant "經典翠綠與卡片層次"}
@@ -120,6 +120,13 @@
     (and (keyword? x) (nil? (namespace x))) (name x)
     (string? x) (str/trim x)
     :else nil))
+
+(defn- normalize-preset-id
+  "Normalize `x` as a theme ID, accepting `:classic` / `\"classic\"` as an alias
+  for the built-in `:default` (\"Classic\") preset."
+  [x]
+  (let [s (coerce-id x)]
+    (if (= "classic" s) "default" s)))
 
 (defn- localized-str?
   "True when `v` is a non-blank string or a non-empty map of keyword -> string."
@@ -270,9 +277,9 @@
                               (add-err! (str ":id is " (pr-str raw-id)
                                              ", but it must match `^[a-z0-9][a-z0-9-]*$` (e.g. `:nord-ink`)."))
 
-                              (contains? builtin-id-set id-str)
+                              (or (contains? builtin-id-set id-str) (= "classic" id-str))
                               (add-err! (str ":id " (pr-str raw-id)
-                                             " collides with built-in theme preset `:" id-str "`.")
+                                             " collides with built-in theme preset `:" (if (= "classic" id-str) "default" id-str) "`.")
                                         (str "Built-in presets are: "
                                              (str/join ", " (map #(str ":" %) builtin-ids)) "."))
 
@@ -340,7 +347,7 @@
         raw-preset (get-in cfg [:theme :preset])
         explicit-active
         (when (some? raw-preset)
-          (let [s (coerce-id raw-preset)]
+          (let [s (normalize-preset-id raw-preset)]
             (if (and s (contains? all-by-id s))
               s
               (let [near (when (and s (not (str/blank? s))) (u/closest s all-ids))]
@@ -367,7 +374,7 @@
                           avail-hint)
                 nil)
             (let [picked (reduce (fn [acc x]
-                                   (let [s (coerce-id x)]
+                                   (let [s (normalize-preset-id x)]
                                      (if (and s (contains? all-by-id s))
                                        (conj acc s)
                                        (let [near (when (and s (not (str/blank? s))) (u/closest s all-ids))]

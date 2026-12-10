@@ -251,7 +251,7 @@
     "https://github.com/EchoJustus/clogem-press/blob/main/CHANGELOG.md"
     "https://github.com/EchoJustus/clogem-press/blob/main/DESIGN.md"
     "https://github.com/EchoJustus/clogem-press/blob/main/LICENSE"
-    "https://github.com/EchoJustus/clogem-press/tree/main/examples/demo-site"
+    "https://github.com/EchoJustus/clogem-press/tree/main/test/examples/demo-site"
     "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
     "https://babashka.org/"
     "https://echojustus.github.io/clogem-support/"})

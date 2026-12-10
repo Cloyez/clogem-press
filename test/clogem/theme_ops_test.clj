@@ -445,7 +445,7 @@
                            u))]
         (testing "pages.yml triggers, permissions, concurrency, and SHA-pinned actions"
           (is (= ["main"] (get-in (wf-on pages-wf) [:push :branches])))
-          (is (= #{"doc/**" "src/**" "bb.edn" ".github/workflows/pages.yml"}
+          (is (= #{"docs/**" "src/**" "bb.edn" ".github/workflows/pages.yml"}
                  (set (get-in (wf-on pages-wf) [:push :paths]))))
           (is (contains? (wf-on pages-wf) :workflow_dispatch))
           (is (= {:contents "read" :pages "write" :id-token "write"} (:permissions pages-wf)))

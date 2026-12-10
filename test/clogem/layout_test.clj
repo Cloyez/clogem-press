@@ -12,7 +12,7 @@
             [clogem.diag :as diag]
             [clogem.render :as render]))
 
-(def demo "examples/demo-site")
+(def demo "test/examples/demo-site")
 (def theme-css "src/clogem/theme/resources/css/theme.css")
 
 (def ^:dynamic *out* nil)

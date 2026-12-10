@@ -7,7 +7,7 @@
 //   - fixing it clears the overlay (the next good build reloads the page).
 //
 // Unlike the other tests this one does not use the served `dist/`: it copies
-// examples/demo-site to a temp directory (the checked-in tree is never
+// test/examples/demo-site to a temp directory (the checked-in tree is never
 // edited), starts `bb dev --no-search` there on its own port, and drives
 // that. When `bb` is not on PATH, or `bb dev` is still starting after 90 s,
 // it says so and skips rather than failing. A `bb dev` that EXITS before it

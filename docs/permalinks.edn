@@ -46,10 +46,18 @@
   {:key "/02.Reference|10|configuration",
    :langs ["en"],
    :paths ["02.Reference/10.configuration.md"]},
+  "/pages/ref-plugins/"
+  {:key "/02.Reference|60|plugin-api",
+   :langs ["en"],
+   :paths ["02.Reference/60.plugin-api.md"]},
   "/pages/ref-search-seo/"
   {:key "/02.Reference|40|search-seo-and-i18n",
    :langs ["en"],
    :paths ["02.Reference/40.search-seo-and-i18n.md"]},
+  "/pages/ref-security/"
+  {:key "/02.Reference|50|configuration-and-security",
+   :langs ["en"],
+   :paths ["02.Reference/50.configuration-and-security.md"]},
   "/pages/ref-theme/"
   {:key "/02.Reference|30|theming-and-overrides",
    :langs ["en"],

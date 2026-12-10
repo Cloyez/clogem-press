@@ -910,7 +910,7 @@ console.log(JSON.stringify({
   (let [out (fs/create-temp-dir {:prefix "clogem-e1a-demo"})]
     (try
       (let [cfg (first (diag/collecting
-                        (config/load-config "examples/demo-site" nil
+                        (config/load-config "test/examples/demo-site" nil
                                             (merge-with merge {:build {:out (str out)}
                                                                :content {:write-front-matter false}}
                                                         overrides))))
@@ -976,7 +976,7 @@ console.log(JSON.stringify({
   (if-let [real (System/getenv "CLOGEM_PAGEFIND")]
     (let [site (fs/create-temp-dir {:prefix "clogem-e1a-pf"})]
       (try
-        (fs/copy-tree "examples/demo-site" site)
+        (fs/copy-tree "test/examples/demo-site" site)
         (binding [diag/*sink* (atom [])
                   search/*env* {"CLOGEM_PAGEFIND" real}]
           (let [out (fs/path site "dist")

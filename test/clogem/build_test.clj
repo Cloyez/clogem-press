@@ -1,6 +1,6 @@
 ;; Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
 (ns clogem.build-test
-  "End-to-end assertions over `examples/demo-site`.
+  "End-to-end assertions over `test/examples/demo-site`.
 
   The demo site is the executable specification of the conventions (§5.1), so
   these are the tests that would catch a convention regression before a
@@ -21,7 +21,7 @@
             [clogem.diag :as diag]
             [clogem.render :as render]))
 
-(def demo "examples/demo-site")
+(def demo "test/examples/demo-site")
 
 (def ^:dynamic *out-dir* nil)
 (def ^:dynamic *model* nil)
@@ -160,7 +160,7 @@
 
 (deftest site-i18n-overrides-win-over-theme-defaults
   (is (str/includes? (slurp-out "index.html") "Read the full article")
-      "examples/demo-site/i18n/en.edn overrides :index/read-more")
+      "test/examples/demo-site/i18n/en.edn overrides :index/read-more")
   (is (str/includes? (slurp-out "ta" "index.html") "முழுக் கட்டுரையையும் படிக்க")
       "…per language"))
 
@@ -603,7 +603,7 @@
   (let [dir (fs/create-temp-dir {:prefix "clogem-badcards"})]
     (try
       (fs/create-dirs (fs/path dir "content" "01.Guide"))
-      (fs/copy "examples/demo-site/doctor-cases/01.bad-cards.md.disabled"
+      (fs/copy "test/examples/demo-site/doctor-cases/01.bad-cards.md.disabled"
                (fs/path dir "content" "01.Guide" "01.bad-cards.md"))
       (let [{:keys [warnings errors]}
             (binding [diag/*sink* (atom [])]
@@ -1559,7 +1559,7 @@
           (is (not-any? #(str/includes? % ":yy :label") ws) "an absent :label is quiet")))
       (assoc url-site :langs {:locales {:ms {:label ""} :ta {:label nil} :zh-Hant {:label 42}
                                         :xx {:label "" :html-lang "x-xx"} :yy {:html-lang "x-yy"}}}))
-    (let [cfg (first (diag/collecting (config/load-config "examples/demo-site" nil
+    (let [cfg (first (diag/collecting (config/load-config "test/examples/demo-site" nil
                                                           {:langs {:locales {:ms {:label " "}}}})))]
       (is (= "Bahasa Melayu" (get-in cfg [:langs :locales :ms :label])) "what an absent :label would be")
       (is (= "English" (get-in cfg [:langs :locales :en :label])) "a name is kept"))))

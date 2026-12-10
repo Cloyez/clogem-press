@@ -203,7 +203,7 @@ async function checkDecoupledArticleSwitcher(t) {
     t.check(!initial.hasClogemLangAttr, 'article switcher links carry no data-clogem-lang attribute');
     t.check(initial.h1.includes('约定') && initial.currentSiteLang === '简体中文' && initial.storedPref === 'zh-Hans',
             `initial state: h1="${initial.h1}", site="${initial.currentSiteLang}", pref="${initial.storedPref}"`);
-    t.check(initial.initialHistHref?.endsWith('/commits/main/examples/demo-site/content/01.Guide/10.Basics/02.conventions.zh-Hans.md') &&
+    t.check(initial.initialHistHref?.endsWith('/commits/main/test/examples/demo-site/content/01.Guide/10.Basics/02.conventions.zh-Hans.md') &&
             initial.initialHistText === '修订历史',
             `initial history link targets zh-Hans source (${initial.initialHistHref}) with Chinese UI label ("${initial.initialHistText}")`);
 
@@ -258,7 +258,7 @@ async function checkDecoupledArticleSwitcher(t) {
             `TOC updated to English headings: ${afterEn.tocLinks.join(', ')}`);
     t.check(afterEn.editHref && afterEn.editHref.endsWith('/02.conventions.md') && afterEn.editText === '编辑此页',
             `edit link points to English source (${afterEn.editHref}) while keeping Chinese UI text ("${afterEn.editText}")`);
-    t.check(afterEn.histHref && afterEn.histHref.endsWith('/commits/main/examples/demo-site/content/01.Guide/10.Basics/02.conventions.md') &&
+    t.check(afterEn.histHref && afterEn.histHref.endsWith('/commits/main/test/examples/demo-site/content/01.Guide/10.Basics/02.conventions.md') &&
             afterEn.histText === '修订历史',
             `history link points to English commit history (${afterEn.histHref}) while keeping Chinese UI text ("${afterEn.histText}")`);
     t.check(afterEn.currentSiteLang === '简体中文' &&
@@ -292,7 +292,7 @@ async function checkDecoupledArticleSwitcher(t) {
       storedPref: localStorage.getItem('clogem-lang')
     }));
     t.check(afterHant.h1.includes('慣例') && afterHant.editHref?.endsWith('/02.conventions.zh-Hant.md') &&
-            afterHant.histHref?.endsWith('/commits/main/examples/demo-site/content/01.Guide/10.Basics/02.conventions.zh-Hant.md') &&
+            afterHant.histHref?.endsWith('/commits/main/test/examples/demo-site/content/01.Guide/10.Basics/02.conventions.zh-Hant.md') &&
             afterHant.histText === '修订历史',
             `switched to zh-Hant content: h1="${afterHant.h1}", edit="${afterHant.editHref}", history="${afterHant.histHref}" ("${afterHant.histText}")`);
     t.check(afterHant.currentSiteLang === '简体中文' && afterHant.storedPref === 'zh-Hans',

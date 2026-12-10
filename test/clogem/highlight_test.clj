@@ -33,7 +33,7 @@
 
 (def fixtures "test/fixtures/highlight")
 (def theme-css "src/clogem/theme/resources/css/theme.css")
-(def demo "examples/demo-site")
+(def demo "test/examples/demo-site")
 
 ;; ---------------------------------------------------------------------------
 ;; Helpers

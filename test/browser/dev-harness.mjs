@@ -1,7 +1,7 @@
 // Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
 //
 // What the `bb dev` browser tests share (not a test: run.mjs only runs
-// `*.test.mjs`): a temp copy of examples/demo-site, `bb dev` started there
+// `*.test.mjs`): a temp copy of test/examples/demo-site, `bb dev` started there
 // on its own port, its output collected line by line, and the rule for when
 // that start is a skip and when it is a failure.
 //
@@ -101,7 +101,7 @@ export async function startDev(t, args) {
     await stopChild(state.child);
     await rm(site, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
-  await cp(path.join(repo, 'examples', 'demo-site'), site, {
+  await cp(path.join(repo, 'test', 'examples', 'demo-site'), site, {
     recursive: true,
     filter: (src) => !/[\\/]dist(-[^\\/]*)?([\\/]|$)/.test(path.relative(repo, src)),
   });

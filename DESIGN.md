@@ -53,7 +53,7 @@ content directories, `content/index.md` front-matter keys, and `site.edn` flags 
 ### 1.3 Repository Seam & Source Layout
 
 `clogem-press` separates the **generator repository** (`clogem-press`) from **content repositories**
-(such as `EchoJustus.github.io` or `doc/`). Content sites invoke the generator via
+(such as `EchoJustus.github.io` or `docs/`). Content sites invoke the generator via
 `bb --config /path/to/clogem-press/bb.edn <task>`: Babashka resolves `:paths` (`["src" "test" "support"]`)
 against `clogem-press/bb.edn` while keeping the content directory as `user.dir`.
 
@@ -633,7 +633,7 @@ card. Mounted pages participate identically across `bb dev` (live-watched & serv
   giscus requires `https://giscus.app` in `script-src`, `frame-src`, and `style-src`; analytics
   (`js/analytics.js`, omitted in `bb dev`, host-locked to `:site :url`, honouring DNT/GPC by default)
   requires only the chosen provider's origin. See
-  [`docs/configuration-and-security.md`](docs/configuration-and-security.md) for the full directive
+  [`docs/02.Reference/50.configuration-and-security.md`](docs/02.Reference/50.configuration-and-security.md) for the full directive
   matrix and 4-key `localStorage` inventory (`clogem-mode`, `clogem-lang`, `clogem-banner-dismissed`,
   `clogem-search-all`).
 
@@ -655,7 +655,7 @@ card. Mounted pages participate identically across `bb dev` (live-watched & serv
   (```` ```math ````), `:equation-numbering` (`:none` | `:ams` | `:all`), custom `:macros`, and
   `:physics-macros` (`\dv`, `\pdv`, `\bra`, `\ket`, `\abs`, `\norm`, …), re-rendering automatically
   on `.clogem-article-langs` in-place variant swaps.
-- **Data-driven Plugin API v1 (`src/clogem/plugins.clj` & [`docs/plugin-api.md`](docs/plugin-api.md)):**
+- **Data-driven Plugin API v1 (`src/clogem/plugins.clj` & [`docs/02.Reference/60.plugin-api.md`](docs/02.Reference/60.plugin-api.md)):**
   Core `clogem-press` retains `:deps {}`; sites declare `:plugins` entries loaded either by `:ns`
   (via a site `bb.edn` Git dependency or `:deps/root` slice) or by zero-deps local `:path`
   (directory or `.clj` file, with automatic `src/` + `resources/` classpath wiring). Plugins expose
@@ -781,8 +781,8 @@ implemented and verified in CI:
 | **Phase 2** (`0.1.0` / `0.1.1`) | Core `vdoing` parity | Collapsible sidebar trees, `/categories/`, `/tags/`, `/archives/`, paginated blog home, `Catalogue` pages, `@pages/`, scroll-spy TOC, 8 containers + `cardList`/`cardImgList`. |
 | **Phase 3** (`0.2.0`) | Internationalization & SEO | Multilingual UI strings, canonical/`hreflang`/`og:locale`, Atom feeds, `sitemap.xml`, Pagefind per-language WASM search, Tamil font subset, shared-permalink giscus threads. |
 | **Phase 4** (`0.3.0`) | Theme polish & 100% key audit | 4 WCAG-AA colour modes, Chroma highlighting, resilient `bb dev`, `:card`/`:line` styles, responsive 1-row navbar & mobile drawer, blogger identity, `htmlModules`, edit & commit-history links (`:edit-link` / `:history-link`, `editLink` / `historyLink`), last-updated, analytics, `:static-dir`, cross-language search, Clogem Support page. |
-| **Phase 5 & Extensions** | Authoring ops, 10 locales & static mounts | `bb new`, `bb edit-fm`, `bb migrate`, `bb theme`, `bb indexnow`, `bb release`, `bb showcase`, Windows parity, dogfooded `doc/` site, 10 UI locales + `langs.edn` subsetting, decoupled `.clogem-article-langs`, 7 theme presets + `:custom-themes`, and `:static-pages` (`cv~/` & `#/`). |
-| **Markdown, Math & Plugin API v1** | Rich typography, KaTeX & official plugins | Configurable `:markdown` extensions (GitHub alerts, sub/sup/mark, smart punctuation, `:breaks`, `:indent-first-line`), `:highlight` `:wrap-lines`/`:default-lang`, built-in zero-CDN self-hosted KaTeX math (`:markdown :math`), `clogem.plugins` (`Plugin API v1`, [`docs/plugin-api.md`](docs/plugin-api.md)), and official `cloyez/clogem-press-plugins` (`plugins/tabs`, `plugins/diagrams` Mermaid/flowchart/sequence rendering, and `plugins/zoom` image zoom). |
+| **Phase 5 & Extensions** | Authoring ops, 10 locales & static mounts | `bb new`, `bb edit-fm`, `bb migrate`, `bb theme`, `bb indexnow`, `bb release`, `bb showcase`, Windows parity, dogfooded `docs/` site, 10 UI locales + `langs.edn` subsetting, decoupled `.clogem-article-langs`, 7 theme presets + `:custom-themes`, and `:static-pages` (`cv~/` & `#/`). |
+| **Markdown, Math & Plugin API v1** | Rich typography, KaTeX & official plugins | Configurable `:markdown` extensions (GitHub alerts, sub/sup/mark, smart punctuation, `:breaks`, `:indent-first-line`), `:highlight` `:wrap-lines`/`:default-lang`, built-in zero-CDN self-hosted KaTeX math (`:markdown :math`), `clogem.plugins` (`Plugin API v1`, [`docs/02.Reference/60.plugin-api.md`](docs/02.Reference/60.plugin-api.md)), and official `cloyez/clogem-press-plugins` (`plugins/tabs`, `plugins/diagrams` Mermaid/flowchart/sequence rendering, and `plugins/zoom` image zoom). |
 
 **`vuepress-theme-vdoing` 1.12.9 Coverage Contract (asserted in CI by `test/clogem/release_test.clj`):**
 Every key of vdoing's `themeConfig` and every front-matter key vdoing reads is implemented, deferred

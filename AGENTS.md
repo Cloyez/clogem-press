@@ -17,7 +17,7 @@ Keep sessions fast, focused, and low-noise. Read only the files relevant to your
 | Area | Primary Files |
 |---|---|
 | CLI entry, lint & runner | `bb.edn`, `src/clogem/cli.clj`, `src/clogem/lint.clj`, `src/clogem/test_runner.clj` |
-| Config, `langs.edn` & schema | `src/clogem/config.clj`, `config.example.edn`, `docs/configuration-and-security.md` |
+| Config, `langs.edn` & schema | `src/clogem/config.clj`, `config.example.edn`, `docs/02.Reference/50.configuration-and-security.md` |
 | Content scan & front matter | `src/clogem/scan.clj`, `src/clogem/frontmatter.clj`, `src/clogem/pages.clj` |
 | Site model, i18n & doctor | `src/clogem/model.clj`, `src/clogem/i18n.clj`, `src/clogem/diag.clj` |
 | Render, assets & static mounts | `src/clogem/render.clj`, `src/clogem/assets.clj`, `src/clogem/static_pages.clj`, `src/clogem/markdown.clj`, `src/clogem/seo.clj` |
@@ -51,7 +51,7 @@ bb test --pattern lang
 bb test --pattern static-pages
 bb test --pattern config
 ```
-For browser/CSS/JS work, run **only** the relevant `@playwright/test` spec or `-g` title filter (`playwright.config.mjs` auto-builds/serves `examples/demo-site` when port `8000` is not already serving):
+For browser/CSS/JS work, run **only** the relevant `@playwright/test` spec or `-g` title filter (`playwright.config.mjs` auto-builds/serves `test/examples/demo-site` when port `8000` is not already serving):
 ```bash
 bb test-browser <file-or-playwright-args>
 # Examples:
@@ -71,7 +71,7 @@ Run related guard suites when touching shared surfaces:
 1. Static check: `bb lint` (must exit 0 with 0 errors).
 2. Full unit suite: `bb test` (must exit 0 with 0 failures / 0 errors).
 3. If HTML, CSS, JS, search, or layout changed: run the parallel `@playwright/test` suite (`bb test-browser` or `npm --prefix test/browser test`).
-4. Clean up any temporary `dist/` folders created during verification (`bb clean --site-dir examples/demo-site`).
+4. Clean up any temporary `dist/` folders created during verification (`bb clean --site-dir test/examples/demo-site`).
 
 ## Local Tool Binaries
 

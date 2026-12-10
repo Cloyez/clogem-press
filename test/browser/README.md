@@ -39,7 +39,7 @@ cd test/browser
 npm ci
 npx playwright install --with-deps chromium   # or use CLOGEM_CHROMIUM below
 
-# Run the full parallel suite (auto-builds examples/demo-site if dist/ is missing
+# Run the full parallel suite (auto-builds test/examples/demo-site if dist/ is missing
 # and auto-starts `bb serve` on 127.0.0.1:8000 if nothing is already listening):
 npm test
 
@@ -63,11 +63,11 @@ node test/browser/run.mjs layout -g "item11"
   `webServer` (`node serve-demo.mjs` with `reuseExistingServer: true` on
   `http://127.0.0.1:8000/`). If a server is already running on port `8000` (such as
   CI's `python3 -m http.server` or a manual `bb serve`), Playwright attaches in
-  0 ms. Otherwise, `serve-demo.mjs` builds `examples/demo-site` (with `--no-write`)
+  0 ms. Otherwise, `serve-demo.mjs` builds `test/examples/demo-site` (with `--no-write`)
   if `dist/index.html` is absent and starts `bb serve` for the duration of the run.
 - **Custom URL / directory**: Set `CLOGEM_BROWSER_BASE_URL` (default
   `http://127.0.0.1:8000/`, disables `webServer` auto-start when explicitly set)
-  and `CLOGEM_BROWSER_DIST` (default `examples/demo-site/dist`) to test against a
+  and `CLOGEM_BROWSER_DIST` (default `test/examples/demo-site/dist`) to test against a
   site served elsewhere.
 
 ### A preinstalled Chromium

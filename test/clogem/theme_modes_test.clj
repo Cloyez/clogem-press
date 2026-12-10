@@ -23,7 +23,7 @@
             [clogem.theme.icons :as icons]
             [clogem.theme.layout :as layout]))
 
-(def demo "examples/demo-site")
+(def demo "test/examples/demo-site")
 (def theme-css "src/clogem/theme/resources/css/theme.css")
 (def icons-dir "src/clogem/theme/resources/icons")
 
@@ -56,7 +56,7 @@
 
 (def pinned-hash
   "The CSP source of `layout/mode-script`. DESIGN.md §6.8 and
-  docs/configuration-and-security.md quote it: a change to the script must
+  docs/02.Reference/50.configuration-and-security.md quote it: a change to the script must
   update both, and this."
   "'sha256-aykGrfu05czJ6oIj+Xn+Qrjxa7JG8hF3RGl0W0liGmw='")
 
@@ -79,8 +79,8 @@
     (testing "small, and its hash is the documented one"
       (is (< (count (.getBytes ^String layout/mode-script "UTF-8")) 600))
       (is (= pinned-hash (layout/mode-script-hash)))
-      (is (str/includes? (slurp "docs/configuration-and-security.md") pinned-hash)
-          "docs/configuration-and-security.md quotes it")
+      (is (str/includes? (slurp "docs/02.Reference/50.configuration-and-security.md") pinned-hash)
+          "docs/02.Reference/50.configuration-and-security.md quotes it")
       (is (str/includes? (slurp "DESIGN.md") pinned-hash) "DESIGN.md §6.8 quotes it"))))
 
 (deftest the-mode-script-chooses-and-applies-the-mode

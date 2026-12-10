@@ -71,7 +71,7 @@
       (is (str/includes? (str h) "The options are :cross-language, :provider") h))))
 
 (deftest the-example-and-the-demo-stay-quiet
-  (doseq [f ["config.example.edn" "examples/demo-site/site.edn"]]
+  (doseq [f ["config.example.edn" "test/examples/demo-site/site.edn"]]
     (let [[_ ws] (warnings-of (-> (clojure.edn/read-string (slurp f))
                                   (assoc-in [:build :out] "dist")))]
       (is (= [] ws) f))))

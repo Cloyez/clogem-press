@@ -594,7 +594,7 @@
 (deftest known-and-default-configs-are-quiet
   (testing "nothing that passed in 0.2.0 starts warning: the reference config,
             the demo site and a site with every :tools descriptor"
-    (doseq [f ["config.example.edn" "examples/demo-site/site.edn"]]
+    (doseq [f ["config.example.edn" "test/examples/demo-site/site.edn"]]
       (let [edn (clojure.edn/read-string (slurp f))]
         (is (= [] (warning-messages (cond-> edn
                                       ;; the example's :url is real-looking; its
@@ -696,7 +696,7 @@
     (is (= [] (warning-messages {:nav [{:text {:en "Home" :zh-Hans "首页" :whatever "x"} :link "/"
                                         :items [{:text {:ms "A"} :link "/a/"}]}]}))))
   (testing "the demo's nav is quiet"
-    (is (= [] (warning-messages {:nav (:nav (clojure.edn/read-string (slurp "examples/demo-site/site.edn")))})))))
+    (is (= [] (warning-messages {:nav (:nav (clojure.edn/read-string (slurp "test/examples/demo-site/site.edn")))})))))
 
 (deftest unknown-key-messages-use-the-right-article
   (is (= "an analytics" (config/a-or-an "analytics")))

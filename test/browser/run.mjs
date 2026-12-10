@@ -9,7 +9,7 @@
 //
 // Environment:
 //   CLOGEM_BROWSER_BASE_URL  where the site is served   (http://127.0.0.1:8000/)
-//   CLOGEM_BROWSER_DIST      the directory being served (../../examples/demo-site/dist)
+//   CLOGEM_BROWSER_DIST      the directory being served (../examples/demo-site/dist)
 //   CLOGEM_CHROMIUM          optional preinstalled Chromium executable path
 
 import { spawn } from 'node:child_process';
