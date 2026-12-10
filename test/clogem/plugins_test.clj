@@ -66,11 +66,11 @@
     (apply str (map #(format "%02x" (bit-and % 0xff)) (.digest md bs)))))
 
 (defn- copy-official-plugins!
-  "Copy `plugins/{tabs,diagrams,zoom}` into `<site-dir>/plugins/` so relative
+  "Copy `plugins/{tabs,diagrams,zoom,tikz}` into `<site-dir>/plugins/` so relative
   `:path \"plugins/tabs\"` entries work inside isolated temp sites without any
   host-specific absolute path."
   [site-dir]
-  (doseq [nm ["tabs" "diagrams" "zoom"]
+  (doseq [nm ["tabs" "diagrams" "zoom" "tikz"]
           :let [src (fs/path "plugins" nm)]
           :when (fs/directory? src)]
     (fs/copy-tree src (fs/path site-dir "plugins" nm) {:replace-existing true})))
@@ -731,3 +731,139 @@
                   (is (= 1 (count (re-seq #"class=\"clogem-diagram\"" html))))
                   (is (str/includes? html "data-diagram-fence=\"mmd\""))
                   (is (str/includes? html "language-mermaid"))))))))))))
+
+;; ---------------------------------------------------------------------------
+;; 4. Official `plugins/tikz` integration & `bb doctor` validation tests
+
+(deftest official-tikz-plugin-integration
+  (if-not (fs/directory? (fs/path "plugins" "tikz"))
+    (is true "plugins/tikz workspace not present; skipping local monorepo integration check")
+    (do
+      (testing "plugins/deps.edn aggregate classpath exposes tikz/src and tikz/resources"
+        (let [agg (read-string (slurp (fs/file "plugins" "deps.edn")))]
+          (is (some #{"tikz/src"} (:paths agg)))
+          (is (some #{"tikz/resources"} (:paths agg)))))
+
+      (testing "bb doctor catches invalid :tikz :opts and warns on unknown option keys"
+        (with-temp-dir
+          (fn [dir]
+            (copy-official-plugins! dir)
+            (write-files!
+             dir
+             {"site.edn"
+              (pr-str {:site    {:title "Bad TikZ Opts"}
+                       :search  {:provider :none}
+                       :plugins [{:path "plugins/tikz"
+                                  :opts {:fences      []
+                                         :invert-dark "yes"
+                                         :copy-button 1
+                                         :bundle-path ""
+                                         :url         "ftp://invalid.example/tikz.zip"
+                                         :sha256      "not-a-64-hex"
+                                         :version     "../bad"
+                                         :archive     :rar
+                                         :extra-key   true}}]})
+              "content/01.Guide/01.doc.md"
+              "---\ntitle: Doc\ndate: \"2026-02-01\"\npermalink: /pages/doc001/\n---\n\nHello.\n"})
+            (let [ex-d      (try
+                              (binding [*err* (java.io.StringWriter.)]
+                                (with-out-str (cli/doctor {:site-dir (str dir)}))
+                                nil)
+                              (catch clojure.lang.ExceptionInfo e
+                                (ex-data e)))
+                  err-msgs  (mapv :message (:clogem/errors ex-d))
+                  warn-msgs (mapv :message (:clogem/warnings ex-d))]
+              (is (= 1 (:babashka/exit ex-d)))
+              (is (= 8 (count err-msgs)) (pr-str err-msgs))
+              (is (some #(str/includes? % ":fences") err-msgs))
+              (is (some #(str/includes? % ":invert-dark") err-msgs))
+              (is (some #(str/includes? % ":copy-button") err-msgs))
+              (is (some #(str/includes? % ":bundle-path") err-msgs))
+              (is (some #(str/includes? % ":url") err-msgs))
+              (is (some #(str/includes? % ":sha256") err-msgs))
+              (is (some #(str/includes? % ":version") err-msgs))
+              (is (some #(str/includes? % ":archive") err-msgs))
+              (is (some #(str/includes? % ":extra-key") warn-msgs))))))
+
+      (testing "offline multi-file bundle under :site {:base \"/docs/\"} + 0-byte plain page + CLOGEM_TIKZJAX override"
+        (with-temp-dir
+          (fn [dir]
+            (copy-official-plugins! dir)
+            (let [chroma-bin (fake/fake-chroma! (fs/path dir "fake-chroma"))
+                  bundle-dir (fs/path dir "mock-tikz-bundle")]
+              (write-files!
+               bundle-dir
+               {"tikzjax-cjk.js"  "window.TikzJaxCJK={renderTikzBlock:function(){}};\n"
+                "fonts.css"       "@font-face{font-family:cmr10;src:url(fonts/cmr10.ttf) format('truetype')}\n"
+                "tex.wasm"        (.getBytes "FAKE-WASM" "UTF-8")
+                "core.dump"       (.getBytes "FAKE-DUMP" "UTF-8")
+                "fonts/cmr10.ttf" (.getBytes "FAKE-TTF" "UTF-8")})
+              (write-files!
+               dir
+               {"site.edn"
+                (pr-str {:site      {:title "TikZ Docs"
+                                     :url   "https://example.org"
+                                     :base  "/docs/"}
+                         :search    {:provider :none}
+                         :highlight {:provider :chroma}
+                         :tools     {:chroma {:path chroma-bin}}
+                         :plugins   [{:path "plugins/tikz"
+                                      :opts {:fences ["tikz" "chemfig"]}}]})
+                "content/01.Guide/01.tikz-page.md"
+                (str "---\ntitle: TikZ CJK Page\ndate: \"2026-02-01\"\npermalink: /pages/tkz001/\n---\n\n"
+                     "```tikz\n"
+                     "% safe closing tag inside comment: </script>\n"
+                     "\\begin{tikzpicture}\n"
+                     "  \\node[draw] (a) {中文节点 $x(t)$};\n"
+                     "\\end{tikzpicture}\n"
+                     "```\n\n"
+                     "```chemfig invert=false copy=false\n"
+                     "\\chemfig{H-O-H}\n"
+                     "```\n")
+                "content/01.Guide/02.plain-page.md"
+                (str "---\ntitle: Plain Article\ndate: \"2026-02-02\"\npermalink: /pages/pln002/\n---\n\n"
+                     "Ordinary article without any TikZ or Chemfig code fences.\n")})
+
+              (let [err-buf (java.io.StringWriter.)]
+                (binding [tools/*env* {"CLOGEM_TIKZJAX" (str bundle-dir)}
+                          *err*       err-buf]
+                  (let [doc-res (let [r (atom nil)]
+                                  (with-out-str (reset! r (cli/doctor {:site-dir (str dir)})))
+                                  @r)]
+                    (is (empty? (:errors doc-res)) (pr-str (:errors doc-res)))
+                    (is (not-any? #(str/includes? (:message %) "unknown code language")
+                                  (:warnings doc-res))))
+                  (with-out-str (cli/build {:site-dir (str dir) :no-write true}))
+                  (is (not (str/includes? (str err-buf) "unknown code language")))))
+
+              (let [dist        (fs/path dir "dist")
+                    plug-out    (fs/path dist "clogem" "plugins" "tikz")
+                    tikz-html   (slurp (fs/file dist "pages" "tkz001" "index.html"))
+                    plain-html  (slurp (fs/file dist "pages" "pln002" "index.html"))
+                    emitted-css (slurp (fs/file plug-out "fonts.css"))]
+                ;; All multi-file WASM / dump / nested font assets emitted under <out>/clogem/plugins/tikz/
+                (is (fs/regular-file? (fs/path plug-out "tikzjax-cjk.js")))
+                (is (fs/regular-file? (fs/path plug-out "fonts.css")))
+                (is (fs/regular-file? (fs/path plug-out "tex.wasm")))
+                (is (fs/regular-file? (fs/path plug-out "core.dump")))
+                (is (fs/regular-file? (fs/path plug-out "fonts" "cmr10.ttf")))
+                (is (fs/regular-file? (fs/path plug-out "tikz.css")))
+                (is (fs/regular-file? (fs/path plug-out "tikz-init.js")))
+                ;; CSS url(fonts/cmr10.ttf) automatically received ?v=<8hex> fingerprint
+                (is (re-find #"url\(fonts/cmr10\.ttf\?v=[0-9a-f]{8}\)" emitted-css))
+                ;; :base "/docs/" properly prefixed on all <link> and <script> URLs
+                (is (re-find #"/docs/clogem/plugins/tikz/fonts\.css\?v=[0-9a-f]{8}" tikz-html))
+                (is (re-find #"/docs/clogem/plugins/tikz/tikz\.css\?v=[0-9a-f]{8}" tikz-html))
+                (is (re-find #"/docs/clogem/plugins/tikz/tikzjax-cjk\.js\?v=[0-9a-f]{8}" tikz-html))
+                (is (re-find #"/docs/clogem/plugins/tikz/tikz-init\.js\?v=[0-9a-f]{8}" tikz-html))
+                ;; Shorthand normalization & per-fence attributes
+                (is (= 2 (count (re-seq #"class=\"clogem-tikz\"" tikz-html))))
+                (is (str/includes? tikz-html "\\begin{document}"))
+                (is (str/includes? tikz-html "\\usepackage{chemfig}"))
+                (is (str/includes? tikz-html "中文节点"))
+                (is (str/includes? tikz-html "data-tikz-invert=\"false\""))
+                (is (str/includes? tikz-html "data-tikz-copy=\"false\""))
+                ;; Zero-overhead invariant on sibling plain page
+                (is (not (str/includes? plain-html "/clogem/plugins/tikz/")))
+                (is (not (str/includes? plain-html "clogem-plugin-tikz-config")))
+                (is (not (str/includes? plain-html "clogem-tikz")))))))))))

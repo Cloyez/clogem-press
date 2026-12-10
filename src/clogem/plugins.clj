@@ -119,15 +119,16 @@
   (let [dir (str (or (fs/parent rel-css-path) ""))]
     (str/replace css css-url-re
                  (fn [[whole q url]]
-                   (let [[path frag] (str/split url #"#" 2)
-                         clean-target (unix-rel (fs/normalize (if (str/blank? dir)
-                                                                (fs/path path)
-                                                                (fs/path dir path))))]
-                     (if-let [v (and (relative-css-ref? url)
-                                     (not (str/starts-with? clean-target ".."))
-                                     (version-of clean-target))]
-                       (str "url(" q path "?v=" v (when frag (str "#" frag)) q ")")
-                       whole))))))
+                   (if-not (relative-css-ref? url)
+                     whole
+                     (let [[path frag] (str/split url #"#" 2)
+                           clean-target (unix-rel (fs/normalize (if (str/blank? dir)
+                                                                  (fs/path path)
+                                                                  (fs/path dir path))))]
+                       (if-let [v (and (not (str/starts-with? clean-target ".."))
+                                       (version-of clean-target))]
+                         (str "url(" q path "?v=" v (when frag (str "#" frag)) q ")")
+                         whole)))))))
 
 ;; ---------------------------------------------------------------------------
 ;; URL & JSON <head> helpers
