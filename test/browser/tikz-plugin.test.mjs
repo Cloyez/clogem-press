@@ -47,9 +47,11 @@ function resolveRealBundleDir() {
     (process.env.XDG_CACHE_HOME
       ? path.join(process.env.XDG_CACHE_HOME, 'clogem-press', 'tools')
       : path.join(os.homedir(), '.cache', 'clogem-press', 'tools'));
-  const cachedDir = path.join(cacheHome, 'plugins', 'tikz', '1.0.0');
-  if (existsSync(path.join(cachedDir, 'tikzjax-cjk.js'))) {
-    return cachedDir;
+  for (const ver of ['2.0.0', '1.0.0']) {
+    const cachedDir = path.join(cacheHome, 'plugins', 'tikz', ver);
+    if (existsSync(path.join(cachedDir, 'tikzjax-cjk.js'))) {
+      return cachedDir;
+    }
   }
   return null;
 }
@@ -133,12 +135,12 @@ permalink: /pages/tkz001/
 ---
 
 \`\`\`tikz
-\\begin{tikzpicture}[>=stealth, node distance=3cm]
-  \\node[draw, rounded corners] (a) {输入信号 $x$};
-  \\node[draw, rounded corners, right of=a] (b) {低通滤波器};
-  \\node[draw, rounded corners, right of=b] (c) {输出响应 $y$};
-  \\draw[->] (a) -- (b);
-  \\draw[->] (b) -- (c);
+\\begin{tikzpicture}[>=stealth, node distance=3.2cm]
+  \\node[draw, rounded corners] (输入) {输入信号 $x$};
+  \\node[draw, rounded corners, right of=输入] (滤波) {低通滤波器};
+  \\node[draw, rounded corners, right of=滤波] (输出) {输出响应 $y$};
+  \\draw[->] (输入) -- (滤波);
+  \\draw[->] (滤波) -- (输出);
 \\end{tikzpicture}
 \`\`\`
 
