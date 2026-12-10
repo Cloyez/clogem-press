@@ -30,6 +30,19 @@ Your site structure comes directly from your filesystem: numbered folders and Ma
 
 First-class **multilingual publishing** ships **10 built-in UI locales** (`en`, `zh-Hant`, `zh-Hans`, `fr`, `de`, `es`, `pt`, `it`, `ms`, `ta`) with independent Site UI and Article content language switching built around one rule: *an article's identity is its permalink, and every language variant shares it.*
 
+## Four site morphologies
+
+One engine adapts naturally to four distinct publishing layouts from your `content/` structure, `index.md` front matter, and `site.edn` toggles:
+
+| Morphology | Live Example | Positioning & Structure |
+| --- | --- | --- |
+| **1. Knowledge Base + Blog** | [`EchoJustus.github.io`](https://echojustus.github.io/) | Combines blog features (`_posts/` stream, categories, tags, archives, and right-rail **Blogger** profile & contact/social card) with structured KB organization (numbered directory-tree collapsible sidebars, `Catalogue` overview pages, and multi-level top `Navbar` dropdown menus). |
+| **2. Knowledge Base** (`KB-only`) | [`EchoJustus.github.io/kb-builder`](https://echojustus.github.io/kb-builder/) | Dedicated to structured technical notes, engineering sharing, and strong hierarchy (numbered directory trees, `Catalogue` card grids, breadcrumbs, right-rail TOC, and prev/next traversal), omitting `_posts/` feeds and blog-centric social/blogger widgets (`postList: simple` or `none`, blogger card omitted or `hideRightBar: true`). |
+| **3. Blog** (`Blog-only`) | — | **Minimal management overhead**: omits numbered KB folders and `Catalogue` pages relative to **Knowledge Base + Blog** — never maintain numbered directory trees or curate sidebar hierarchies; drop Markdown articles straight into `content/_posts/` while keeping categories, tags, archives, sticky posts, excerpts, and the **Blogger** profile card. |
+| **4. Documentation Site** (`Docs site`) | [`clogem-press`](https://cloyez.github.io/clogem-press/) | Product/library documentation layout: disables blog taxonomy indexes (`:content {:category false :tag false :archive false}`) and homepage post stream / right rail (`postList: none`, `hideRightBar: true`), pairing a clean Hero CTA + `features` cards with top `Navbar` section links, structured sidebars, TOC, and Pagefind search. |
+
+Maintaining multiple `clogem-press` sites under one local parent directory? Run `bb showcase --dir <parent-dir> --open` (or set `CLOGEM_SHOWCASE_DIR=<parent-dir>` and run `bb showcase -o`; see [CLI Reference](/pages/ref-cli/)) to build, serve on sequential local ports (`http://127.0.0.1:4001/`, `4002`, …), and open all sites in your browser at once.
+
 ## Quick start
 
 ```bash

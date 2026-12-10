@@ -3,13 +3,16 @@
   "Unit tests for `clogem.showcase` and `bb showcase` CLI integration.
   Self-contained against ephemeral temporary directories (zero dependency on any
   workspace `showcase/` directory)."
-  (:require [babashka.fs :as fs]
+  (:require [babashka.cli :as bcli]
+            [babashka.fs :as fs]
+            [babashka.process :as proc]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clogem.cli :as cli]
             [clogem.dev :as dev]
             [clogem.diag :as diag]
             [clogem.showcase :as showcase]
+            [clogem.util :as u]
             [org.httpkit.server :as http]))
 
 ;; ---------------------------------------------------------------------------
@@ -239,6 +242,140 @@
               (is (= "simulated fatal bind failure" (ex-message e)))
               (is (= [1 2] @stopped) "previously started servers 1 and 2 must be stopped on failure"))))))))
 
+(deftest env-dir-resolution-and-only-filter-and-out-root
+  (with-tmp
+    (fn [tmp]
+      (create-showcase-fixture! tmp mini-cases)
+      (with-tmp
+        (fn [override-dir]
+          (create-showcase-fixture! override-dir [["docs-site" "Override Docs" "Override Marker"]])
+          (testing "CLOGEM_SHOWCASE_DIR resolves when :dir is nil/blank, and explicit :dir overrides it"
+            (with-redefs [showcase/getenv {"CLOGEM_SHOWCASE_DIR" (str tmp)}]
+              (is (= (str tmp) (showcase/resolve-dir nil)))
+              (is (= (str tmp) (showcase/resolve-dir "   ")))
+              (is (= ["kb-blog" "blog-only" "kb-only" "docs-site"]
+                     (mapv :id (showcase/discover-cases nil))))
+              (is (= (str override-dir) (showcase/resolve-dir (str override-dir))))
+              (is (= ["docs-site"]
+                     (mapv :id (showcase/discover-cases (str override-dir))))))
+            (with-redefs [showcase/getenv (constantly nil)]
+              (is (= "showcase" (showcase/resolve-dir nil)))))))
+
+      (with-tmp
+        (fn [tmp-out]
+          (testing ":out-root stages all built outputs outside source site directories"
+            (with-redefs [showcase/getenv {"CLOGEM_SHOWCASE_DIR" (str tmp)}]
+              (let [handle (binding [*out* (java.io.StringWriter.)
+                                     *err* (java.io.StringWriter.)
+                                     diag/*sink* (atom [])]
+                             (showcase/start-all! {:dir          nil
+                                                   :out-root     (str tmp-out)
+                                                   :port         0
+                                                   :no-search    true
+                                                   :no-highlight true}))]
+                (try
+                  (let [servers (:servers handle)]
+                    (is (= ["kb-blog" "blog-only" "kb-only" "docs-site"]
+                           (mapv :id servers)))
+                    (doseq [{:keys [id url]} servers]
+                      (is (fs/regular-file? (fs/path tmp-out id "index.html"))
+                          (str "staged output missing for " id))
+                      (is (false? (fs/exists? (fs/path tmp id "dist")))
+                          (str "source directory must stay dist-free for " id))
+                      (is (= 200 (:status (http-get url))) (str id " -> " url))))
+                  (finally
+                    ((:stop! handle)))))))))
+
+      (with-tmp
+        (fn [tmp-out]
+          (testing ":only supports comma-separated and repeatable IDs in canonical order, and rejects unknown IDs"
+            (let [handle (binding [*out* (java.io.StringWriter.)
+                                   *err* (java.io.StringWriter.)
+                                   diag/*sink* (atom [])]
+                           (showcase/start-all! {:dir          (str tmp)
+                                                 :out-root     (str tmp-out)
+                                                 :only         ["docs-site,kb-blog"]
+                                                 :port         0
+                                                 :no-search    true
+                                                 :no-highlight true}))]
+              (try
+                (let [servers (:servers handle)]
+                  (is (= ["kb-blog" "docs-site"] (mapv :id servers)))
+                  (doseq [{:keys [url]} servers]
+                    (is (= 200 (:status (http-get url))) url)))
+                (finally
+                  ((:stop! handle)))))
+            (is (= ["kb-blog" "docs-site"]
+                   (mapv :id (showcase/discover-cases (str tmp) {:only ["docs-site" "kb-blog"]}))))
+            (let [e (try (showcase/start-all! {:dir (str tmp) :only ["missing-site"]}) nil
+                         (catch clojure.lang.ExceptionInfo ex ex))]
+              (is (some? e))
+              (is (= 1 (:babashka/exit (ex-data e))))
+              (is (str/includes? (ex-message e) "missing-site")))))))))
+
+(deftest open-flag-and-browser-command-dispatch
+  (testing "browser-command returns cross-platform OS launcher argv vectors"
+    (let [u "http://127.0.0.1:4001/"]
+      (is (= ["cmd" "/c" "start" "" u] (showcase/browser-command "Windows 11" u)))
+      (is (= ["open" u] (showcase/browser-command "Mac OS X" u)))
+      (is (= ["open" u] (showcase/browser-command "Darwin" u)))
+      (is (= ["xdg-open" u] (showcase/browser-command "Linux" u)))))
+
+  (testing "open-urls! logs a non-fatal warning on headless hosts without throwing"
+    (let [err-buf (java.io.StringWriter.)]
+      (with-redefs [proc/process (fn [& _] (throw (java.io.IOException. "headless host")))]
+        (binding [*err* err-buf]
+          (showcase/open-urls! ["http://127.0.0.1:4001/"])))
+      (is (str/includes? (str err-buf) "http://127.0.0.1:4001/"))))
+
+  (with-tmp
+    (fn [tmp]
+      (create-showcase-fixture! tmp mini-cases)
+      (with-tmp
+        (fn [tmp-out]
+          (testing "start-all! invokes :open-fn with all server URLs in canonical order only when :open is true"
+            (let [opened (atom nil)
+                  h1     (binding [*out* (java.io.StringWriter.)
+                                   *err* (java.io.StringWriter.)
+                                   diag/*sink* (atom [])]
+                           (showcase/start-all! {:dir          (str tmp)
+                                                 :out-root     (str tmp-out)
+                                                 :port         0
+                                                 :open         true
+                                                 :open-fn      #(reset! opened %)
+                                                 :no-search    true
+                                                 :no-highlight true}))]
+              (try
+                (is (= (mapv :url (:servers h1)) @opened))
+                (is (= 4 (count @opened)))
+                (finally
+                  ((:stop! h1)))))
+            (let [opened (atom nil)
+                  h2     (binding [*out* (java.io.StringWriter.)
+                                   *err* (java.io.StringWriter.)]
+                           (showcase/start-all! {:dir      (str tmp)
+                                                 :out-root (str tmp-out)
+                                                 :port     0
+                                                 :no-build true
+                                                 :open     false
+                                                 :open-fn  #(reset! opened %)}))]
+              (try
+                (is (nil? @opened))
+                (finally
+                  ((:stop! h2)))))
+            (let [opened (atom nil)
+                  h3     (binding [*out* (java.io.StringWriter.)
+                                   *err* (java.io.StringWriter.)]
+                           (showcase/start-all! {:dir      (str tmp)
+                                                 :out-root (str tmp-out)
+                                                 :port     0
+                                                 :no-build true
+                                                 :open-fn  #(reset! opened %)}))]
+              (try
+                (is (nil? @opened))
+                (finally
+                  ((:stop! h3)))))))))))
+
 (def ^:private internal-ref-re
   #"\b(?:P\d+-)?[A-F]\d*[a-z]?\.\d+\b|(?i)\bround \d|\bitem \d|§\s*\d")
 
@@ -246,11 +383,56 @@
   (testing "bb showcase --help prints clean user-facing usage and all options"
     (let [help (with-out-str (cli/showcase {:help true}))]
       (is (str/includes? help "Usage: bb showcase [options]"))
-      (doseq [flag ["--dir" "--host" "--port" "--no-build" "--no-search" "--no-highlight"]]
+      (is (str/includes? help "CLOGEM_SHOWCASE_DIR") help)
+      (doseq [flag ["--dir" "--host" "--port" "--open" "--only" "--out-root"
+                    "--no-build" "--no-search" "--no-highlight"]]
         (is (str/includes? help flag) (str "missing " flag " in:\n" help)))
       (is (not (re-find internal-ref-re help)) (str "internal reference leaked in --help:\n" help))))
   (testing "-h shorthand also prints help and exits cleanly"
     (let [help (with-out-str (cli/showcase {:h true}))]
       (is (str/includes? help "Usage: bb showcase [options]"))))
-  (testing "unknown option emits standard stderr warning"
+  (testing "positional <dir> parses into :dir and omitted --dir does not shadow CLOGEM_SHOWCASE_DIR"
+    (let [cli-meta (:org.babashka/cli (meta #'cli/showcase))]
+      (is (= {:dir "my-sites" :open true :host "127.0.0.1" :port 4001}
+             (bcli/parse-opts ["my-sites" "--open"] cli-meta)))
+      (is (nil? (:dir (bcli/parse-opts ["--open"] cli-meta))))))
+  (testing "new options produce zero unknown-option warnings, while bogus flags warn"
+    (is (empty? (cli/unknown-options #'cli/showcase {:open true :only ["kb-blog"] :out-root "/tmp/out"})))
     (is (= ["--bogus"] (cli/unknown-options #'cli/showcase {:bogus true :dir "showcase"})))))
+
+(deftest configured-showcase-dir-env-integration
+  (let [env-dir (u/blank->nil (some-> (System/getenv "CLOGEM_SHOWCASE_DIR") str/trim))]
+    (if (nil? env-dir)
+      (is true "CLOGEM_SHOWCASE_DIR not set; skipping external multi-site integration check")
+      (do
+        (is (fs/directory? env-dir) (str "CLOGEM_SHOWCASE_DIR is not a directory: " env-dir))
+        (let [pre-dists (set (filter #(fs/exists? (fs/path % "dist"))
+                                     (map :site-dir (showcase/discover-cases env-dir))))
+              opened    (atom nil)]
+          (with-tmp
+            (fn [tmp-out]
+              (let [handle (binding [*out* (java.io.StringWriter.)
+                                     *err* (java.io.StringWriter.)
+                                     diag/*sink* (atom [])]
+                             (showcase/start-all! {:dir          env-dir
+                                                   :out-root     (str tmp-out)
+                                                   :port         0
+                                                   :open         true
+                                                   :open-fn      #(reset! opened %)
+                                                   :no-search    true
+                                                   :no-highlight true}))]
+                (try
+                  (let [servers (:servers handle)]
+                    (is (>= (count servers) 1))
+                    (is (= (mapv :url servers) @opened))
+                    (doseq [{:keys [id url]} servers
+                            :let [{:keys [status body]} (http-get url)]]
+                      (is (= 200 status) (str id " -> " url))
+                      (is (str/includes? (u/lower body) "<html")
+                          (str id " response missing <html"))))
+                  (finally
+                    ((:stop! handle)))))))
+          (let [post-dists (set (filter #(fs/exists? (fs/path % "dist"))
+                                        (map :site-dir (showcase/discover-cases env-dir))))]
+            (is (= pre-dists post-dists)
+                "zero new dist/ folders may be created inside CLOGEM_SHOWCASE_DIR")))))))

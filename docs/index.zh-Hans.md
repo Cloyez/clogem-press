@@ -30,6 +30,19 @@ features:
 
 原生**多语言发布体系**内置 **10 种界面语言**（`en`、`zh-Hant`、`zh-Hans`、`fr`、`de`、`es`、`pt`、`it`、`ms`、`ta`），支持全站界面语言与当前文章阅读语言独立切换，并围绕一条简洁铁律构建：*文章的唯一身份是其永久链接（permalink），同一文章的所有语言译本共享该链接。*
 
+## 四种站点形态
+
+无需分叉主题，同一引擎直接根据 `content/` 目录结构、`index.md` Front Matter 与 `site.edn` 开关自然呈现四种站点形态：
+
+| 站点形态 | 在线参考示例 | 定位与内容组织方式 |
+| --- | --- | --- |
+| **1. 知识库兼博客**（Knowledge Base + Blog） | [`EchoJustus.github.io`](https://echojustus.github.io/) | 融合完整博客特性（`_posts/` 文章流、分类／标签／归档索引、右侧栏 **Blogger** 博主名片与社交／联系方式模块）与结构化知识库组织（编号目录树可折叠侧边栏、`Catalogue` 专题概览卡片页及多级顶部 `Navbar` 下拉菜单）。 |
+| **2. 知识库**（Knowledge Base / `KB-only`） | [`EchoJustus.github.io/kb-builder`](https://echojustus.github.io/kb-builder/) | 专注于结构化技术笔记、工程沉淀与严谨层级组织（编号目录树、`Catalogue` 卡片网格、面包屑路径、右侧目录 TOC 与上下文翻页），省略或关闭 `_posts/` 博客流与博主社交名片等博客挂件（`postList: simple` 或 `none`，省略 `:blogger` 或设 `hideRightBar: true`）。 |
+| **3. 博客**（Blog / `Blog-only`） | — | **管理成本极低**：相比**知识库兼博客**省略了编号知识库目录与 `Catalogue` 目录页——无需手动维护编号目录树或编排侧边栏层级，只需将 Markdown 文章直接放入单一目录（`content/_posts/`），即可完整保留分类、标签、归档、置顶文章、摘要卡片与 **Blogger** 博主名片。 |
+| **4. 文档站**（Documentation Site / `Docs site`） | [`clogem-press`](https://cloyez.github.io/clogem-press/) | 面向开源项目与软件产品文档：关闭博客分类／标签／归档索引（`:content {:category false :tag false :archive false}`）及首页文章列表与右侧栏（`postList: none`、`hideRightBar: true`），以清爽的 Hero 行动按钮 + `features` 特性卡片搭配顶部 `Navbar` 分区导航、指南／参考侧边栏、TOC 与 Pagefind 全文搜索。 |
+
+如果你在本地同一父目录下维护多个 `clogem-press` 站点，一条命令 `bb showcase --dir <parent-dir> --open`（或配置 `CLOGEM_SHOWCASE_DIR=<parent-dir>` 后运行 `bb showcase -o`，详见[命令行参考](/pages/ref-cli/)）即可在连续端口（`http://127.0.0.1:4001/`、`4002`……）并发启动并自动在默认浏览器中打开全部站点。
+
 ## 三十秒体验
 
 ```bash

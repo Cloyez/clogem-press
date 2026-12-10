@@ -398,14 +398,18 @@
 
 (defn ^{:org.babashka/cli
         {:error-fn option-error
-         :spec {:dir          {:desc "Parent directory holding the showcase sites." :default "showcase" :alias :d :ref "<dir>" :coerce :string}
+         :args->opts [:dir]
+         :spec {:dir          {:desc "Parent directory holding multiple site folders (default: CLOGEM_SHOWCASE_DIR, else showcase)." :alias :d :ref "<dir>" :coerce :string}
                 :host         {:desc "Interface address to bind." :default "127.0.0.1" :ref "<host>" :coerce :string}
                 :port         {:desc "Starting port (0 binds OS-assigned ephemeral ports)." :default 4001 :alias :p :coerce :long :ref "<port>"}
+                :open         {:desc "Open all started site URLs in the default system browser." :alias :o :coerce :boolean}
+                :only         {:desc "Serve only matching site folder name(s) (repeatable or comma-separated)." :ref "<id>" :coerce []}
+                :out-root     {:desc "Stage built outputs under <dir>/<site-id> instead of <site>/dist." :ref "<dir>" :coerce :string}
                 :no-build     {:desc "Serve existing built output directories without building first." :coerce :boolean}
                 :no-search    {:desc "Build without search (no Pagefind index or search UI)." :coerce :boolean}
                 :no-highlight {:desc "Build without syntax highlighting (no Chroma)." :coerce :boolean}}}}
   showcase
-  "Build and serve all showcase sites under a directory on separate local ports."
+  "Build, serve, and optionally open multiple local clogem-press sites under one parent directory on separate local ports."
   [opts]
   ((requiring-resolve 'clogem.showcase/run!) (assoc opts :build-fn build)))
 

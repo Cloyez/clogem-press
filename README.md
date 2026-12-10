@@ -14,8 +14,8 @@ JSON, and Atom/sitemap XML all run directly on Babashka built-ins.
 ### Highlights
 
 - **Single-binary, zero-toolchain experience** — Download one prebuilt `bb` (Babashka) executable and `clogem-starter.zip` from GitHub Releases and run immediately. **No Node.js, no `npm` / `node_modules`, no Java / JDK, no Maven / JAR downloads, and no `JAVA_HOME` / environment-variable wrangling or dependency version-rot headaches** — today or years from now.
-- **4 emergent site morphologies** — Knowledge Base + Blog (`kb-blog`), Blog-only (`blog-only`),
-  Knowledge Base-only (`kb-only`), and Documentation site (`docs-site`) emerge naturally from
+- **4 emergent site morphologies** — Knowledge Base + Blog (`kb-blog`), Knowledge Base
+  (`kb-only`), Blog (`blog-only`), and Documentation Site (`docs-site`) emerge naturally from
   directory layout, `index.md` front matter, and `site.edn`, with no separate theme fork.
 - **10 built-in UI languages & decoupled switching** — Ships complete UI locales for `en`,
   `zh-Hant`, `zh-Hans`, `fr`, `de`, `es`, `pt`, `it`, `ms`, and `ta`. Pick your active subset
@@ -117,7 +117,7 @@ Export a clean, production-ready static build to any folder on your machine:
 bb release --to ../my-published-site
 ```
 
-`bb release` builds in an isolated staging area, verifies safety guards (never wiping `.git` or source folders), strips internal build markers, and atomically writes pure static HTML/CSS/JS — ready to serve via Nginx / Caddy / VPS web roots, sync into OneDrive / Dropbox folders, or drag-and-drop onto static hosts (Cloudflare Pages, Netlify, Surge).
+`bb release` builds in an isolated staging area, verifies safety guards (never wiping `.git` or source folders), strips internal build markers, and atomically writes pure static HTML/CSS/JS — ready to serve via Nginx / Caddy / VPS web roots, sync into cloud-storage folders, or drag-and-drop onto static hosts (Cloudflare Pages, Netlify, Surge).
 
 #### Option B — Publish Online with GitHub Actions (Zero Local Build Required)
 
@@ -152,16 +152,26 @@ That's it! On every push to `main`, the bundled `.github/workflows/publish.yml` 
 `clogem-press` derives its layout and navigation automatically from your directory structure,
 `content/index.md` front matter, and `site.edn` toggles:
 
-| Morphology | `content/` Layout | `content/index.md` Front Matter | Key `site.edn` Toggles |
+| Morphology | Live Example | Positioning & `content/` Structure | `content/index.md` & `site.edn` Setup |
 | --- | --- | --- | --- |
-| **KB + Blog** (`kb-blog`) | Numbered folders (`01.Guide/…`), `00.Catalogue/…`, and `_posts/` | `home: true`, `postList: detailed` (with hero banner or feature cards) | `:content {:category true :tag true :archive true}`, `:theme {:blogger {…}}` |
-| **Blog-only** (`blog-only`) | `_posts/` and `@pages/` (no numbered folders needed) | `home: true`, `postList: detailed` or `simple` | `:content {:category true :tag true :archive true}`, `:theme {:blogger {…}}` |
-| **KB-only** (`kb-only`) | Numbered folders (`01.Notes/…`) and `00.Catalogue/…` (no `_posts/`) | `home: true`, `postList: simple` or `none`, `features: […]` | `:content {:category true :tag true :archive false}`, `:right-menu-bar true` |
-| **Docs site** (`docs-site`) | Numbered folders (`01.Getting-Started/…`, `02.API/…`) | `home: true`, `postList: none`, `hideRightBar: true`, hero CTA + `features` | `:content {:category false :tag false :archive false}`, `:page-style :line` |
+| **1. Knowledge Base + Blog** (`kb-blog`) | [`EchoJustus.github.io`](https://echojustus.github.io/) | Unites structured KB trees (numbered folders with collapsible sidebars, `Catalogue` overview pages, and multi-level top `Navbar` dropdown menus) with full blog features (`_posts/` stream, categories, tags, archives, and right-rail **Blogger** profile & social/contact card). | `home: true`, `postList: detailed`; `:content {:category true :tag true :archive true}`, `:theme {:blogger {…} :social {…}}` |
+| **2. Knowledge Base** (`kb-only`) | [`EchoJustus.github.io/kb-builder`](https://echojustus.github.io/kb-builder/) | Dedicated to structured technical notes, engineering sharing, and deep hierarchy (numbered directory trees, `Catalogue` card grids, breadcrumbs, right-rail TOC, and prev/next traversal), omitting `_posts/` feeds and blog-centric social/blogger widgets. | `home: true`, `postList: simple` or `none`, `hideRightBar: true` (or blogger card omitted); `:right-menu-bar true` |
+| **3. Blog** (`blog-only`) | — | **Minimal management overhead**: omits numbered KB folders and `Catalogue` pages relative to **Knowledge Base + Blog** — never maintain directory numbering or curate sidebar trees; simply drop Markdown files into a single `content/_posts/` folder while keeping categories, tags, archives, sticky posts, excerpts, and the **Blogger** card. | `home: true`, `postList: detailed` or `simple`; `:content {:category true :tag true :archive true}`, `:theme {:blogger {…}}` |
+| **4. Documentation Site** (`docs-site`) | [`clogem-press`](https://cloyez.github.io/clogem-press/) | Product and library documentation layout: disables blog taxonomy indexes and homepage post streams/right rail, pairing a clean Hero CTA + feature cards with top `Navbar` section links, structured guide/reference sidebars, TOC, and Pagefind search. | `home: true`, `postList: none`, `hideRightBar: true`, hero CTA + `features`; `:content {:category false :tag false :archive false}` |
 
-> **Preview side by side:** Place multiple site folders under one directory and run
-> `bb showcase --dir <parent-dir>` to build and serve all morphologies concurrently on separate
-> local ports (`http://localhost:4001/`, `4002`, …).
+> **Maintain & preview multiple local sites in one command (`bb showcase`):** If you maintain
+> several `clogem-press` sites under one local parent directory, build/serve all of them
+> concurrently on sequential local ports (`http://127.0.0.1:4001/`, `4002`, …) and open every
+> started site URL in your default browser at once:
+>
+> ```bash
+> bb showcase --dir <parent-dir> --open   # or positional: bb showcase <parent-dir> -o
+> # Or set CLOGEM_SHOWCASE_DIR=<parent-dir> and run: bb showcase --open
+> ```
+>
+> Key flags: `--dir` / `-d` (falls back to `CLOGEM_SHOWCASE_DIR`, else `showcase/`), `--open` / `-o`
+> (open all site tabs at once), `--only <id>` (filter specific site subfolders), `--out-root <dir>`
+> (stage built output outside site source folders), `--port` / `-p`, and `--no-build`.
 
 ---
 
@@ -294,7 +304,7 @@ Inside a `clogem-starter` site, run `bb init --help` for first-time setup flags 
 | `bb theme` | Lists (`list`), ejects (`eject <target>`), or diffs (`status`) built-in theme CSS, JS, `icons.svg`, and Hiccup template namespaces into `overrides/` so sites can shadow defaults cleanly. |
 | `bb indexnow` | Validates `:seo :indexnow` and `<static-dir>/<key>.txt`, then submits all canonical URLs from the built `sitemap.xml` to IndexNow (`--dry-run` to preview payloads). |
 | `bb release` | Builds into an isolated staging directory, validates `--to <dir>` (`CLOGEM_RELEASE_DIR`) against root/source/`.git`/symlink safety guards, strips internal build markers, and publishes clean static output (`--dry-run` supported). |
-| `bb showcase` | Builds and serves every site folder under `--dir <dir>` (default `showcase/`) on sequential local ports starting at `4001` (`--port`, `--no-build`) for side-by-side morphology previews. |
+| `bb showcase` | Builds and serves multiple site folders under `--dir <dir>` / `-d` (or positional `<dir>`; falls back to `CLOGEM_SHOWCASE_DIR`, else `showcase/`) concurrently on sequential local ports starting at `4001` (`--port` / `-p`, `--no-build`), with `--open` / `-o` to open every started site URL in the default browser at once, `--only <id>` to filter specific site subfolders, and `--out-root <dir>` to stage built output outside site source folders. |
 | `bb clean` | Safely deletes the build output directory, refusing any folder lacking `.clogem-output` or containing a `.git` worktree. |
 | `bb fetch-tool` | Downloads, SHA-256-verifies, and caches `pagefind` (default), `--tool chroma`, `--tool fswatcher`, or `--tool katex` and prints the resolved binary or bundle path. |
 
