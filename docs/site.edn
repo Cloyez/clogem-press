@@ -1,8 +1,8 @@
 ;; clogem-press user documentation — built by clogem-press itself (dogfooding
 ;; non-root :base "/clogem-press/" for GitHub Project Pages; DESIGN.md §5.1, §8).
 {:site {:title       "clogem-press"
-        :description {:en      "A Babashka static site generator built for multilingual VuePress-vdoing blogs."
-                      :zh-Hans "面向多语言 VuePress-vdoing 知识库与博客的 Babashka 静态站点生成器。"}
+        :description {:en      "A single-binary, zero-dependency static site generator for multilingual knowledge bases, blogs, and documentation sites."
+                      :zh-Hans "零外部依赖、单二进制驱动的多语言知识库、博客与文档静态站点生成器。"}
         :url         "https://cloyez.github.io"
         :base        "/clogem-press/"
         :author      {:name "clogem-press contributors"

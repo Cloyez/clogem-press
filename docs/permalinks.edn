@@ -20,10 +20,6 @@
   {:key "/01.Guide|30|deploying-and-release",
    :langs ["en"],
    :paths ["01.Guide/30.deploying-and-release.md"]},
-  "/pages/guide-migrate/"
-  {:key "/01.Guide|40|migrating-from-vdoing",
-   :langs ["en"],
-   :paths ["01.Guide/40.migrating-from-vdoing.md"]},
   "/pages/guide-start/"
   {:key "/01.Guide|10|getting-started",
    :langs ["en" "zh-Hans"],

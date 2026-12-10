@@ -3,10 +3,10 @@
 **A zero-dependency, Babashka-powered static site generator for structured knowledge bases,
 blogs, and documentation sites.**
 
-`clogem-press` brings the file-driven authoring ergonomics of
-[`vuepress-theme-vdoing`](https://github.com/xugaoyi/vuepress-theme-vdoing) — numbered
-directories that become collapsible sidebars, surgical front-matter auto-fill with URL-stable
-permalinks, category/tag/archive indexes, and directory catalogue grids — to a pure
+`clogem-press` turns a plain folder of Markdown files into a fast, self-contained knowledge base,
+blog, or documentation site — with numbered directories that automatically build collapsible
+sidebars, surgical front-matter auto-fill with URL-stable permalinks, decoupled 10-language
+article identity, category/tag/archive indexes, and directory catalogue grids — on a pure
 Clojure/Babashka stack with **zero external Maven/Clojars dependencies** (`:deps {}`).
 Markdown AST parsing, YAML/EDN front matter, Hiccup templating, live-reload HTTP serving,
 JSON, and Atom/sitemap XML all run directly on Babashka built-ins.
@@ -149,8 +149,8 @@ That's it! On every push to `main`, the bundled `.github/workflows/publish.yml` 
 
 ## Four Site Morphologies
 
-Like `vuepress-theme-vdoing`, `clogem-press` derives its layout and navigation automatically
-from your directory structure, `content/index.md` front matter, and `site.edn` toggles:
+`clogem-press` derives its layout and navigation automatically from your directory structure,
+`content/index.md` front matter, and `site.edn` toggles:
 
 | Morphology | `content/` Layout | `content/index.md` Front Matter | Key `site.edn` Toggles |
 | --- | --- | --- | --- |
@@ -172,7 +172,7 @@ modes (`auto`, `light`, `dark`, `read`):
 
 | Preset (`:preset`) | Theme Name | Visual Style & Comfort Highlights | Inspiration |
 | --- | --- | --- | --- |
-| `:default` | **Classic** (经典原版) | Classic `vdoing` emerald accents (`#1a7350`), clean `:card` / `:line` page styles, balanced 3-column hierarchy | [`vuepress-theme-vdoing`](https://github.com/xugaoyi/vuepress-theme-vdoing) |
+| `:default` | **Classic** (经典原版) | Crisp emerald accents (`#1a7350`), clean `:card` / `:line` page styles, balanced 3-column knowledge-base hierarchy | Built-in `clogem-press` foundation |
 | `:porcelain` | **Porcelain** (素瓷纯白) | Pure `#ffffff` canvas, zero shadows, crisp `1px #e2e4e8` hairlines, `#124f8f` academic blue, soft ice-blue `h2` rule | [Hyunsik Yoo](https://hsyoo32.github.io/#about) |
 | `:bento` | **Elevated Bento** (悬浮秩序) | Cool `#f1f5f9` slate canvas, borderless `18px` `#ffffff` floating islands, ambient shadows, `-2px` hover lift, `#2563eb` pills | [Junha Hyung](https://junhahyung.github.io/) |
 | `:washi` | **Charcoal & Washi** (撞色和纸) | Dark `#292b2f` honeycomb topbar (`#d1ae15` gold active bar) over `#f2f1ed` Japanese wave-paper SVG canvas & frosted panels | [Yasushi Kawase (`yambi.jp`)](https://yambi.jp/#/) |
@@ -290,7 +290,7 @@ Inside a `clogem-starter` site, run `bb init --help` for first-time setup flags 
 | `bb new` | Scaffolds a numbered KB article (`--dir 01.Guide/10.Basics`), a dated blog post (`--post`), or a sibling translation (`--variant-of <path> --lang zh-Hant`) using gap-of-10 numbering and automatic permalink inheritance. |
 | `bb edit-fm` | Surgically batch-edits front matter across glob-matched Markdown files (`--set k=v`, `--unset k`, `--add-tag t`, `--remove-tag t`, `--dry-run`) without reformatting surrounding YAML or comments. |
 | `bb fm-fix` | Runs front-matter auto-fill, `@pages/` stub creation, and `permalinks.edn` updates without rendering HTML — the exact normalization step CI runs before building (`--dry-run` to preview). |
-| `bb migrate` | Imports an existing `vuepress-theme-vdoing` site (`--from <vdoing-dir> --to <site-dir>`), preserving legacy 6- and 16-char permalinks, translating `config.js` to `site.edn`, auditing deferred/removed keys, and printing giscus SHA-1 markers. |
+| `bb migrate` | Imports an existing [`vuepress-theme-vdoing`](https://github.com/xugaoyi/vuepress-theme-vdoing) site (`--from <source-dir> --to <site-dir>`), preserving legacy 6- and 16-char permalinks, translating `config.js` to `site.edn`, auditing deferred/removed keys, and printing giscus SHA-1 markers. |
 | `bb theme` | Lists (`list`), ejects (`eject <target>`), or diffs (`status`) built-in theme CSS, JS, `icons.svg`, and Hiccup template namespaces into `overrides/` so sites can shadow defaults cleanly. |
 | `bb indexnow` | Validates `:seo :indexnow` and `<static-dir>/<key>.txt`, then submits all canonical URLs from the built `sitemap.xml` to IndexNow (`--dry-run` to preview payloads). |
 | `bb release` | Builds into an isolated staging directory, validates `--to <dir>` (`CLOGEM_RELEASE_DIR`) against root/source/`.git`/symlink safety guards, strips internal build markers, and publishes clean static output (`--dry-run` supported). |

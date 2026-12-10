@@ -12,23 +12,23 @@ features:
     details: "Download one prebuilt bb binary and clogem-starter.zip — no Node.js, npm, Java/JDK, Maven JARs, or JAVA_HOME setup, today or years later."
     link: /pages/guide-start/
   - title: "Writing & 10-Language Identity"
-    details: "Author with numbered directories, surgical front-matter auto-fill, vdoing containers, and decoupled 10-language permalink identity groups."
+    details: "Author with numbered directories, surgical front-matter auto-fill, rich callout containers, and decoupled 10-language permalink identity groups."
     link: /pages/guide-writing/
   - title: "Local or Zero-Install Cloud Publish"
     details: "Publish atomically to any local folder with bb release, or push to GitHub Actions for zero-install cloud builds with auto-cached tools."
     link: /pages/guide-deploy/
-  - title: "Migration from vdoing"
-    details: "Import an existing VuePress-vdoing repository while keeping legacy 6- and 16-char permalinks, front matter, and giscus threads intact."
-    link: /pages/guide-migrate/
+  - title: "7 Visual Themes, Math & Plugins"
+    details: "Switch across 7 WCAG-AA theme presets and 4 colour modes, or enable self-hosted KaTeX math, Mermaid/TikZ diagrams, tabs, and zoom."
+    link: /pages/7a3e50/
 ---
 
 ## Why clogem-press?
 
 **clogem-press** is built for ordinary writers, researchers, and engineers who want structured publishing with **zero runtime toolchain bloat**. Install one standalone prebuilt native executable ([Babashka](https://babashka.org/) `bb`) and unpack `clogem-starter.zip` from GitHub Releases — or publish purely in the cloud via GitHub Actions with **zero** local software installed. There is **no Node.js, no `npm` / `node_modules` dependency trees, no Java / JDK installation, no Maven / JAR package downloads, and no `JAVA_HOME` or environment-variable configuration**, eliminating version-compatibility headaches and dependency rot whether you set up today or rebuild the same repository years later.
 
-Under the hood, clogem-press preserves the file-driven authoring conventions of [vuepress-theme-vdoing](https://github.com/xugaoyi/vuepress-theme-vdoing) — numbered directories that generate a collapsible sidebar, surgical front-matter auto-fill with stable permalinks, catalogue grids, and category/tag/archive indexes — while automatically fetching, SHA-256-verifying, and caching standalone prebuilt bundles for Pagefind WASM search, Chroma syntax highlighting, self-hosted KaTeX math, `fswatcher`, and official Mermaid/TikZ diagrams on first run.
+Your site structure comes directly from your filesystem: numbered folders and Markdown files automatically generate collapsible sidebars and directory catalogue grids, while surgical front-matter auto-fill assigns `git mv`-safe permalinks alongside `_posts/` streams and category/tag/archive indexes. Optional standalone tools — Pagefind WASM full-text search, Chroma dual-palette syntax highlighting, self-hosted KaTeX math, `fswatcher`, and official Mermaid/TikZ diagrams — are automatically fetched, SHA-256-verified, and cached in your user cache directory on first run.
 
-On top of vdoing's workflow, clogem-press ships **10 built-in UI locales** (`en`, `zh-Hant`, `zh-Hans`, `fr`, `de`, `es`, `pt`, `it`, `ms`, `ta`) with decoupled Site UI and Article content language switching built around one rule: *an article's identity is its permalink, and every language variant shares it.*
+First-class **multilingual publishing** ships **10 built-in UI locales** (`en`, `zh-Hant`, `zh-Hans`, `fr`, `de`, `es`, `pt`, `it`, `ms`, `ta`) with independent Site UI and Article content language switching built around one rule: *an article's identity is its permalink, and every language variant shares it.*
 
 ## Quick start
 

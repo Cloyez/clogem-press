@@ -1,23 +1,12 @@
----
-title: Migrating from vdoing
-date: "2026-10-04 10:00:00"
-permalink: /pages/guide-migrate/
-categories:
-  - Guide
-tags:
-  - migration
-  - vdoing
-  - giscus
-  - vuepress
----
+# Migrating from Peer Knowledge-Base Frameworks
 
-Import an existing VuePress / `vuepress-theme-vdoing` repository into clogem-press without breaking legacy URLs or existing giscus comment threads.
+> Archived from `docs/01.Guide/40.migrating-from-vdoing.md` so the primary `docs/` site focuses purely on `clogem-press`'s native authoring workflow while preserving full `bb migrate` operational reference details with zero loss.
 
-<!-- more -->
+Import an existing VuePress / `vuepress-theme-vdoing` knowledge-base repository into `clogem-press` without breaking legacy URLs or existing giscus comment threads.
 
 ## Running `bb migrate`
 
-Point `--from` at your vdoing repository root (containing `docs/`) or directly at its `docs/` directory, and pass a separate target directory with `--to`:
+Point `--from` at your source repository root (containing `docs/`) or directly at its `docs/` directory, and pass a separate target directory with `--to`:
 
 ```bash
 # Preview the migration and full audit report without writing files
@@ -39,19 +28,18 @@ What `bb migrate` does:
 
 ## Preserving front matter and 16-char permalinks
 
-clogem-press treats permalinks as **opaque paths**, so every legacy permalink passes through untouched:
+`clogem-press` treats permalinks as **opaque paths**, so every legacy permalink passes through untouched:
 
-- Both vdoing's modern 6-hex-character permalinks (`/pages/a1b2c3/`) and older 16-character permalinks (`/pages/0123456789abcdef/`) remain valid URLs and are recorded verbatim in `permalinks.edn`.
-- Unquoted YAML timestamps written by vdoing (`date: 2026-08-01 09:30:00`) are normalized at parse time to the same internal representation as quoted dates (`date: "2026-08-01 09:30:00"`), so old and new posts sort cleanly together.
-- Catalogue pages using vdoing's `data.key` work identically to `data.path`.
+- Both modern 6-hex-character permalinks (`/pages/a1b2c3/`) and older 16-character permalinks (`/pages/0123456789abcdef/`) remain valid URLs and are recorded verbatim in `permalinks.edn`.
+- Unquoted YAML timestamps (`date: 2026-08-01 09:30:00`) are normalized at parse time to the same internal representation as quoted dates (`date: "2026-08-01 09:30:00"`), so old and new posts sort cleanly together.
+- Catalogue pages using `data.key` work identically to `data.path`.
 
 ## Migrating existing giscus discussions
 
-clogem-press keys giscus threads on each article's bare permalink (`data-mapping="specific"`, `data-term="/pages/xxxxxx/"`) with strict matching enabled (`data-strict="1"`), so every language variant of an article shares **one** discussion thread.
+`clogem-press` keys giscus threads on each article's bare permalink (`data-mapping="specific"`, `data-term="/pages/xxxxxx/"`) with strict matching enabled (`data-strict="1"`), so every language variant of an article shares **one** discussion thread.
 
-::: warning Strict mode requires a body marker, not just a new title
-Under `data-strict="1"`, giscus looks for `<!-- sha1: <sha1-of-term> -->` inside the **discussion body**, not only the discussion title. Retitling an existing GitHub Discussion without adding the marker leaves the thread invisible and causes the next comment to open a duplicate discussion.
-:::
+> **Warning — Strict mode requires a body marker, not just a new title:**
+> Under `data-strict="1"`, giscus looks for `<!-- sha1: <sha1-of-term> -->` inside the **discussion body**, not only the discussion title. Retitling an existing GitHub Discussion without adding the marker leaves the thread invisible and causes the next comment to open a duplicate discussion.
 
 If your site has pre-existing discussions:
 
@@ -81,7 +69,7 @@ Sites with no prior discussions need no manual action — giscus creates new thr
 | Replaced | `vssue`, `gitalk`, `valine`, `twikoo`, `waline`, `artalk` | giscus (`:comments {:provider :giscus ...}`). |
 | Replaced | `baidu-tongji`, `google-analytics` | `:analytics` (`:ga4`, `:plausible`, or `:umami`). |
 | Removed | `baidu-autopush`, `baiduPush` | Use `sitemap.xml` with Search Console / Bing Webmaster Tools or `bb indexnow`. |
-| Deferred | `zooming`, `tabs`, `demo-block`, `flowchart`, `mathjax` / `katex`, `mermaid` | Deferred past v1; review affected pages for workarounds or plain Markdown. |
+| Deferred / Plugin API v1 | `zooming`, `tabs`, `demo-block`, `flowchart`, `mathjax` / `katex`, `mermaid` | Self-hosted `:markdown :math` (KaTeX) and official Plugin API v1 modules (`:tabs`, `:diagrams`, `:zoom`, `:tikz`). |
 
 ### `themeConfig` and front-matter keys
 
@@ -96,4 +84,4 @@ Sites with no prior discussions need no manual action — giscus creates new thr
 1. Set `:site :url` (your origin, without `:base` repeated) and finish porting `:nav`, `:theme`, `:comments`, and `:analytics` in `site.edn`.
 2. Run `bb doctor` and resolve every reported error and warning.
 3. Preview locally with `bb dev` and verify internal links, catalogues, search, and code highlighting.
-4. Run `bb build` and deploy via [Deploying & Release](/pages/guide-deploy/).
+4. Run `bb build` and deploy via `bb release` or `.github/workflows/publish.yml`.
