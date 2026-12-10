@@ -150,8 +150,8 @@
   "Does `rel` (a decoded request path without a trailing slash) name a
   directory under `root` whose `index.html` exists and stays inside `root`?
   Lexically gated first (`lexical-segments`), so a refused path never touches
-  the filesystem. Redirecting `/jjp~` -> `/jjp~/` ensures relative `./css/...`
-  assets inside static pages resolve under `/jjp~/` rather than `/`."
+  the filesystem. Redirecting `/cv~` -> `/cv~/` ensures relative `./css/...`
+  assets inside static pages resolve under `/cv~/` rather than `/`."
   [root rel]
   (try
     (when-let [segs (and (not (str/ends-with? (str rel) "/"))

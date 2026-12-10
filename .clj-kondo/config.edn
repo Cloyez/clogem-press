@@ -8,8 +8,14 @@
            clogem.dev-round2-test/late               clojure.core/quote
            clogem.dev-round2-test/with-real-pod      clojure.core/future}
 
- :linters {:unresolved-symbol {:level :error}
-           :invalid-arity     {:level :error}
-           :type-mismatch     {:level :error}
-           :duplicate-map-key {:level :error}
-           :duplicate-set-key {:level :error}}}
+ :config-in-ns {clogem.search-test {:linters {:inline-def {:level :off}}}}
+
+ :linters {:unresolved-symbol            {:level :error}
+           :invalid-arity                {:level :error}
+           :type-mismatch                {:level :error}
+           :duplicate-map-key            {:level :error}
+           :duplicate-set-key            {:level :error}
+           :redefined-var                {:level :off}
+           :redundant-let                {:level :off}
+           :redundant-primitive-coercion {:level :off}
+           :redundant-str-call           {:level :off}}}

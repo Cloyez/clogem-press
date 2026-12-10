@@ -323,10 +323,10 @@
  :nav [{:text {:en "Home" :zh-Hans "首页"} :link "/"}]
 
  ;; Standalone static HTML pages / sub-sites mounted at a URL prefix and
- ;; optionally linked in the navbar:
+ ;; optionally linked in the navbar or blogger card:
  ;; :static-pages [{:id "cv" :dir "static-pages/cv" :prefix "/cv/"
  ;;                 :rewrite-paths true :label {:en "CV" :zh-Hans "简历"}
- ;;                 :position :end :new-tab false}]
+ ;;                 :position :navbar :new-tab false}]
  :static-pages []
 
  ;; -------------------------------------------------------------- search ----

@@ -12,8 +12,7 @@
             [clogem.cli :as cli]
             [clogem.config :as config]
             [clogem.dev :as dev]
-            [clogem.diag :as diag]
-            [clogem.static-pages :as static-pages])
+            [clogem.diag :as diag])
   (:import [java.util Arrays]))
 
 ;; ---------------------------------------------------------------------------
@@ -120,7 +119,7 @@
                        :static-pages
                        [{:id            "cv"
                          :dir           "static-pages/cv"
-                         :prefix        "jjp~/"
+                         :prefix        "cv~/"
                          :rewrite-paths true
                          :label         {:en "Online CV" :zh-Hans "在线简历"}
                          :aria-label    {:en "Open Online CV" :zh-Hans "打开在线简历"}
@@ -145,34 +144,34 @@
           (let [[printed ds] (run-build! dir out)]
             (is (empty? (diag/errors ds)) (pr-str ds))
             (is (re-find #"\(\d+ written, 0 unchanged\)" printed))
-            (is (fs/regular-file? (fs/path out "jjp~" "index.html")))
-            (is (fs/regular-file? (fs/path out "jjp~" "sub" "page.html")))
+            (is (fs/regular-file? (fs/path out "cv~" "index.html")))
+            (is (fs/regular-file? (fs/path out "cv~" "sub" "page.html")))
             (is (fs/regular-file? (fs/path out "resume~" "index.html")))
             ;; Binary bytes copied verbatim, never symlinked
-            (is (not (fs/sym-link? (fs/path out "jjp~" "img" "me.png"))))
+            (is (not (fs/sym-link? (fs/path out "cv~" "img" "me.png"))))
             (is (Arrays/equals ^bytes sample-png-bytes
-                               ^bytes (fs/read-all-bytes (fs/path out "jjp~" "img" "me.png"))))
+                               ^bytes (fs/read-all-bytes (fs/path out "cv~" "img" "me.png"))))
             ;; HTML & CSS smart path rewriting
-            (let [exported-html (slurp (fs/file out "jjp~" "index.html"))
-                  exported-css  (slurp (fs/file out "jjp~" "css" "app.css"))
-                  sub-html      (slurp (fs/file out "jjp~" "sub" "page.html"))
+            (let [exported-html (slurp (fs/file out "cv~" "index.html"))
+                  exported-css  (slurp (fs/file out "cv~" "css" "app.css"))
+                  sub-html      (slurp (fs/file out "cv~" "sub" "page.html"))
                   raw-single    (slurp (fs/file out "resume~" "index.html"))]
-              (is (str/includes? exported-html "<base href=\"/jjp~/\">"))
-              (is (str/includes? exported-html "href=\"/jjp~/css/app.css\""))
-              (is (str/includes? exported-html "href=\"/jjp~/css/print.css\"")
+              (is (str/includes? exported-html "<base href=\"/cv~/\">"))
+              (is (str/includes? exported-html "href=\"/cv~/css/app.css\""))
+              (is (str/includes? exported-html "href=\"/cv~/css/print.css\"")
                   "baked canonical origin matching bundle top-level entry is rewritten too")
-              (is (str/includes? exported-html "url(/jjp~/img/me.png)"))
-              (is (str/includes? exported-html "class=\"home\" href=\"/jjp~/\""))
-              (is (str/includes? exported-html "href=\"/jjp~/sub/page.html\""))
-              (is (str/includes? exported-html "src=\"/jjp~/img/me.png\""))
-              (is (str/includes? exported-html "srcset=\"/jjp~/img/me.png 1x, /jjp~/img/me@2x.png 2x\""))
+              (is (str/includes? exported-html "url(/cv~/img/me.png)"))
+              (is (str/includes? exported-html "class=\"home\" href=\"/cv~/\""))
+              (is (str/includes? exported-html "href=\"/cv~/sub/page.html\""))
+              (is (str/includes? exported-html "src=\"/cv~/img/me.png\""))
+              (is (str/includes? exported-html "srcset=\"/cv~/img/me.png 1x, /cv~/img/me@2x.png 2x\""))
               (is (str/includes? exported-html "href=\"/pages/t00001/\"")
                   "paths outside bundle top-entries (such as blog permalinks) stay untouched")
               (is (str/includes? exported-html "href=\"https://example.org/paper.pdf\""))
               (is (str/includes? exported-html "src=\"//cdn.example.org/lib.js\""))
-              (is (str/includes? exported-css "@import \"/jjp~/css/print.css\";"))
-              (is (str/includes? exported-css "url('/jjp~/img/me.png')"))
-              (is (str/includes? sub-html "href=\"/jjp~/css/app.css\""))
+              (is (str/includes? exported-css "@import \"/cv~/css/print.css\";"))
+              (is (str/includes? exported-css "url('/cv~/img/me.png')"))
+              (is (str/includes? sub-html "href=\"/cv~/css/app.css\""))
               (is (str/includes? raw-single "src=\"/untouched.png\"")
                   ":rewrite-paths false leaves HTML untouched"))
             ;; Subpath-only site ships static-pages.css, NOT static-pages.js
@@ -182,7 +181,7 @@
         (testing "UI jump links render in navbar and blogger card with localized labels and unencoded ~"
           (let [en-home (slurp (fs/file out "index.html"))
                 zh-home (slurp (fs/file out "zh-Hans" "index.html"))]
-            (is (str/includes? en-home "href=\"/jjp~/\"") "~ must stay unencoded in href")
+            (is (str/includes? en-home "href=\"/cv~/\"") "~ must stay unencoded in href")
             (is (not (str/includes? en-home "%7E")) "~ must never be percent-encoded to %7E")
             (is (str/includes? en-home "aria-label=\"Open Online CV\""))
             (is (str/includes? en-home ">Online CV<"))
@@ -195,22 +194,22 @@
           (let [[printed _] (run-build! dir out)]
             (is (re-find #"\(0 written, \d+ unchanged\)" printed) printed)
             (is (not (str/includes? printed "removed")) printed)
-            (is (fs/regular-file? (fs/path out "jjp~" "index.html")))
-            (is (fs/regular-file? (fs/path out "jjp~" "sub" "page.html")))
+            (is (fs/regular-file? (fs/path out "cv~" "index.html")))
+            (is (fs/regular-file? (fs/path out "cv~" "sub" "page.html")))
             (is (fs/regular-file? (fs/path out "resume~" "index.html")))))
 
         (testing "--base /blog/ prefixes emitted links and mount-base while keeping dist/ file layout"
           (run-build! dir out {:base "/blog/"})
-          (is (fs/regular-file? (fs/path out "jjp~" "index.html")))
-          (is (str/includes? (slurp (fs/file out "index.html")) "href=\"/blog/jjp~/\""))
-          (is (str/includes? (slurp (fs/file out "jjp~" "index.html")) "href=\"/blog/jjp~/css/app.css\"")))
+          (is (fs/regular-file? (fs/path out "cv~" "index.html")))
+          (is (str/includes? (slurp (fs/file out "index.html")) "href=\"/blog/cv~/\""))
+          (is (str/includes? (slurp (fs/file out "cv~" "index.html")) "href=\"/blog/cv~/css/app.css\"")))
 
         (testing "removing a static-pages entry sweeps its stale .html files on the next build"
           (spit (fs/file dir "site.edn") (pr-str (assoc edn :static-pages [])))
           (let [[printed _] (run-build! dir out)]
             (is (str/includes? printed "removed 3 stale pages"))
-            (is (not (fs/exists? (fs/path out "jjp~" "index.html"))))
-            (is (not (fs/exists? (fs/path out "jjp~" "sub" "page.html"))))
+            (is (not (fs/exists? (fs/path out "cv~" "index.html"))))
+            (is (not (fs/exists? (fs/path out "cv~" "sub" "page.html"))))
             (is (not (fs/exists? (fs/path out "resume~" "index.html"))))))))))
 
 ;; ---------------------------------------------------------------------------
@@ -367,13 +366,13 @@ console.log(JSON.stringify([s0, s1, s2, s3, s4]));
                    ["enabled categories/"     {:dir "static-pages/cv" :prefix "categories/"}   #"enabled categories index path"]
                    ["traversal prefix"        {:dir "static-pages/cv" :prefix "../escape"}     #"traversal segments"]
                    ["hash without slash"      {:dir "static-pages/cv" :prefix "#intro"}        #"must start with \"#/\""]
-                   ["source ../escape"        {:dir "../escape" :prefix "jjp~/"}               #"safe relative path"]
-                   ["source content/"         {:dir "content" :prefix "jjp~/"}                 #"overlaps the content directory"]
-                   ["source overrides/"       {:dir "overrides" :prefix "jjp~/"}               #"overlaps the `overrides/` directory"]
-                   ["source .git/"            {:dir ".git" :prefix "jjp~/"}                    #"safe relative path|overlaps"]
-                   ["source build out"        {:dir "dist" :prefix "jjp~/"}                    #"overlaps the build output directory"]
-                   ["missing index.html"      {:dir "static-pages/no-index" :prefix "jjp~/"}   #"does not contain an `index\.html`"]
-                   ["both :dir and :file"     {:dir "static-pages/cv" :file "static-pages/cv/index.html" :prefix "jjp~/"} #"exactly one of `:dir` or `:file`"]]]
+                   ["source ../escape"        {:dir "../escape" :prefix "cv~/"}               #"safe relative path"]
+                   ["source content/"         {:dir "content" :prefix "cv~/"}                 #"overlaps the content directory"]
+                   ["source overrides/"       {:dir "overrides" :prefix "cv~/"}               #"overlaps the `overrides/` directory"]
+                   ["source .git/"            {:dir ".git" :prefix "cv~/"}                    #"safe relative path|overlaps"]
+                   ["source build out"        {:dir "dist" :prefix "cv~/"}                    #"overlaps the build output directory"]
+                   ["missing index.html"      {:dir "static-pages/no-index" :prefix "cv~/"}   #"does not contain an `index\.html`"]
+                   ["both :dir and :file"     {:dir "static-pages/cv" :file "static-pages/cv/index.html" :prefix "cv~/"} #"exactly one of `:dir` or `:file`"]]]
             (spit (fs/file dir "site.edn") (pr-str (assoc base-site-edn :static-pages [entry])))
             (let [errs (doctor-errors dir)]
               (is (seq errs) (str desc " should report an error"))
@@ -382,7 +381,7 @@ console.log(JSON.stringify([s0, s1, s2, s3, s4]));
 
           (when (try-sym-link! (fs/path dir "static-pages" "escaped-link") outside)
             (spit (fs/file dir "site.edn")
-                  (pr-str (assoc base-site-edn :static-pages [{:dir "static-pages/escaped-link" :prefix "jjp~/"}])))
+                  (pr-str (assoc base-site-edn :static-pages [{:dir "static-pages/escaped-link" :prefix "cv~/"}])))
             (let [errs (doctor-errors dir)]
               (is (some #(re-find #"outside the site directory" %) errs)
                   (str "symlink escaping site-dir rejected: " (pr-str errs)))))
@@ -395,11 +394,11 @@ console.log(JSON.stringify([s0, s1, s2, s3, s4]));
 (deftest dev-handler-serves-subpaths-redirects-bare-dir-and-watches-sources
   (let [edn (assoc base-site-edn
                    :static-pages
-                   [{:id "cv" :dir "static-pages/cv" :prefix "jjp~/" :label "CV"}
+                   [{:id "cv" :dir "static-pages/cv" :prefix "cv~/" :label "CV"}
                     {:id "one" :file "static-pages/one.html" :prefix "#/"}])]
     (with-temp-site edn
       {"langs.edn"                       "[:en :zh-Hans]\n"
-       "static-pages/cv/index.html"      "<!doctype html><html><body><h1>JJP CV</h1></body></html>"
+       "static-pages/cv/index.html"      "<!doctype html><html><body><h1>Online CV</h1></body></html>"
        "static-pages/cv/resume.pdf"      "%PDF-1.4"
        "static-pages/cv/font.ttf"        "ttf-bytes"
        "static-pages/cv/site.webmanifest" "{\"name\":\"CV\"}"
@@ -407,27 +406,27 @@ console.log(JSON.stringify([s0, s1, s2, s3, s4]));
       (fn [dir out]
         (run-build! dir out)
         (let [h (dev/make-handler out {})]
-          (testing "/jjp~/ serves index.html with 200 and text/html"
-            (let [r (h {:uri "/jjp~/" :request-method :get :headers {"host" "localhost"}})]
+          (testing "/cv~/ serves index.html with 200 and text/html"
+            (let [r (h {:uri "/cv~/" :request-method :get :headers {"host" "localhost"}})]
               (is (= 200 (:status r)))
               (is (= "text/html; charset=utf-8" (get-in r [:headers "Content-Type"])))
-              (is (str/includes? (String. ^bytes (:body r) "UTF-8") "<h1>JJP CV</h1>"))))
+              (is (str/includes? (String. ^bytes (:body r) "UTF-8") "<h1>Online CV</h1>"))))
 
-          (testing "/jjp~ without trailing slash redirects to /jjp~/ preserving ~ and query string"
-            (let [r1 (h {:uri "/jjp~" :request-method :get :headers {"host" "localhost"}})
-                  r2 (h {:uri "/jjp~?tab=pubs" :request-method :get :headers {"host" "localhost"}})]
+          (testing "/cv~ without trailing slash redirects to /cv~/ preserving ~ and query string"
+            (let [r1 (h {:uri "/cv~" :request-method :get :headers {"host" "localhost"}})
+                  r2 (h {:uri "/cv~?tab=pubs" :request-method :get :headers {"host" "localhost"}})]
               (is (contains? #{301 302} (:status r1)))
-              (is (= "/jjp~/" (get-in r1 [:headers "Location"])))
+              (is (= "/cv~/" (get-in r1 [:headers "Location"])))
               (is (contains? #{301 302} (:status r2)))
-              (is (= "/jjp~/?tab=pubs" (get-in r2 [:headers "Location"])))))
+              (is (= "/cv~/?tab=pubs" (get-in r2 [:headers "Location"])))))
 
           (testing "common static CV asset MIME types are served accurately"
             (is (= "application/pdf"
-                   (get-in (h {:uri "/jjp~/resume.pdf" :request-method :get}) [:headers "Content-Type"])))
+                   (get-in (h {:uri "/cv~/resume.pdf" :request-method :get}) [:headers "Content-Type"])))
             (is (= "font/ttf"
-                   (get-in (h {:uri "/jjp~/font.ttf" :request-method :get}) [:headers "Content-Type"])))
+                   (get-in (h {:uri "/cv~/font.ttf" :request-method :get}) [:headers "Content-Type"])))
             (is (= "application/manifest+json; charset=utf-8"
-                   (get-in (h {:uri "/jjp~/site.webmanifest" :request-method :get}) [:headers "Content-Type"])))))
+                   (get-in (h {:uri "/cv~/site.webmanifest" :request-method :get}) [:headers "Content-Type"])))))
 
         (testing "watch-specs and watched-paths include langs.edn and static-pages dirs/files"
           (let [[cfg _] (diag/collecting (config/load-config (str dir)))

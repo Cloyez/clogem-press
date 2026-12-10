@@ -298,8 +298,8 @@
     (let [prev @active-overrides]
       (if (and (empty? desired) (empty? prev))
         {:loaded [] :restored []}
-        (let [loaded   (transient [])
-              restored (transient [])
+        (let [loaded   (volatile! [])
+              restored (volatile! [])
               touched  (atom #{})]
           (doseq [ns-sym theme-ns-syms]
             (let [want (get desired ns-sym)
@@ -313,22 +313,22 @@
                   (swap! active-overrides assoc ns-sym (assoc want :dirty? true))
                   (load-file (:path want))
                   (swap! active-overrides assoc ns-sym want)
-                  (conj! loaded ns-sym)
+                  (vswap! loaded conj ns-sym)
                   (swap! touched conj ns-sym))
 
                 had
                 (do
                   (require ns-sym :reload)
                   (swap! active-overrides dissoc ns-sym)
-                  (conj! restored ns-sym)
+                  (vswap! restored conj ns-sym)
                   (swap! touched conj ns-sym))
 
                 (and (some @touched deps) (find-ns ns-sym))
                 (do
                   (require ns-sym :reload)
                   (swap! touched conj ns-sym)))))
-          {:loaded   (persistent! loaded)
-           :restored (persistent! restored)})))))
+          {:loaded   @loaded
+           :restored @restored})))))
 
 (defn sync-namespace-overrides!
   "Load all namespace overrides present in `cfg` (in dependency order) and

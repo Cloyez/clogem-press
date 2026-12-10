@@ -884,7 +884,7 @@
         (is (not= a b) a))
       (is (not= (get-in en [:theme :legend]) (get-in page [:theme :legend])))
       (doseq [k [:system :light :dark]]
-        (is (not= (first (get-in en [:theme k])) (first (get-in page [:theme k])))) (str k))
+        (is (not= (first (get-in en [:theme k])) (first (get-in page [:theme k]))) (str k)))
       (is (not= (get-in en [:footer :note]) (get-in page [:footer :note]))))))
 
 (deftest english-only-links-say-so

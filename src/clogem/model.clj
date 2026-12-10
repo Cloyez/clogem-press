@@ -22,6 +22,8 @@
   ambiguous, and naming the primary keeps categories and the sidebar slot
   agreeing with each other by construction."
   (:require [babashka.fs :as fs]
+            [clojure.edn :as edn]
+            [clojure.pprint :as pprint]
             [clojure.string :as str]
             [clogem.config :as config]
             [clogem.diag :as diag]
@@ -37,7 +39,7 @@
   [cfg]
   (let [f (config/permalinks-file cfg)]
     (if (fs/exists? f)
-      (merge empty-ledger (or (clojure.edn/read-string (slurp (fs/file f))) {}))
+      (merge empty-ledger (or (edn/read-string (slurp (fs/file f))) {}))
       empty-ledger)))
 
 (defn canonical-ledger
@@ -65,7 +67,7 @@
                  (println ";;   - identical URLs from a --no-write build")
                  (println ";; It is an AUXILIARY. Identity lives in the files' own `permalink:` front matter,")
                  (println ";; which is what makes `git mv` URL-safe.")
-                 (clojure.pprint/pprint ledger))]
+                 (pprint/pprint ledger))]
     ;; only when it changes: an unchanged ledger rewritten on every build
     ;; is an event for every watcher of the site directory (P4-D.2 item 9)
     (when-not (and (fs/exists? f) (= text (slurp (fs/file f))))

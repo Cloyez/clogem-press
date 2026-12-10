@@ -3,8 +3,8 @@
   "Third-party static HTML / CV bundle integration (`:static-pages` in `site.edn`).
 
   Supports two non-conflicting routing modes under the same site domain:
-    1. `:mode :subpath` — e.g. `:prefix \"jjp~/\"` -> exported to `<out>/jjp~/...`
-       and linked at `<base>jjp~/`.
+    1. `:mode :subpath` — e.g. `:prefix \"cv~/\"` or `\"cv/\"` -> exported to
+       `<out>/cv~/...` and linked at `<base>cv~/`.
     2. `:mode :hash`    — e.g. `:prefix \"#/\"` or `\"#/cv/\"` -> exported to
        `<out>/_static/<id>/...`, linked at `<base>#/` (or `<base>#/cv/`), and
        mounted seamlessly full-viewport by `js/static-pages.js` without colliding
@@ -119,8 +119,8 @@
             {:ok {:mode :hash :prefix (str "#/" (str/join "/" segs) "/")}}))))))
 
 (defn- parse-subpath-prefix
-  "Validate and normalize a subpath prefix (e.g. `\"jjp~/\"`, `\"/jjp~/\"`, `\"resume\"`).
-  Returns `{:ok {:mode :subpath :prefix \"jjp~/\" :segments [...] :first-seg \"jjp~\"}}`
+  "Validate and normalize a subpath prefix (e.g. `\"cv~/\"`, `\"/cv~/\"`, `\"resume\"`).
+  Returns `{:ok {:mode :subpath :prefix \"cv~/\" :segments [...] :first-seg \"cv~\"}}`
   or `{:error \"...\"}`."
   [raw]
   (cond
@@ -158,7 +158,7 @@
   [raw]
   (cond
     (not (and (string? raw) (not (str/blank? raw))))
-    {:error (str ":prefix is " (pr-str raw) ", but it must be a non-blank string such as \"#/\" or \"jjp~/\".")}
+    {:error (str ":prefix is " (pr-str raw) ", but it must be a non-blank string such as \"#/\" or \"cv/\".")}
 
     (not= raw (str/trim raw))
     {:error (str ":prefix " (pr-str raw) " must not have leading or trailing whitespace.")}
@@ -250,10 +250,10 @@
        (not (str/starts-with? s "/"))
        (not (re-find #"[\\:\x00]" s))
        (let [segs (str/split s #"/" -1)]
-         (and (every? #(and (not (str/blank? %))
-                            (not (#{"." ".."} %))
-                            (not= ".git" (u/lower %)))
-                      segs)))))
+         (every? #(and (not (str/blank? %))
+                       (not (#{"." ".."} %))
+                       (not= ".git" (u/lower %)))
+                 segs))))
 
 (defn- validate-source
   "Validate `:dir` / `:file` on entry `item` against `cfg`.
@@ -395,8 +395,8 @@
               :used-ids      used-ids
               :hash-prefixes hash-prefixes
               :subpaths      subpaths}
-             (let [errs       (transient [])
-                   add-err!   #(conj! errs (str where ": " %))
+             (let [errs       (volatile! [])
+                   add-err!   #(vswap! errs conj (str where ": " %))
                    ;; 1. :id
                    raw-id     (:id item)
                    explicit?  (contains? item :id)
@@ -458,7 +458,7 @@
                                                            subpaths)]
                                         (add-err! (str "subpath :prefix " (pr-str (:prefix pfx))
                                                        " overlaps earlier :static-pages subpath `" hit "`.")))))))
-                   item-errs  (persistent! errs)]
+                   item-errs  @errs]
                (if (seq item-errs)
                  {:entries       entries
                   :errors        (into errors item-errs)
@@ -535,8 +535,8 @@
 
 (defn mount-base
   "The base-inclusive URL directory where `entry`'s static files are served:
-    - subpath `\"jjp~/\"` -> `\"<base>jjp~/\"` (e.g. `\"/jjp~/\"`)
-    - hash `\"#/\"`       -> `\"<base>_static/<id>/\"` (e.g. `\"/_static/cv/\"`)"
+    - subpath `\"cv~/\"` -> `\"<base>cv~/\"` (e.g. `\"/cv~/\"`)
+    - hash `\"#/\"`      -> `\"<base>_static/<id>/\"` (e.g. `\"/_static/cv/\"`)"
   [cfg {:keys [mode prefix id]}]
   (let [b (encoded-base cfg)]
     (case mode
@@ -545,8 +545,8 @@
 
 (defn public-href
   "The base-inclusive public href a jump button links to for `entry`:
-    - subpath `\"jjp~/\"` -> `\"<base>jjp~/\"` (preserving `~` unencoded!)
-    - hash `\"#/\"`       -> `\"<base>#/\"`"
+    - subpath `\"cv~/\"` -> `\"<base>cv~/\"` (preserving `~` unencoded!)
+    - hash `\"#/\"`      -> `\"<base>#/\"`"
   [cfg {:keys [mode prefix]}]
   (let [b (encoded-base cfg)]
     (case mode

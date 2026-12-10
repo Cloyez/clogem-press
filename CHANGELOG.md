@@ -30,7 +30,7 @@ unabridged per-task engineering logs, fix-round postmortems, and test-by-test in
     English pages and `English (英文)` on Simplified Chinese pages) with `bb doctor` validation.
 - **External static HTML & online CV mounting (`:static-pages`):**
   - Mount standalone HTML CVs or pre-built third-party static bundles at either a clean subpath
-    prefix (`:prefix "jjp~/"`) or root hash route (`:prefix "#/"`), with automatic root-relative
+    prefix (`:prefix "cv~/"` or `"cv/"`) or root hash route (`:prefix "#/"`), with automatic root-relative
     asset path rewriting (`:rewrite-paths true`), collision validation, and localized navbar /
     blogger jump buttons (`:label`, `:position`).
   - Works seamlessly across `bb dev`, `bb serve`, `bb build`, `bb release`, and GitHub Actions

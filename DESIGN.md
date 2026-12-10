@@ -474,22 +474,23 @@ Sites frequently need to host an online CV, interactive portfolio, or pre-export
 their knowledge base without running a separate repository or subdomain. `:static-pages` mounts
 external single-file HTML documents or static bundle directories directly into the build:
 
-### 5.1 Subpath Prefix (`jjp~/`) vs. Root Hash Prefix (`#/`)
+### 5.1 Subpath Prefix (`cv/` / `cv~/`) vs. Root Hash Prefix (`#/`)
 
-- **Subpath prefix (`:prefix "jjp~/"` or `"cv/"`):** Mounts a directory tree under `<out>/jjp~/` (or
-  a single `.html` file as `<out>/jjp~/index.html`), served at `<base>jjp~/`.
+- **Subpath prefix (`:prefix "cv/"` or `"cv~/"`):** Mounts a directory tree under `<out>/cv/` (or
+  a single `.html` file as `<out>/cv/index.html`), served at `<base>cv/` (RFC 3986 unreserved `~`
+  prefixes such as `"cv~/"` stay unencoded).
 - **Root hash prefix (`:prefix "#/"`):** Mounts an external hash-routed CV/SPA view at the site root
   so URLs like `https://example.github.io/#/` or `#/projects` activate the mounted bundle while
   standard in-page fragment anchors (`#installation`, `#heading-id`) continue to scroll prose normally.
 
 ```clojure
 :static-pages
-[{:id            :online-cv
-  :source        "external/cv-bundle"            ; directory or single .html file inside site dir
-  :prefix        "jjp~/"                         ; subpath mount ("jjp~/") or root hash ("#/")
+[{:id            "online-cv"
+  :dir           "static-pages/cv-bundle"        ; :dir (directory) or :file (single .html) inside site dir
+  :prefix        "cv~/"                          ; configurable subpath mount ("cv/", "cv~/") or hash ("#/")
   :rewrite-paths true                            ; rewrite root-relative /assets/... & url(/...)
   :label         {:en "CV" :zh-Hant "履歷" :zh-Hans "简历"}
-  :position      [:nav :blogger]}]
+  :position      :both}]
 ```
 
 ### 5.2 Collision Invariants & Output Isolation
@@ -720,7 +721,7 @@ implemented and verified in CI:
 | **Phase 2** (`0.1.0` / `0.1.1`) | Core `vdoing` parity | Collapsible sidebar trees, `/categories/`, `/tags/`, `/archives/`, paginated blog home, `Catalogue` pages, `@pages/`, scroll-spy TOC, 8 containers + `cardList`/`cardImgList`. |
 | **Phase 3** (`0.2.0`) | Internationalization & SEO | Multilingual UI strings, canonical/`hreflang`/`og:locale`, Atom feeds, `sitemap.xml`, Pagefind per-language WASM search, Tamil font subset, shared-permalink giscus threads. |
 | **Phase 4** (`0.3.0`) | Theme polish & 100% key audit | 4 WCAG-AA colour modes, Chroma highlighting, resilient `bb dev`, `:card`/`:line` styles, responsive 1-row navbar & mobile drawer, blogger identity, `htmlModules`, edit links, last-updated, analytics, `:static-dir`, cross-language search, Clogem Support page. |
-| **Phase 5 & Extensions** | Authoring ops, 10 locales & static mounts | `bb new`, `bb edit-fm`, `bb migrate`, `bb theme`, `bb indexnow`, `bb release`, `bb showcase`, Windows parity, dogfooded `doc/` site, 10 UI locales + `langs.edn` subsetting, decoupled `.clogem-article-langs`, and `:static-pages` (`jjp~/` & `#/`). |
+| **Phase 5 & Extensions** | Authoring ops, 10 locales & static mounts | `bb new`, `bb edit-fm`, `bb migrate`, `bb theme`, `bb indexnow`, `bb release`, `bb showcase`, Windows parity, dogfooded `doc/` site, 10 UI locales + `langs.edn` subsetting, decoupled `.clogem-article-langs`, and `:static-pages` (`cv~/` & `#/`). |
 
 **`vuepress-theme-vdoing` 1.12.9 Coverage Contract (asserted in CI by `test/clogem/release_test.clj`):**
 Every key of vdoing's `themeConfig` and every front-matter key vdoing reads is implemented, deferred

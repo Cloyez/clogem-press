@@ -73,29 +73,29 @@ Use `:static-pages` in `site.edn` to mount standalone HTML documents (such as a 
 
 ```clojure
 :static-pages
-[{;; Subpath mount: served at <base>jjp~/ (e.g. https://example.com/jjp~/)
-  :id            :cv-bundle
-  :source        "external/cv-dist"          ; directory or single .html file, relative to site dir
-  :prefix        "jjp~/"                     ; clean subpath prefix (or "#/" for root hash mount)
+[{;; Subpath mount: served at <base>cv~/ (e.g. https://example.com/cv~/)
+  :id            "cv-bundle"
+  :dir           "static-pages/cv-dist"      ; :dir (directory) or :file (single .html), relative to site dir
+  :prefix        "cv~/"                      ; any non-conflicting subpath prefix (or "#/" for root hash mount)
   :rewrite-paths true                        ; rewrite root-relative /assets/... paths to match mount prefix & :site :base
   :label         {:en "CV" :zh-Hant "履歷" :zh-Hans "简历"}
-  :position      [:nav :blogger]}            ; optional jump buttons in navbar and/or blogger profile card
+  :position      :both}                      ; optional jump buttons (:navbar, :blogger, :both, or :none)
 
  {;; Root hash mount: reachable via <base>#/ (e.g. https://example.com/#/)
-  :id            :portfolio-hash
-  :source        "external/portfolio.html"
+  :id            "portfolio-hash"
+  :file          "static-pages/portfolio.html"
   :prefix        "#/"
   :rewrite-paths true
   :label         {:en "Portfolio" :zh-Hans "作品集"}
-  :position      [:blogger]}]
+  :position      :blogger}]
 ```
 
 ### Mounting Modes & Guarantees
 
-- **Subpath prefix (`:prefix "jjp~/"` or `"cv/"`):** Copies the external directory tree or single HTML file (as `<prefix>/index.html`) into the built output directory. `bb doctor` and `bb build` check mounted paths for collisions against generated article permalinks, index routes, `assets/`, `clogem/`, and `pagefind/` before writing a single byte.
+- **Subpath prefix (`:prefix "cv/"` or `"cv~/"`):** Copies the external directory tree or single HTML file (as `<prefix>/index.html`) into the built output directory. `bb doctor` and `bb build` check mounted paths for collisions against generated article permalinks, index routes, `assets/`, `clogem/`, and `pagefind/` before writing a single byte.
 - **Root hash prefix (`:prefix "#/"`):** Mounts an external hash-routed view at the site root (`#/` and `#/<subroute>`) without colliding with regular in-page `#heading-slug` anchor jumps (`#section-1` continues to scroll normally; `#/` activates the mounted view).
-- **Root-relative asset rewriting (`:rewrite-paths true`):** Third-party bundlers frequently emit root-relative references (`src="/assets/app.js"`, `href="/favicon.svg"`, CSS `url(/fonts/x.woff2)`). Enabling `:rewrite-paths true` rewrites those references at build time to include `:site :base` and the mount `:prefix`, so an unchanged third-party export works identically under `http://localhost:1888/`, a subpath `jjp~/`, and a GitHub Pages project base `/my-repo/`.
-- **Navigation entry points (`:label`, `:position`):** Adding `:nav` and/or `:blogger` in `:position` injects localized jump links into the top navbar and/or the homepage/drawer blogger card.
+- **Root-relative asset rewriting (`:rewrite-paths true`):** Third-party bundlers frequently emit root-relative references (`src="/assets/app.js"`, `href="/favicon.svg"`, CSS `url(/fonts/x.woff2)`). Enabling `:rewrite-paths true` rewrites those references at build time to include `:site :base` and the mount `:prefix`, so an unchanged third-party export works identically under `http://localhost:1888/`, a subpath `cv~/`, and a GitHub Pages project base `/my-repo/`.
+- **Navigation entry points (`:label`, `:position`):** Setting `:position` to `:navbar`, `:blogger`, or `:both` injects localized jump links into the top navbar and/or the homepage/drawer blogger card.
 - **Full lifecycle support:** Mounted static pages are live-served and watched in `bb dev`, previewed in `bb serve`, staged and stripped of internal markers in `bb release --to <dir>`, and packaged cleanly in GitHub Actions Pages deployments.
 
 ---
