@@ -131,7 +131,7 @@ html.clogem-static-open body {
   align-items: center;
   gap: 0.35rem;
   padding: 0.38rem 0.85rem;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Source Han Sans SC", "Source Han Sans TC", "Noto Sans SC", "Noto Sans TC", "Noto Sans CJK SC", "Noto Sans CJK TC", "PingFang SC", "Microsoft YaHei", sans-serif;
   font-size: 0.84rem;
   font-weight: 600;
   line-height: 1.25;

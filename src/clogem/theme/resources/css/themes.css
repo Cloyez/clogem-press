@@ -113,7 +113,7 @@ html[data-theme="porcelain"].theme-mode-dark {
 }
 
 html[data-theme="porcelain"] {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fontPrimary: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial;
 }
 
 /* Unbox outer shells into one serene zero-shadow porcelain plane */
@@ -231,6 +231,9 @@ html[data-theme="porcelain"] blockquote {
   padding: 0.15rem 0 0.15rem 1rem;
   color: var(--textColorSubtle);
   font-style: italic;
+}
+html[data-theme="porcelain"] blockquote:lang(zh) {
+  font-style: normal;
 }
 
 
@@ -355,7 +358,7 @@ html[data-theme="bento"].theme-mode-dark.theme-style-line { --bodyBg: #0b1120; }
 }
 
 html[data-theme="bento"] {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fontPrimary: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial;
 }
 html[data-theme="bento"] body {
   line-height: 1.75;
@@ -815,8 +818,10 @@ html[data-theme="gazette"].theme-mode-dark {
 }
 
 html[data-theme="gazette"] {
-  font-family: "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
-               "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  --fontPrimary: "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia;
+  --fontCjk: var(--fontCjkSerifHans);
+  --fontCjkHans: var(--fontCjkSerifHans);
+  --fontCjkHant: var(--fontCjkSerifHant);
 }
 
 /* Complete broadsheet unboxing: zero card islands, 0px corners, 0 shadows */
@@ -882,13 +887,19 @@ html[data-theme="gazette"] :is(.clogem-navbar__nav > ul > .clogem-navbar__item >
                                .clogem-row time, .clogem-home-right h2,
                                .clogem-article-langs__head, .clogem-pagination,
                                .clogem-static-jump) {
-  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", var(--fontCjkHans, var(--fontCjkSerifHans));
   font-size: 0.74rem;
   text-transform: uppercase;
   letter-spacing: 0.06em;
 }
 
 /* Comfortable 62ch editorial prose measure + optical display headings */
+html[data-theme="gazette"] :is(.clogem-hero h1, .clogem-article h1, .clogem-content h1, .clogem-post-card__title) {
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+}
+
 html[data-theme="gazette"] .clogem-content > :is(p, ul, ol, blockquote) {
   max-width: 62ch;
 }
@@ -899,6 +910,10 @@ html[data-theme="gazette"] .clogem-content h2 {
   padding-bottom: 0.28em;
   border-bottom: 1px solid var(--borderColor);
   margin-top: 2em;
+}
+
+html[data-theme="gazette"] :is(.clogem-content h2, blockquote):lang(zh) {
+  font-style: normal;
 }
 
 /* Editorial ink-underlined prose links turning terracotta on hover */
@@ -1038,7 +1053,7 @@ html[data-theme="atelier"].theme-mode-dark.theme-style-line { --bodyBg: #13151a;
 }
 
 html[data-theme="atelier"] {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --fontPrimary: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial;
 }
 
 /* Frosted alabaster topbar with soft Oxford-blue 8px hover pills */
@@ -1088,9 +1103,13 @@ html[data-theme="atelier"] :is(.clogem-post-card:hover, .clogem-feature:has(h3 a
   box-shadow: var(--atelierHoverShadow);
 }
 
-/* Dual-voice typography: semi-bold serif headings + tabular-nums metadata */
-html[data-theme="atelier"] :is(h1, h2, .clogem-hero__title, .clogem-post-card__title) {
-  font-family: "Fraunces", Georgia, "Noto Serif CJK SC", "Source Han Serif SC", serif;
+/* Dual-voice typography: semi-bold serif headings (Source Han Serif for CJK) + tabular-nums metadata */
+html[data-theme="atelier"] :is(h1, h2, .clogem-hero h1, .clogem-hero__title, .clogem-post-card__title) {
+  --fontPrimary: "Fraunces", Georgia;
+  --fontCjk: var(--fontCjkSerifHans);
+  --fontCjkHans: var(--fontCjkSerifHans);
+  --fontCjkHant: var(--fontCjkSerifHant);
+  font-family: var(--fontPrimary), var(--fontCjk);
   font-weight: 600;
   letter-spacing: -0.015em;
 }
@@ -1216,10 +1235,12 @@ html[data-theme="monograph"].theme-mode-dark {
   }
 }
 
-/* Book serif with OpenType oldstyle numerals across prose, headings & lists */
+/* Book serif (Source Han Serif for CJK) with OpenType oldstyle numerals across prose, headings & lists */
 html[data-theme="monograph"] {
-  font-family: "Crimson Text", "ETBembo", "Palatino Linotype", Palatino, Georgia,
-               "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  --fontPrimary: "Crimson Text", "ETBembo", "Palatino Linotype", Palatino, Georgia, "Times New Roman";
+  --fontCjk: var(--fontCjkSerifHans);
+  --fontCjkHans: var(--fontCjkSerifHans);
+  --fontCjkHant: var(--fontCjkSerifHant);
 }
 
 html[data-theme="monograph"] :is(.clogem-content, .clogem-meta, .clogem-list,
@@ -1308,6 +1329,9 @@ html[data-theme="monograph"] blockquote {
   color: var(--textColorSubtle);
   font-style: italic;
 }
+html[data-theme="monograph"] blockquote:lang(zh) {
+  font-style: normal;
+}
 
 
 /* ==========================================================================
@@ -1319,7 +1343,7 @@ html[data-theme="monograph"] blockquote {
   inset-block-end: 1.25rem;
   inset-inline-start: 1.25rem;
   z-index: 35;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--fontLatin), var(--fontCjkSansHans);
   font-variant-caps: normal;
   font-variant-numeric: normal;
   line-height: 1.35;

@@ -642,3 +642,117 @@ test('2-column (1024x740) left-stacked sticky TOC across default, porcelain, was
 
   await page.close();
 });
+
+test('CJK Source Han Sans and Source Han Serif unification across sans, broadsheet gazette, atelier, and monograph themes', async ({ t }) => {
+  const { dist, res } = await buildThemesFixture();
+  if (res.missing || res.code !== 0) return;
+
+  const page = await t.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light', reducedMotion: 'reduce' });
+  await mountDist(page, t, dist);
+
+  const hasSourceHanSansFirst = (ff) => {
+    const s = ff.toLowerCase();
+    const shIdx = Math.min(
+      ...[s.indexOf('source han sans'), s.indexOf('noto sans sc'), s.indexOf('noto sans tc')].filter((i) => i >= 0)
+    );
+    const sysIdx = Math.min(
+      ...[s.indexOf('pingfang'), s.indexOf('microsoft yahei'), s.indexOf('microsoft jhenghei')].filter((i) => i >= 0)
+    );
+    return Number.isFinite(shIdx) && Number.isFinite(sysIdx) && shIdx < sysIdx;
+  };
+
+  const isPureSourceHanSerif = (ff) => {
+    const s = ff.toLowerCase();
+    return (
+      (s.includes('source han serif') || s.includes('noto serif sc') || s.includes('noto serif tc')) &&
+      !s.includes('microsoft yahei') &&
+      !s.includes('microsoft jhenghei') &&
+      !s.includes('pingfang') &&
+      !s.includes('simsun')
+    );
+  };
+
+  // 1. Sans presets (default, porcelain, bento, washi): Source Han Sans before system default sans; code stays monospace
+  for (const tid of ['default', 'porcelain', 'bento', 'washi']) {
+    const q = tid === 'default' ? '' : `?theme=${tid}`;
+    await openFixture(page, t, `zh-Hans/pages/c0nta1/${q}`);
+    const f = await page.evaluate(() => {
+      const h1 = document.querySelector('.clogem-article h1');
+      const p = document.querySelector('.clogem-content p');
+      const code = document.querySelector('.clogem-content code');
+      return {
+        h1: getComputedStyle(h1).fontFamily,
+        p: getComputedStyle(p).fontFamily,
+        code: code ? getComputedStyle(code).fontFamily : 'ui-monospace',
+      };
+    });
+    t.check(hasSourceHanSansFirst(f.h1) && hasSourceHanSansFirst(f.p), `[${tid}] zh-Hans h1/p prioritize Source Han Sans with system sans fallback: h1=${f.h1}`);
+    t.check(f.code.toLowerCase().includes('monospace'), `[${tid}] zh-Hans code keeps monospace: ${f.code}`);
+  }
+
+  // 2. Broadsheet Gazette & Classic Monograph: headings, post card link <a lang="zh-Hans">, and full prose unified on Source Han Serif, upright CJK h2/blockquote
+  for (const tid of ['gazette', 'monograph']) {
+    await openFixture(page, t, `?theme=${tid}`);
+    const homeCardFont = await page.evaluate(() => {
+      const a = document.querySelector('.clogem-post-card__title a[lang="zh-Hans"]') || document.querySelector('.clogem-post-card__title a');
+      return a ? getComputedStyle(a).fontFamily : '';
+    });
+    t.check(isPureSourceHanSerif(homeCardFont), `[${tid}] home .clogem-post-card__title a[lang="zh-Hans"] uses Source Han Serif: ${homeCardFont}`);
+
+    await openFixture(page, t, `zh-Hans/pages/c0nta1/?theme=${tid}`);
+    const zh = await page.evaluate(() => {
+      const h1 = document.querySelector('.clogem-article h1');
+      const h2 = document.querySelector('.clogem-content h2');
+      const p = document.querySelector('.clogem-content p');
+      return {
+        h1Font: getComputedStyle(h1).fontFamily,
+        h1Weight: getComputedStyle(h1).fontWeight,
+        h2Font: getComputedStyle(h2).fontFamily,
+        h2Style: getComputedStyle(h2).fontStyle,
+        pFont: getComputedStyle(p).fontFamily,
+      };
+    });
+    t.check(
+      isPureSourceHanSerif(zh.h1Font) && isPureSourceHanSerif(zh.h2Font) && isPureSourceHanSerif(zh.pFont),
+      `[${tid}] zh-Hans h1, h2, and body p all use Source Han Serif: h1=${zh.h1Font} p=${zh.pFont}`
+    );
+    t.check(zh.h2Style === 'normal', `[${tid}] zh-Hans h2 suppresses faux-oblique CJK Songti (fontStyle=${zh.h2Style})`);
+    if (tid === 'gazette') {
+      t.check(Number(zh.h1Weight) >= 700, `[gazette] display h1 uses bold editorial Songti weight (${zh.h1Weight})`);
+    }
+  }
+
+  // English gazette h2 still keeps true Latin serif italic
+  await openFixture(page, t, 'pages/c0nta1/?theme=gazette');
+  const enH2Style = await page.evaluate(() => getComputedStyle(document.querySelector('.clogem-content h2')).fontStyle);
+  t.check(enH2Style === 'italic', `[gazette] English h2 retains literary serif italic (${enH2Style})`);
+
+  // 3. Scholarly Atelier: display headings (including child <a lang="zh-Hans">) use Source Han Serif; body prose uses Source Han Sans
+  await openFixture(page, t, '?theme=atelier');
+  const atelierCardA = await page.evaluate(() => {
+    const a = document.querySelector('.clogem-post-card__title a[lang="zh-Hans"]') || document.querySelector('.clogem-post-card__title a');
+    return a ? getComputedStyle(a).fontFamily : '';
+  });
+  t.check(isPureSourceHanSerif(atelierCardA), `[atelier] .clogem-post-card__title a[lang="zh-Hans"] inherits Source Han Serif: ${atelierCardA}`);
+
+  await openFixture(page, t, 'zh-Hans/pages/c0nta1/?theme=atelier');
+  const atelier = await page.evaluate(() => ({
+    h1: getComputedStyle(document.querySelector('.clogem-article h1')).fontFamily,
+    h2: getComputedStyle(document.querySelector('.clogem-content h2')).fontFamily,
+    p: getComputedStyle(document.querySelector('.clogem-content p')).fontFamily,
+  }));
+  t.check(
+    isPureSourceHanSerif(atelier.h1) && isPureSourceHanSerif(atelier.h2) && hasSourceHanSansFirst(atelier.p),
+    `[atelier] zh-Hans headings use Source Han Serif while prose uses Source Han Sans: h1=${atelier.h1} p=${atelier.p}`
+  );
+
+  // 4. Traditional Chinese (zh-Hant) home under gazette uses Source Han Serif TC/SC
+  await openFixture(page, t, 'zh-Hant/?theme=gazette');
+  const hantFont = await page.evaluate(() => {
+    const el = document.querySelector('.clogem-post-card__title a') || document.body;
+    return getComputedStyle(el).fontFamily;
+  });
+  t.check(isPureSourceHanSerif(hantFont), `[gazette] zh-Hant uses Source Han Serif: ${hantFont}`);
+
+  await page.close();
+});

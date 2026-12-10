@@ -25,7 +25,15 @@
   color-scheme: light;
 }
 
-:root { --maxWidth: 62rem; --navbarHeight: 3.6rem; }
+:root {
+  --maxWidth: 62rem;
+  --navbarHeight: 3.6rem;
+  --fontLatin: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  --fontCjkSansHans: "Source Han Sans SC", "Source Han Sans CN", "Noto Sans SC", "Noto Sans CJK SC", "Noto Sans S Chinese Regular", "思源黑体", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --fontCjkSansHant: "Source Han Sans TC", "Source Han Sans TW", "Source Han Sans HK", "Noto Sans TC", "Noto Sans CJK TC", "思源黑體", "Source Han Sans SC", "Noto Sans SC", "Noto Sans CJK SC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  --fontCjkSerifHans: "Source Han Serif SC", "Source Han Serif CN", "Noto Serif SC", "Noto Serif CJK SC", "思源宋体", "Source Han Serif TC", "Source Han Serif TW", "Source Han Serif HK", "Noto Serif TC", "Noto Serif CJK TC", "思源宋體", serif;
+  --fontCjkSerifHant: "Source Han Serif TC", "Source Han Serif TW", "Source Han Serif HK", "Noto Serif TC", "Noto Serif CJK TC", "思源宋體", "Source Han Serif SC", "Source Han Serif CN", "Noto Serif SC", "Noto Serif CJK SC", "思源宋体", serif;
+}
 
 .theme-mode-read {
   --bodyBg: #ece6d6;
@@ -106,8 +114,7 @@
 html {
   background: var(--bodyBg);
   color: var(--textColor);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
-               "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--fontPrimary, var(--fontLatin)), var(--fontCjk, var(--fontCjkSansHans));
 }
 
 /* Scroll margin on elements outside the navbar (--navbarMeasured set by js/nav.js) */
@@ -123,8 +130,8 @@ body {
 }
 
 /* Zero-specificity script font stacks so code/pre/kbd keep monospace */
-:where(:lang(zh-Hans)) { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; }
-:where(:lang(zh-Hant)) { font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans CJK TC", sans-serif; }
+:where(:lang(zh-Hans)) { font-family: var(--fontPrimary, var(--fontLatin)), var(--fontCjkHans, var(--fontCjkSansHans)); }
+:where(:lang(zh-Hant)) { font-family: var(--fontPrimary, var(--fontLatin)), var(--fontCjkHant, var(--fontCjkSansHant)); }
 :where(:lang(ta)) {
   font-family: "Noto Sans Tamil", "Tamil Sangam MN", "Nirmala UI", Latha, Roboto, sans-serif;
   line-height: 1.85;
