@@ -1349,27 +1349,59 @@
         (warn! (str "front matter pageClass: " (pr-str v)
                     " is not a string or a list of strings; it is ignored."))))))
 
+(defn- page-fm-and-file
+  "Return `[fm file]` for front-matter options read during `document`."
+  [{:keys [variant] :as ctx}]
+  (if (contains? ctx :page-fm)
+    [(:page-fm ctx) (:page-file ctx)]
+    [(:front-matter variant) (:rel-path variant)]))
+
+(defn page-table-opts
+  "Effective `{:overflow :scroll|:fit, :sticky-columns n}` for this page,
+  merging any front matter `tables:` override over `(config/table-opts cfg)`."
+  [{:keys [cfg] :as ctx}]
+  (let [[fm file] (page-fm-and-file ctx)]
+    (config/resolve-page-tables cfg fm (fn [msg] (when file (diag/warn! file msg)) nil))))
+
+(defn page-sticky-line-numbers?
+  "Effective `:sticky-line-numbers` boolean for this page, merging any front
+  matter `sticky-line-numbers:` / `stickyLineNumbers:` override over
+  `(config/sticky-line-numbers? cfg)`."
+  [{:keys [cfg] :as ctx}]
+  (let [[fm file] (page-fm-and-file ctx)]
+    (config/resolve-page-sticky-line-numbers cfg fm (fn [msg] (when file (diag/warn! file msg)) nil))))
+
 (defn document
   "Wrap body hiccup in a complete HTML document.
 
   `<html lang>` is the page's own language — which Pagefind reads to pick an
   index, so it is not decoration (§6.4 rule 2)."
   [{:keys [cfg lang title] :as ctx} & body]
-  (let [loc   (config/locale cfg lang)
-        math? (math-page? ctx body)
-        body  (apply-content-indent cfg body)]
+  (let [loc        (config/locale cfg lang)
+        math?      (math-page? ctx body)
+        {tbl-ov :overflow tbl-sticky :sticky-columns} (page-table-opts ctx)
+        sticky-ln? (page-sticky-line-numbers? ctx)
+        body       (apply-content-indent cfg body)]
     ;; D-P4-2: the mode and style classes live on <html>, where the head
     ;; script can set them before <body> exists; data-default-mode is what
-    ;; it falls back to. `data-theme` is emitted only when a non-default
-    ;; preset, multi-preset picker, or custom theme is active so default
-    ;; builds stay byte-identical.
+    ;; it falls back to. `data-theme`, `data-table-*`, and `data-code-sticky-ln`
+    ;; are emitted ONLY when non-default so default builds stay byte-identical.
     [:html (cond-> {:lang (config/html-lang cfg lang)
                     :dir  (name (or (:dir loc) :ltr))
                     :class (str "theme-mode-" (name (default-mode cfg))
                                 " theme-style-" (name (page-style cfg)))
                     :data-default-mode (name (default-mode cfg))}
              (themes/themes-css? cfg)
-             (assoc :data-theme (themes/active-preset cfg)))
+             (assoc :data-theme (themes/active-preset cfg))
+
+             (= :fit tbl-ov)
+             (assoc :data-table-overflow "fit")
+
+             (and (= :scroll tbl-ov) (pos? tbl-sticky))
+             (assoc :data-table-sticky (str tbl-sticky))
+
+             sticky-ln?
+             (assoc :data-code-sticky-ln "true"))
      [:head
       [:meta {:charset "utf-8"}]
       [:meta {:name "viewport" :content "width=device-width, initial-scale=1"}]
@@ -1440,6 +1472,9 @@
       [:script {:src (asset-href ctx "js/mode.js") :defer true}]
       ;; Mobile navigation drawer, dropdown dismissal, and sidebar collapse
       [:script {:src (asset-href ctx "js/nav.js") :defer true}]
+      ;; Multi-column sticky Markdown tables (`:sticky-columns >= 2` only; 0 and 1 ship 0 JS)
+      (when (>= tbl-sticky 2)
+        [:script {:src (assets/href (assoc cfg :clogem/tables-js? true) "js/tables.js") :defer true}])
       ;; Interactive theme preset picker (`?theme=<id>` URL query persistence)
       (when (themes/switcher? cfg)
         [:script {:src (asset-href ctx "js/themes.js") :defer true}])

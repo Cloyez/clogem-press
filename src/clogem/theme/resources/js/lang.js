@@ -320,6 +320,13 @@
         if (dir) impArt.setAttribute("dir", dir);
         curArt.parentNode.replaceChild(impArt, curArt);
 
+        var rootAttrs = ["data-table-overflow", "data-table-sticky", "data-code-sticky-ln"];
+        for (var ri = 0; ri < rootAttrs.length; ri++) {
+          var rv = doc.documentElement.getAttribute(rootAttrs[ri]);
+          if (rv !== null) document.documentElement.setAttribute(rootAttrs[ri], rv);
+          else document.documentElement.removeAttribute(rootAttrs[ri]);
+        }
+
         syncPageEdit(doc);
         syncToc(doc);
 

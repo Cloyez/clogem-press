@@ -40,6 +40,9 @@
              :cross-language true}
 
  :highlight {:provider :chroma
+             ;; Keep code line numbers pinned during horizontal scrolling (or set
+             ;; `sticky-line-numbers: true` / `stickyLineNumbers: true` per page):
+             ;; :sticky-line-numbers true
              ;; Default code font stack is "Cascadia Code", "Cascadia Mono", ui-monospace, ...
              ;; Uncomment one of the :code-font examples below (or place under :theme) to customize:
              ;; :code-font "Fira Code"
@@ -52,7 +55,11 @@
              ;;             :ligatures  true}
              }
 
- :markdown  {:math {:provider :katex}}
+ :markdown  {:math {:provider :katex}
+             ;; Optional Markdown table layout (overridable per page via `tables:` front matter):
+             ;; :tables {:overflow :scroll        ; :scroll (default) | :fit
+             ;;          :sticky-columns 0}       ; 0 (default) | 1 (CSS) | 2..16
+             }
 
  ;; Official plugins loaded via `bb.edn` `:deps` (0 bytes shipped on pages
  ;; that do not use a plugin; 0 external CDN calls).

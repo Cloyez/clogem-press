@@ -399,6 +399,18 @@
 
 (declare jobs)
 
+(defn- model-needs-tables-js?
+  "True when either site-wide `(config/table-opts cfg)` or any page's
+  `tables:` front matter resolves `:sticky-columns` to `>= 2`."
+  [cfg model]
+  (boolean
+   (or (>= (:sticky-columns (config/table-opts cfg)) 2)
+       (some #(>= (:sticky-columns (config/resolve-page-tables cfg (:front-matter %))) 2)
+             (concat (for [g (vals (:articles model))
+                           v (vals (:variants g))]
+                       v)
+                     (vals (:site-files model)))))))
+
 (defn- prepare
   "The model as the pages and the pre-pass read it: the site files (a model
   built without `analyse` — a test calling model/build-model directly —
@@ -413,8 +425,11 @@
       (assoc model :cfg (plugins/ensure-loaded (:cfg model))))
     (let [cfg   (plugins/ensure-loaded (:cfg model))
           model (cond-> (assoc model :cfg cfg)
-                  (not (contains? model :site-files)) (assoc :site-files (pages/site-files cfg)))]
+                  (not (contains? model :site-files)) (assoc :site-files (pages/site-files cfg)))
+          cfg   (cond-> cfg
+                  (model-needs-tables-js? cfg model) (assoc :clogem/tables-js? true))]
       (assoc model
+             :cfg cfg
              :by-rel-path (rel-path-index model)
              :strings (i18n/load-strings cfg)
              :index-paths (index-paths model)
@@ -1864,7 +1879,8 @@
   15)."
   [model]
   (theme-ops/with-namespace-overrides (:cfg model)
-    (let [cfg   (:cfg model)
+    (let [model (prepare model)
+          cfg   (:cfg model)
           out   (config/out-dir cfg)
           base  (config/base-path cfg)
           pages (page-map model)]
@@ -1955,7 +1971,7 @@
           ;; Task E2: each file's last commit date, from one `git log` pass,
           ;; only under :theme :last-updated true (`clogem.gitlog`)
           git-dates   (gitlog/dates cfg)
-          cfg         (cond-> cfg
+          cfg         (cond-> (:cfg model)
                         git-dates (assoc :clogem/git-dates git-dates)
                         hl        (assoc :clogem/highlight hl)
                         mth       (assoc :clogem/math mth))

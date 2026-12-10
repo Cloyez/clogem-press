@@ -123,6 +123,8 @@
     "js/themes.js"         (not (themes/switcher? cfg))
     "css/math.css"         (nil? (:clogem/math cfg))
     "js/math.js"           (nil? (:clogem/math cfg))
+    "js/tables.js"         (not (or (:clogem/tables-js? cfg)
+                                    (>= (:sticky-columns (config/table-opts cfg)) 2)))
     false))
 
 (def custom-css

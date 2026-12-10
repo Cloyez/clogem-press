@@ -78,7 +78,21 @@
   the provider in `defaults` off; this map keeps the shipped values."
   {:provider :chroma :line-numbers true :copy-button true
    :style "github" :dark-style "github-dark"
-   :wrap-lines false :default-lang nil :code-font nil})
+   :wrap-lines false :default-lang nil :code-font nil
+   :sticky-line-numbers false})
+
+(def table-defaults
+  "Default Markdown table layout options."
+  {:overflow       :scroll
+   :sticky-columns 0})
+
+(def table-overflows
+  "Allowed `:overflow` modes under `:markdown :tables` / `:theme :tables`."
+  #{:scroll :fit})
+
+(def max-sticky-columns
+  "Maximum supported `:sticky-columns` count."
+  16)
 
 (def markdown-defaults
   "Built-in `:markdown` options — 100% backward-compatible with CommonMark +
@@ -91,6 +105,7 @@
    :smart-punctuation false
    :breaks            false
    :indent-first-line false
+   :tables            table-defaults
    :math              {:provider           :none
                        :inline             true
                        :latex-delimiters   false
@@ -717,8 +732,84 @@
                          (sort-by (comp str first) m))]
         (assoc-in cfg [:markdown :math :macros] norm)))))
 
+(defn- check-tables!
+  "Validate `:markdown :tables` and optional `:theme :tables` alias."
+  [cfg]
+  (let [valid-sc? #(and (integer? %) (<= 0 % max-sticky-columns))
+        cfg       (cond-> cfg
+                    (nil? (get-in cfg [:markdown :tables]))
+                    (assoc-in [:markdown :tables] table-defaults))
+        md-ov     (get-in cfg [:markdown :tables :overflow])
+        cfg       (cond
+                    (nil? md-ov) (assoc-in cfg [:markdown :tables :overflow] :scroll)
+                    (contains? table-overflows md-ov) cfg
+                    :else
+                    (do (diag/error! nil (str ":markdown :tables :overflow is " (pr-str md-ov)
+                                              ", but it must be one of :fit, :scroll.")
+                                     "Using :scroll so the rest of the report is readable, but the build will not run.")
+                        (assoc-in cfg [:markdown :tables :overflow] :scroll)))
+        md-sc     (get-in cfg [:markdown :tables :sticky-columns])
+        cfg       (cond
+                    (nil? md-sc) (assoc-in cfg [:markdown :tables :sticky-columns] 0)
+                    (valid-sc? md-sc) cfg
+                    :else
+                    (do (diag/error! nil (str ":markdown :tables :sticky-columns is " (pr-str md-sc)
+                                              ", but it must be an integer from 0 to " max-sticky-columns ".")
+                                     "Using 0 so the rest of the report is readable, but the build will not run.")
+                        (assoc-in cfg [:markdown :tables :sticky-columns] 0)))
+        th-t      (get-in cfg [:theme :tables])]
+    (cond
+      (nil? th-t)
+      cfg
+
+      (not (map? th-t))
+      (do (diag/error! nil (str ":theme :tables is " (pr-str th-t)
+                                ", but it must be a map, e.g. {:overflow :scroll, :sticky-columns 0}.")
+                       "Using the default so the rest of the report is readable, but the build will not run.")
+          (update cfg :theme dissoc :tables))
+
+      :else
+      (let [ov      (:overflow th-t)
+            sc      (:sticky-columns th-t)
+            bad-ov? (and (some? ov) (not (contains? table-overflows ov)))
+            bad-sc? (and (some? sc) (not (valid-sc? sc)))]
+        (when bad-ov?
+          (diag/error! nil (str ":theme :tables :overflow is " (pr-str ov)
+                                ", but it must be one of :fit, :scroll.")
+                       "Ignoring :theme :tables :overflow so the rest of the report is readable, but the build will not run."))
+        (when bad-sc?
+          (diag/error! nil (str ":theme :tables :sticky-columns is " (pr-str sc)
+                                ", but it must be an integer from 0 to " max-sticky-columns ".")
+                       "Ignoring :theme :tables :sticky-columns so the rest of the report is readable, but the build will not run."))
+        (assoc-in cfg [:theme :tables]
+                  (cond-> th-t
+                    bad-ov? (dissoc :overflow)
+                    bad-sc? (dissoc :sticky-columns)))))))
+
+(defn- check-sticky-line-numbers!
+  "Validate `:highlight :sticky-line-numbers` and optional `:theme :sticky-line-numbers`."
+  [cfg]
+  (let [hl-v (get-in cfg [:highlight :sticky-line-numbers])
+        cfg  (cond
+               (nil? hl-v)     (assoc-in cfg [:highlight :sticky-line-numbers] false)
+               (boolean? hl-v) cfg
+               :else
+               (do (diag/error! nil (str ":highlight :sticky-line-numbers is " (pr-str hl-v)
+                                         ", but it must be true or false.")
+                                "Using false so the rest of the report is readable, but the build will not run.")
+                   (assoc-in cfg [:highlight :sticky-line-numbers] false)))
+        th-v (get-in cfg [:theme :sticky-line-numbers])]
+    (cond
+      (nil? th-v)     cfg
+      (boolean? th-v) cfg
+      :else
+      (do (diag/error! nil (str ":theme :sticky-line-numbers is " (pr-str th-v)
+                                ", but it must be true or false.")
+                       "Ignoring :theme :sticky-line-numbers so the rest of the report is readable, but the build will not run.")
+          (update cfg :theme dissoc :sticky-line-numbers)))))
+
 (defn- check-markdown!
-  "Validate and normalize `:markdown` options and nested `:math` config."
+  "Validate and normalize `:markdown` options and nested `:tables` / `:math` config."
   [cfg]
   (let [cfg (cond-> cfg
               (nil? (:markdown cfg)) (assoc :markdown markdown-defaults))
@@ -737,6 +828,7 @@
                  [:markdown :math :code-block]
                  [:markdown :math :physics-macros]])
         check-smart-punctuation!
+        check-tables!
         (check-enum! [:markdown :math :provider] #{:none :katex}
                      "KaTeX (:katex) is the built-in math provider; use :none to turn math off.")
         (check-enum! [:markdown :math :equation-numbering] #{:none :ams :all}
@@ -807,7 +899,7 @@
                            ;; Phase 4 Task F (§11.3 item 15): `check-static-dir!`
                            :static-dir :ok}
    [:theme]               {:default-mode :ok :page-style :ok :sidebar-open :ok :sidebar-depth :ok
-                           :per-page :ok :fonts :ok :code-font :ok
+                           :per-page :ok :fonts :ok :code-font :ok :tables :ok :sticky-line-numbers :ok
                            ;; Multi-theme preset & custom-themes system (`clogem.themes`)
                            :preset :ok :presets :ok :custom-themes :ok
                            ;; Phase 4 Task E1b (check-html-modules!)
@@ -827,6 +919,7 @@
    [:theme :code-font]    {:family :ok :src :ok :stylesheet :ok :ligatures :ok
                            :weight :ok :style :ok :fallback :ok}
    [:theme :code-font :src :*] {:path :ok :url :ok :weight :ok :style :ok :format :ok}
+   [:theme :tables]       {:overflow :ok :sticky-columns :ok}
    ;; Multi-theme custom themes (`check-items!`); `:label` and `:desc` may be
    ;; strings or per-language user maps and are not walked
    [:theme :custom-themes :*] {:id :ok :label :ok :desc :ok :swatch :ok :surface :ok :css :ok}
@@ -847,13 +940,14 @@
                            :page-t :ok :page-b :ok :page-t-show-mode :ok :page-b-show-mode :ok
                            :window-lb :ok :window-rb :ok}
    [:highlight]           {:provider :ok :line-numbers :ok :copy-button :ok :style :ok :dark-style :ok
-                           :wrap-lines :ok :default-lang :ok :code-font :ok}
+                           :wrap-lines :ok :default-lang :ok :code-font :ok :sticky-line-numbers :ok}
    [:highlight :code-font] {:family :ok :src :ok :stylesheet :ok :ligatures :ok
                             :weight :ok :style :ok :fallback :ok}
    [:highlight :code-font :src :*] {:path :ok :url :ok :weight :ok :style :ok :format :ok}
    [:markdown]            {:autolinks :ok :github-alerts :ok :subscript :ok :superscript :ok
                            :highlight :ok :smart-punctuation :ok :breaks :ok :indent-first-line :ok
-                           :math :ok}
+                           :tables :ok :math :ok}
+   [:markdown :tables]    {:overflow :ok :sticky-columns :ok}
    [:markdown :smart-punctuation] {:quotes :ok :dashes :ok}
    [:markdown :math]      {:provider :ok :inline :ok :latex-delimiters :ok :code-block :ok
                            :equation-numbering :ok :macros :ok :physics-macros :ok}
@@ -2449,7 +2543,7 @@
       (diag/warn! nil ":langs :priority does not cover every locale; missing ones were appended.")))
   (-> cfg check-theme! check-floor! check-fallback! check-site-url! check-x-default! check-search!
       check-katex-tool! check-markdown! check-plugins-shape!
-      check-i18n-comments! check-out-dir! check-highlight! check-page-chrome!
+      check-i18n-comments! check-out-dir! check-highlight! check-sticky-line-numbers! check-page-chrome!
       ;; Phase 4 Task E1 (P4-E1a)
       check-identity!
       ;; Task E1b
@@ -2836,3 +2930,126 @@
   every link, the dev redirect and the printed URL."
   [cfg]
   (u/clean-url (u/percent-decode (or (get-in cfg [:site :base]) "/"))))
+
+(defn table-opts
+  "Effective site-wide table layout options `{:overflow :scroll|:fit,
+  :sticky-columns n}`. `:theme :tables` (when present) merges over
+  `:markdown :tables`. When `:overflow` is `:fit`, effective `:sticky-columns`
+  is always `0`."
+  [cfg]
+  (let [md-t (merge table-defaults
+                    (when (map? (get-in cfg [:markdown :tables]))
+                      (select-keys (get-in cfg [:markdown :tables]) [:overflow :sticky-columns])))
+        th-t (when (map? (get-in cfg [:theme :tables]))
+               (into {} (remove (comp nil? val))
+                     (select-keys (get-in cfg [:theme :tables]) [:overflow :sticky-columns])))
+        eff  (merge md-t th-t)
+        ov   (if (contains? table-overflows (:overflow eff)) (:overflow eff) :scroll)
+        sc   (let [n (:sticky-columns eff)]
+               (if (and (= :scroll ov) (integer? n) (<= 0 n max-sticky-columns)) n 0))]
+    {:overflow ov :sticky-columns sc}))
+
+(defn- coerce-table-overflow
+  [v]
+  (let [s (cond
+            (and (keyword? v) (nil? (namespace v))) (u/lower (name v))
+            (string? v) (u/lower (str/trim v))
+            :else nil)]
+    (case s
+      "scroll" :scroll
+      "fit"    :fit
+      nil)))
+
+(def ^:private fm-table-keys
+  #{:overflow "overflow" :sticky-columns "sticky-columns" :stickyColumns "stickyColumns"})
+
+(defn resolve-page-tables
+  "Effective `{:overflow :scroll|:fit, :sticky-columns n}` for a page whose
+  front-matter map is `fm`, merging any `tables:` override over `(table-opts cfg)`.
+  Calls `(warn! msg)` when provided on invalid front-matter values."
+  [cfg fm & [warn!]]
+  (let [base  (table-opts cfg)
+        warn! (or warn! (fn [_] nil))
+        raw   (when (map? fm)
+                (if (contains? fm :tables) (:tables fm) (get fm "tables")))]
+    (cond
+      (nil? raw)
+      base
+
+      (or (string? raw) (keyword? raw))
+      (if-let [ov (coerce-table-overflow raw)]
+        {:overflow       ov
+         :sticky-columns (if (= :fit ov) 0 (:sticky-columns base))}
+        (do (warn! (str "front matter tables: " (pr-str raw)
+                        " must be \"scroll\", \"fit\", or a map {overflow, sticky-columns}; it is ignored."))
+            base))
+
+      (map? raw)
+      (do
+        (doseq [k (sort-by str (keys raw))
+                :when (not (contains? fm-table-keys k))]
+          (warn! (str "front matter tables: unknown option " (pr-str k)
+                      " is ignored (expected overflow and/or sticky-columns).")))
+        (let [has-ov? (or (contains? raw :overflow) (contains? raw "overflow"))
+              raw-ov  (if (contains? raw :overflow) (:overflow raw) (get raw "overflow"))
+              ov      (cond
+                        (or (not has-ov?) (nil? raw-ov)) (:overflow base)
+                        (coerce-table-overflow raw-ov)   (coerce-table-overflow raw-ov)
+                        :else
+                        (do (warn! (str "front matter tables.overflow: " (pr-str raw-ov)
+                                        " must be \"scroll\" or \"fit\"; it is ignored."))
+                            (:overflow base)))
+              sc-keys [:sticky-columns "sticky-columns" :stickyColumns "stickyColumns"]
+              has-sc? (boolean (some #(contains? raw %) sc-keys))
+              raw-sc  (some #(when (contains? raw %) (get raw %)) sc-keys)
+              sc      (cond
+                        (or (not has-sc?) (nil? raw-sc)) (:sticky-columns base)
+                        (and (integer? raw-sc) (<= 0 raw-sc max-sticky-columns)) raw-sc
+                        :else
+                        (do (warn! (str "front matter tables.sticky-columns: " (pr-str raw-sc)
+                                        " must be an integer from 0 to " max-sticky-columns "; it is ignored."))
+                            (:sticky-columns base)))]
+          {:overflow       ov
+           :sticky-columns (if (= :fit ov) 0 sc)}))
+
+      :else
+      (do (warn! (str "front matter tables: " (pr-str raw)
+                      " must be \"scroll\", \"fit\", or a map {overflow, sticky-columns}; it is ignored."))
+          base))))
+
+(defn sticky-line-numbers?
+  "Effective site-wide `:sticky-line-numbers` boolean (`:theme :sticky-line-numbers`
+  overrides `:highlight :sticky-line-numbers` when set)."
+  [cfg]
+  (let [th (get-in cfg [:theme :sticky-line-numbers])]
+    (if (boolean? th)
+      th
+      (boolean (get-in cfg [:highlight :sticky-line-numbers])))))
+
+(defn resolve-page-sticky-line-numbers
+  "Effective `:sticky-line-numbers` boolean for a page with front-matter map
+  `fm`, supporting top-level `sticky-line-numbers:` / `stickyLineNumbers:` and
+  nested `highlight: {sticky-line-numbers: ...}` over `(sticky-line-numbers? cfg)`."
+  [cfg fm & [warn!]]
+  (let [base    (sticky-line-numbers? cfg)
+        warn!   (or warn! (fn [_] nil))
+        ln-keys [:sticky-line-numbers "sticky-line-numbers" :stickyLineNumbers "stickyLineNumbers"]
+        pick    (fn [m label]
+                  (when (map? m)
+                    (when-let [k (first (filter #(contains? m %) ln-keys))]
+                      (let [v (get m k)]
+                        (cond
+                          (nil? v)     nil
+                          (boolean? v) {:val v}
+                          :else
+                          (do (warn! (str "front matter " label ": " (pr-str v)
+                                          " must be true or false; it is ignored."))
+                              nil))))))
+        top     (pick fm "sticky-line-numbers")
+        hl-sub  (when (map? fm)
+                  (let [h (if (contains? fm :highlight) (:highlight fm) (get fm "highlight"))]
+                    (pick h "highlight.sticky-line-numbers")))]
+    (cond
+      top    (:val top)
+      hl-sub (:val hl-sub)
+      :else  base)))

@@ -458,6 +458,18 @@
   ;; :indent-first-line true
 
   ;; --------------------------------------------------------------------------
+  ;; Markdown Table Layout & Sticky Left Columns (:markdown :tables)
+  ;; --------------------------------------------------------------------------
+  ;; Also accepted under :theme :tables; overridable per Markdown page in YAML
+  ;; or EDN front matter via `tables: fit`, `tables: scroll`, or
+  ;; `tables: {overflow: scroll, sticky-columns: 2}` (`stickyColumns` accepted).
+  ;;   :overflow       :scroll (default — horizontal scrollbar when wide)
+  ;;                 | :fit    (wrap cells to fit 100% inside the prose column)
+  ;;   :sticky-columns 0..16   (default 0 = off; 1 = pure-CSS frozen column 1;
+  ;;                            2+ = ships tiny js/tables.js to freeze leftmost n)
+  ;; :tables {:overflow :scroll :sticky-columns 1}
+
+  ;; --------------------------------------------------------------------------
   ;; Built-in Self-Hosted Math (:markdown :math)
   ;; --------------------------------------------------------------------------
   ;; Prebuilt KaTeX bundle (:tools :katex below). Zero third-party CDN calls;
@@ -526,6 +538,13 @@
              ;; Optional fallback Chroma lexer (e.g. "clojure" or "text") for
              ;; bare ``` fences that omit a language tag. Default: nil (unstyled).
              ;; :default-lang "clojure"
+
+             ;; Keep leftmost line-number gutter pinned (`position: sticky`) during
+             ;; horizontal scrolling on non-wrapped code blocks (default false;
+             ;; also accepted under :theme :sticky-line-numbers and overridable
+             ;; per Markdown page via front matter `sticky-line-numbers: true`
+             ;; or `stickyLineNumbers: true`):
+             ;; :sticky-line-numbers true
 
              ;; Optional monospace font override for code blocks & inline code
              ;; (default nil -> "Cascadia Code", "Cascadia Mono", ui-monospace, ...;

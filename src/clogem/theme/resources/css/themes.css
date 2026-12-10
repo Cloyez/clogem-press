@@ -491,6 +491,7 @@ html[data-theme="washi"].theme-mode-light {
   --shadowColor: rgba(0, 0, 0, 0.13);
   --linesColor: rgba(43, 45, 48, 0.04);
   --washiTopbarBg: #2b2d30;
+  --tableStickyBg: #f5f4f0;
   --washiPopoverBg: #fbfaf7;
   --washiHeadingColor: #484d66;
   --washiHeadingShadow: -1px 1px 0 rgba(255, 255, 255, 0.85);
@@ -519,6 +520,7 @@ html[data-theme="washi"].theme-mode-read {
   --codeLineNumber: #595348;
   --codeHlBg: #e4ddca;
   --washiTopbarBg: #282724;
+  --tableStickyBg: #f5f1e6;
   --washiPopoverBg: #f8f5ec;
   --washiHeadingColor: #46475c;
   --washiHeadingShadow: -1px 1px 0 rgba(255, 255, 255, 0.7);
@@ -547,6 +549,7 @@ html[data-theme="washi"].theme-mode-dark {
   --shadowColor: rgba(0, 0, 0, 0.45);
   --linesColor: rgba(255, 255, 255, 0.04);
   --washiTopbarBg: #111215;
+  --tableStickyBg: #24262b;
   --washiPopoverBg: #22242a;
   --washiHeadingColor: #c8cde0;
   --washiHeadingShadow: none;
@@ -577,6 +580,7 @@ html[data-theme="washi"].theme-mode-dark {
     --shadowColor: rgba(0, 0, 0, 0.45);
     --linesColor: rgba(255, 255, 255, 0.04);
     --washiTopbarBg: #111215;
+  --tableStickyBg: #24262b;
     --washiPopoverBg: #22242a;
     --washiHeadingColor: #c8cde0;
     --washiHeadingShadow: none;
@@ -1054,6 +1058,7 @@ html[data-theme="atelier"].theme-mode-dark.theme-style-line { --bodyBg: #13151a;
 
 html[data-theme="atelier"] {
   --fontPrimary: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+  --tableStickyBg: var(--bodyBg);
 }
 
 /* Frosted alabaster topbar with soft Oxford-blue 8px hover pills */
@@ -1557,6 +1562,7 @@ html.clogem-static-open .clogem-theme-picker {
   html[data-theme].theme-mode-auto.theme-style-line {
     --bodyBg: #ffffff;
     --mainBg: #ffffff;
+    --tableStickyBg: #ffffff;
     --sidebarBg: #ffffff;
     --blurBg: #ffffff;
     --customBlockBg: #f1f3f5;

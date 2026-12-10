@@ -646,3 +646,169 @@ console.log(JSON.stringify(calls));
             (is (= "y^2" (:tex (nth calls 3))))
             (is (some #{"clogem-math-no-num"} (:classes (nth calls 4)))
                 ":equation-numbering :none marks display blocks with clogem-math-no-num")))))))
+
+;; ---------------------------------------------------------------------------
+;; 7. Configurable Markdown tables (:overflow, :sticky-columns), sticky code
+;;    line numbers (:sticky-line-numbers), and per-page front matter overrides
+
+(deftest tables-and-sticky-line-numbers-config-html-assets-and-front-matter
+  (testing "privacy & fixed-position invariants on js/tables.js"
+    (let [js-src (slurp "src/clogem/theme/resources/js/tables.js")]
+      (is (not (re-find #"localStorage|sessionStorage|cookie|indexedDB" js-src))
+          "js/tables.js must use zero browser storage")
+      (is (not (re-find #"position\s*:\s*fixed" js-src))
+          "js/tables.js must never create position: fixed layers")))
+
+  (testing "global config validation for :markdown :tables, :theme :tables, and :sticky-line-numbers"
+    (let [[cfg ds] (load-site-edn {})]
+      (is (empty? ds))
+      (is (= {:overflow :scroll :sticky-columns 0} (config/table-opts cfg)))
+      (is (false? (config/sticky-line-numbers? cfg))))
+
+    (let [[cfg ds] (load-site-edn {:markdown {:tables {:overflow :fit :sticky-columns 3}}})]
+      (is (empty? ds) (pr-str ds))
+      (is (= {:overflow :fit :sticky-columns 0} (config/table-opts cfg))
+          "effective :sticky-columns is 0 when :overflow is :fit"))
+
+    (let [[cfg ds] (load-site-edn {:markdown {:tables {:overflow :fit :sticky-columns 1}}
+                                   :theme    {:tables {:overflow :scroll :sticky-columns 2}
+                                              :sticky-line-numbers true}})]
+      (is (empty? ds) (pr-str ds))
+      (is (= {:overflow :scroll :sticky-columns 2} (config/table-opts cfg))
+          ":theme :tables merges over :markdown :tables")
+      (is (true? (config/sticky-line-numbers? cfg))))
+
+    (doseq [bad [{:markdown {:tables {:overflow :wide}}}
+                 {:markdown {:tables {:sticky-columns -1}}}
+                 {:markdown {:tables {:sticky-columns 17}}}
+                 {:markdown {:tables {:sticky-columns "2"}}}
+                 {:markdown {:tables :fit}}
+                 {:theme {:tables :fit}}
+                 {:theme {:tables {:overflow :wrap}}}
+                 {:theme {:tables {:sticky-columns -2}}}
+                 {:highlight {:sticky-line-numbers "yes"}}
+                 {:theme {:sticky-line-numbers 1}}]]
+      (let [[_ ds] (load-site-edn bad)]
+        (is (= 1 (count (diag/errors ds))) (pr-str bad ds)))))
+
+  (testing "default build emits 0 extra <html> attributes and skips js/tables.js"
+    (with-temp-dir
+      (fn [dir]
+        (spit (fs/file dir "site.edn")
+              (pr-str {:site {:title "Default Tables" :url "https://example.org"}
+                       :langs {:default :en :enabled [:en]}
+                       :search {:provider :none}
+                       :highlight {:provider :none}}))
+        (fs/create-dirs (fs/path dir "content" "01.Guide"))
+        (spit (fs/file dir "content" "01.Guide" "01.a.md")
+              "---\ntitle: Default\ndate: \"2026-04-01\"\npermalink: /pages/tb0001/\n---\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n")
+        (let [out (fs/path dir "dist")]
+          (with-out-str
+            (cli/build {:site-dir (str dir) :out (str out) :no-write true :no-search true :no-highlight true}))
+          (let [html (slurp (fs/file out "pages" "tb0001" "index.html"))]
+            (is (not (fs/exists? (fs/path out "clogem" "js" "tables.js"))))
+            (is (not (str/includes? html "data-table-overflow")))
+            (is (not (str/includes? html "data-table-sticky")))
+            (is (not (str/includes? html "data-code-sticky-ln")))
+            (is (not (str/includes? html "tables.js"))))))))
+
+  (testing "global :sticky-columns 1 + :sticky-line-numbers true emits <html> attrs with 0 bytes of JS"
+    (with-temp-dir
+      (fn [dir]
+        (spit (fs/file dir "site.edn")
+              (pr-str {:site {:title "Sticky 1" :url "https://example.org"}
+                       :langs {:default :en :enabled [:en]}
+                       :search {:provider :none}
+                       :highlight {:provider :none :sticky-line-numbers true}
+                       :markdown {:tables {:overflow :scroll :sticky-columns 1}}}))
+        (fs/create-dirs (fs/path dir "content" "01.Guide"))
+        (spit (fs/file dir "content" "01.Guide" "01.a.md")
+              "---\ntitle: Sticky One\ndate: \"2026-04-01\"\npermalink: /pages/tb0002/\n---\n\n| A | B |\n| --- | --- |\n| 1 | 2 |\n")
+        (let [out (fs/path dir "dist")]
+          (with-out-str
+            (cli/build {:site-dir (str dir) :out (str out) :no-write true :no-search true :no-highlight true}))
+          (let [html (slurp (fs/file out "pages" "tb0002" "index.html"))]
+            (is (not (fs/exists? (fs/path out "clogem" "js" "tables.js")))
+                "sticky-columns 1 is pure CSS and must not ship js/tables.js")
+            (is (str/includes? html "data-table-sticky=\"1\""))
+            (is (str/includes? html "data-code-sticky-ln=\"true\""))
+            (is (not (str/includes? html "tables.js"))))))))
+
+  (testing "per-page front matter overrides site defaults (and exports js/tables.js on demand when any page has sticky-columns >= 2)"
+    (with-temp-dir
+      (fn [dir]
+        (spit (fs/file dir "site.edn")
+              (pr-str {:site {:title "Per-Page Overrides" :url "https://example.org"}
+                       :langs {:default :en :enabled [:en]}
+                       :search {:provider :none}
+                       :highlight {:provider :none :sticky-line-numbers false}
+                       :markdown {:tables {:overflow :scroll :sticky-columns 0}}}))
+        (fs/create-dirs (fs/path dir "content" "01.Guide"))
+        ;; Page A: shorthand `tables: fit` + camelCase `stickyLineNumbers: true`
+        (spit (fs/file dir "content" "01.Guide" "01.fit.md")
+              "---\ntitle: Fit Page\ndate: \"2026-04-01\"\npermalink: /pages/pfit01/\ntables: fit\nstickyLineNumbers: true\n---\n\nBody.\n")
+        ;; Page B: map `tables: {stickyColumns: 2}` + nested `highlight: {sticky-line-numbers: true}`
+        (spit (fs/file dir "content" "01.Guide" "02.sticky2.md")
+              "---\ntitle: Sticky Two\ndate: \"2026-04-02\"\npermalink: /pages/pstk02/\ntables:\n  stickyColumns: 2\nhighlight:\n  sticky-line-numbers: true\n---\n\nBody.\n")
+        ;; Page C: default page (no overrides)
+        (spit (fs/file dir "content" "01.Guide" "03.default.md")
+              "---\ntitle: Plain Default\ndate: \"2026-04-03\"\npermalink: /pages/pdef03/\n---\n\nBody.\n")
+        (let [out (fs/path dir "dist")]
+          (with-out-str
+            (cli/build {:site-dir (str dir) :out (str out) :no-write true :no-search true :no-highlight true}))
+          (let [html-a (slurp (fs/file out "pages" "pfit01" "index.html"))
+                html-b (slurp (fs/file out "pages" "pstk02" "index.html"))
+                html-c (slurp (fs/file out "pages" "pdef03" "index.html"))]
+            (is (fs/regular-file? (fs/path out "clogem" "js" "tables.js"))
+                "js/tables.js exported because Page B has stickyColumns: 2")
+            ;; Page A: fit + sticky line numbers, no tables.js
+            (is (str/includes? html-a "data-table-overflow=\"fit\""))
+            (is (not (str/includes? html-a "data-table-sticky")))
+            (is (str/includes? html-a "data-code-sticky-ln=\"true\""))
+            (is (not (str/includes? html-a "tables.js")))
+            ;; Page B: sticky-columns 2 + sticky line numbers + fingerprinted tables.js
+            (is (str/includes? html-b "data-table-sticky=\"2\""))
+            (is (not (str/includes? html-b "data-table-overflow")))
+            (is (str/includes? html-b "data-code-sticky-ln=\"true\""))
+            (is (re-find #"<script defer=\"defer\" src=\"/clogem/js/tables\.js\?v=[0-9a-f]{8}\"></script>" html-b))
+            ;; Page C: untouched clean defaults
+            (is (not (str/includes? html-c "data-table-overflow")))
+            (is (not (str/includes? html-c "data-table-sticky")))
+            (is (not (str/includes? html-c "data-code-sticky-ln")))
+            (is (not (str/includes? html-c "tables.js"))))))))
+
+  (testing "per-page front matter can also reset global sticky-columns 2 / :fit / sticky-line-numbers true back to off, and warns on invalid values"
+    (with-temp-dir
+      (fn [dir]
+        (spit (fs/file dir "site.edn")
+              (pr-str {:site {:title "Reset Overrides" :url "https://example.org"}
+                       :langs {:default :en :enabled [:en]}
+                       :search {:provider :none}
+                       :highlight {:provider :none :sticky-line-numbers true}
+                       :markdown {:tables {:overflow :fit}}}))
+        (fs/create-dirs (fs/path dir "content" "01.Guide"))
+        (spit (fs/file dir "content" "01.Guide" "01.scroll1.md")
+              "---\ntitle: Scroll 1\ndate: \"2026-04-01\"\npermalink: /pages/pscr01/\ntables:\n  overflow: scroll\n  sticky-columns: 1\nsticky-line-numbers: false\n---\n\nBody.\n")
+        (spit (fs/file dir "content" "01.Guide" "02.bad.md")
+              "---\ntitle: Bad FM\ndate: \"2026-04-02\"\npermalink: /pages/pbad02/\ntables: bogus\nstickyLineNumbers: \"nope\"\n---\n\nBody.\n")
+        (let [out (fs/path dir "dist")
+              err-w (java.io.StringWriter.)
+              _ (binding [*err* err-w]
+                  (with-out-str
+                    (cli/build {:site-dir (str dir) :out (str out) :no-write true :no-search true :no-highlight true})))
+              doc-res (binding [*out* (java.io.StringWriter.) *err* (java.io.StringWriter.)]
+                        (cli/doctor {:site-dir (str dir)}))
+              html-1 (slurp (fs/file out "pages" "pscr01" "index.html"))
+              html-2 (slurp (fs/file out "pages" "pbad02" "index.html"))
+              err-str (str err-w)
+              doc-warns (mapv :message (:warnings doc-res))]
+          (is (empty? (:errors doc-res)) (pr-str doc-res))
+          (is (str/includes? html-1 "data-table-sticky=\"1\""))
+          (is (not (str/includes? html-1 "data-table-overflow")))
+          (is (not (str/includes? html-1 "data-code-sticky-ln")))
+          (is (str/includes? html-2 "data-table-overflow=\"fit\"") "invalid front matter falls back to site-wide :fit")
+          (is (str/includes? html-2 "data-code-sticky-ln=\"true\"") "invalid stickyLineNumbers falls back to site-wide true")
+          (is (str/includes? err-str "front matter tables: \"bogus\"") err-str)
+          (is (str/includes? err-str "front matter sticky-line-numbers: \"nope\"") err-str)
+          (is (some #(str/includes? % "front matter tables: \"bogus\"") doc-warns) (pr-str doc-warns))
+          (is (some #(str/includes? % "front matter sticky-line-numbers: \"nope\"") doc-warns) (pr-str doc-warns)))))))

@@ -858,3 +858,221 @@ permalink: /pages/zhcf01/
     await rm(tmpRoot, { recursive: true, force: true }).catch(() => {});
   }
 });
+
+test('configurable Markdown table :overflow :fit, multi-column :sticky-columns, sticky code line numbers, and per-page front matter overrides', async ({ t }) => {
+  const tmpSite = await mkdtemp(path.join(os.tmpdir(), 'clogem-tables-sticky-e2e-'));
+  try {
+    await mkdir(path.join(tmpSite, 'content', '01.Guide'), { recursive: true });
+    // Site default: :overflow :scroll, :sticky-columns 0, :sticky-line-numbers false
+    await writeFile(
+      path.join(tmpSite, 'site.edn'),
+      `{:site {:title "Tables & Sticky Gutter E2E" :url "https://example.org"}
+ :langs {:default :en :enabled [:en]}
+ :search {:provider :none}
+ :highlight {:provider :chroma :line-numbers true :sticky-line-numbers false}
+ :markdown {:tables {:overflow :scroll :sticky-columns 0}}}
+`,
+      'utf8'
+    );
+
+    // Page A: per-page `tables: {overflow: fit}` + `stickyLineNumbers: true`
+    await writeFile(
+      path.join(tmpSite, 'content', '01.Guide', '01.fit-and-sticky-ln.md'),
+      `---
+title: Fit Table & Sticky Code Gutter
+date: "2026-04-01"
+permalink: /pages/tblfit/
+tables:
+  overflow: fit
+stickyLineNumbers: true
+---
+
+| Parameter | Expression / Token | Complexity Bound | Detailed Behavioural Notes |
+| --- | --- | --- | --- |
+| Bandwidth Estimator | \`extremely_long_unbroken_kernel_bandwidth_identifier_token_alpha_beta_gamma_delta_0123456789\` | \`O(N_samples * log(N_samples) * D_dimensions)\` | Automatically wraps long tokens and prose inside the article column with zero horizontal overflow. |
+| Tail Regularization | \`adaptive_boundary_reflection_and_variance_stabilization_pipeline_stage_v2\` | \`O(K_knots^2 + N_grid_points_evaluated_per_pass)\` | Ensures every column shrinks gracefully within the container width. |
+
+\`\`\`clojure{2}
+(defn compute-wide-pipeline [dataset configuration-map]
+  (let [result (merge-with + dataset {:very-long-configuration-parameter-alpha 1001 :very-long-configuration-parameter-beta 2002 :very-long-configuration-parameter-gamma 3003 :very-long-configuration-parameter-delta 4004})]
+    result))
+\`\`\`
+`,
+      'utf8'
+    );
+
+    // Page B: per-page `tables: {sticky-columns: 2}` on a wide scrollable 5-column table
+    await writeFile(
+      path.join(tmpSite, 'content', '01.Guide', '02.sticky-two-cols.md'),
+      `---
+title: Sticky Two Columns
+date: "2026-04-02"
+permalink: /pages/tblst2/
+tables:
+  sticky-columns: 2
+---
+
+| Model Family | Variant Tier | Context Window & Throughput Benchmark | Memory Footprint & Quantization Profile | Multi-Language Evaluation Summary |
+| --- | --- | --- | --- | --- |
+| Transformer-XL | Dense-70B | Sustains 128k token context window with chunked prefill attention and flash decoding kernels across 8 nodes | Requires 140 GB FP16 or 42 GB 4-bit AWQ weights plus KV cache reservation | Strong cross-lingual transfer across 10 benchmark languages including CJK and Tamil |
+| Mixture-of-Experts | Sparse-8x22B | Routes each token to top-2 experts for high throughput and low active FLOPs per generated token | Holds 176B total parameters in VRAM while activating 39B parameters per forward step | Excels at code synthesis, mathematical derivations, and structured table reasoning |
+`,
+      'utf8'
+    );
+
+    // Page C: un-overridden default page
+    await writeFile(
+      path.join(tmpSite, 'content', '01.Guide', '03.default-page.md'),
+      `---
+title: Default Table Page
+date: "2026-04-03"
+permalink: /pages/tbldef/
+---
+
+| Key | Value |
+| --- | --- |
+| mode | default |
+`,
+      'utf8'
+    );
+
+    const buildRes = await new Promise((resolve) => {
+      let out = '';
+      const child = spawn(
+        'bb',
+        ['--config', path.join(repo, 'bb.edn'), 'build', '--no-search', '--no-write'],
+        { cwd: tmpSite, env: process.env }
+      );
+      child.stdout.on('data', (d) => { out += d; });
+      child.stderr.on('data', (d) => { out += d; });
+      child.on('error', (e) => resolve({ code: -1, out: e.message, missing: e.code === 'ENOENT' }));
+      child.on('close', (code) => resolve({ code, out }));
+    });
+
+    if (buildRes.missing) {
+      console.log('  skip: bb is not on PATH');
+      return;
+    }
+    t.check(buildRes.code === 0, `tables/sticky fixture build exited ${buildRes.code}: ${buildRes.out.slice(-400)}`);
+    if (buildRes.code !== 0) return;
+
+    const dist = path.join(tmpSite, 'dist');
+
+    // 1. Verify Page A (:overflow :fit + stickyLineNumbers: true)
+    {
+      const reqs = [];
+      const page = await t.newPage({ viewport: { width: 960, height: 800 }, colorScheme: 'light' });
+      await mountDist(page, t, dist, reqs);
+      await page.goto(new URL('pages/tblfit/', t.baseURL).href, { waitUntil: 'load' });
+
+      const fitInfo = await page.evaluate(() => {
+        const prose = document.querySelector('.clogem-content');
+        const tbl = prose.querySelector('table');
+        const codeEl = prose.querySelector('pre.clogem-code.line-numbers > code');
+        codeEl.scrollLeft = 180;
+        const line1 = codeEl.querySelector('.line');
+        const line2Hl = codeEl.querySelector('.line.hl');
+        const before1 = getComputedStyle(line1, '::before');
+        const before2 = getComputedStyle(line2Hl, '::before');
+        return {
+          overflowAttr: document.documentElement.getAttribute('data-table-overflow'),
+          stickyLnAttr: document.documentElement.getAttribute('data-code-sticky-ln'),
+          tableScrollWidth: tbl.scrollWidth,
+          proseClientWidth: prose.clientWidth,
+          codeScrollLeft: codeEl.scrollLeft,
+          lnPosition: before1.position,
+          lnLeft: before1.left,
+          lnBg: before1.backgroundColor,
+          hlBg: before2.backgroundColor,
+        };
+      });
+
+      t.check(fitInfo.overflowAttr === 'fit', `Page A sets data-table-overflow="fit" (got ${fitInfo.overflowAttr})`);
+      t.check(
+        fitInfo.tableScrollWidth <= fitInfo.proseClientWidth + 1,
+        `:overflow :fit keeps wide 4-column table inside .clogem-content (${fitInfo.tableScrollWidth} <= ${fitInfo.proseClientWidth + 1})`
+      );
+      t.check(
+        fitInfo.stickyLnAttr === 'true' &&
+          fitInfo.codeScrollLeft >= 150 &&
+          fitInfo.lnPosition === 'sticky' &&
+          fitInfo.lnLeft === '0px' &&
+          fitInfo.lnBg !== 'rgba(0, 0, 0, 0)' &&
+          fitInfo.hlBg !== fitInfo.lnBg,
+        `stickyLineNumbers: true pins .line::before at left: 0px with opaque codeBg / codeHlBg while code scrolls (${JSON.stringify(fitInfo)})`
+      );
+      t.check(!reqs.includes('/clogem/js/tables.js'), `Page A (:overflow :fit) loads 0 js/tables.js (${JSON.stringify(reqs)})`);
+      await page.close();
+    }
+
+    // 2. Verify Page B (:sticky-columns 2 on wide 5-column table, scrolled horizontally by 200px)
+    {
+      const reqs = [];
+      const page = await t.newPage({ viewport: { width: 820, height: 800 }, colorScheme: 'light' });
+      await mountDist(page, t, dist, reqs);
+      await page.goto(new URL('pages/tblst2/', t.baseURL).href, { waitUntil: 'load' });
+
+      const stickyInfo = await page.evaluate(() => {
+        const tbl = document.querySelector('.clogem-content table');
+        const row = tbl.querySelector('tbody tr');
+        const c1 = row.cells[0];
+        const c2 = row.cells[1];
+        const c3 = row.cells[2];
+        const col1Width = c1.getBoundingClientRect().width;
+        tbl.scrollLeft = 200;
+        const tblLeft = tbl.getBoundingClientRect().left;
+        const r1 = c1.getBoundingClientRect();
+        const r2 = c2.getBoundingClientRect();
+        const r3 = c3.getBoundingClientRect();
+        return {
+          stickyAttr: document.documentElement.getAttribute('data-table-sticky'),
+          hasInlineStyle: c1.hasAttribute('style') || c2.hasAttribute('style'),
+          scrollLeft: tbl.scrollLeft,
+          col1Width,
+          c1Offset: r1.left - tblLeft,
+          c2Offset: r2.left - tblLeft,
+          c3Offset: r3.left - tblLeft,
+          c2RightRel: r2.right - tblLeft,
+        };
+      });
+
+      t.check(reqs.includes('/clogem/js/tables.js'), 'Page B (:sticky-columns 2) loaded /clogem/js/tables.js');
+      t.check(stickyInfo.stickyAttr === '2', `Page B sets data-table-sticky="2"`);
+      t.check(!stickyInfo.hasInlineStyle, 'adoptedStyleSheets emits 0 inline style= attributes on sticky cells');
+      t.check(stickyInfo.scrollLeft >= 180, `wide 5-column table scrolled horizontally (scrollLeft=${stickyInfo.scrollLeft})`);
+      t.check(
+        Math.abs(stickyInfo.c1Offset - 0) <= 1,
+        `sticky column 1 stays pinned at left === 0 while scrolled (offset=${stickyInfo.c1Offset.toFixed(2)})`
+      );
+      t.check(
+        Math.abs(stickyInfo.c2Offset - stickyInfo.col1Width) <= 1.5,
+        `sticky column 2 stays pinned at left === col1Width (${stickyInfo.c2Offset.toFixed(2)} vs ${stickyInfo.col1Width.toFixed(2)})`
+      );
+      t.check(
+        stickyInfo.c3Offset < stickyInfo.c2RightRel - 50,
+        `non-sticky column 3 scrolled underneath sticky column 2 (c3=${stickyInfo.c3Offset.toFixed(1)} < c2Right=${stickyInfo.c2RightRel.toFixed(1)})`
+      );
+      await page.close();
+    }
+
+    // 3. Verify Page C (default page has 0 extra attributes and 0 js/tables.js requests)
+    {
+      const reqs = [];
+      const page = await t.newPage({ viewport: { width: 960, height: 700 }, colorScheme: 'light' });
+      await mountDist(page, t, dist, reqs);
+      await page.goto(new URL('pages/tbldef/', t.baseURL).href, { waitUntil: 'load' });
+      const defAttrs = await page.evaluate(() => ({
+        ov: document.documentElement.getAttribute('data-table-overflow'),
+        st: document.documentElement.getAttribute('data-table-sticky'),
+        ln: document.documentElement.getAttribute('data-code-sticky-ln'),
+      }));
+      t.check(
+        defAttrs.ov === null && defAttrs.st === null && defAttrs.ln === null && !reqs.includes('/clogem/js/tables.js'),
+        `default Page C emits 0 extra <html> attributes and loads 0 js/tables.js (${JSON.stringify(defAttrs)})`
+      );
+      await page.close();
+    }
+  } finally {
+    await rm(tmpSite, { recursive: true, force: true }).catch(() => {});
+  }
+});
