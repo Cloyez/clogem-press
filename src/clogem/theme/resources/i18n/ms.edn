@@ -12,6 +12,7 @@
  :page/prev            "Sebelumnya"
  :page/next            "Seterusnya"
  :page/edit            "Sunting halaman ini"
+ :page/history         "Sejarah"
  :page/toc             "Dalam halaman ini"
  :page/article-lang    "Bahasa artikel"
  :page/also-available  "Juga tersedia dalam {{lang}}"

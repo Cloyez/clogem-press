@@ -603,7 +603,7 @@
                            :category-text :ok :extend-frontmatter :ok :permalink-prefix :ok
                            :permalink-length :ok :write-front-matter :ok :permalinks-file :ok
                            ;; Phase 4 Task E2: `check-article-parity!`
-                           :edit-link :ok
+                           :edit-link :ok :history-link :ok
                            ;; Phase 4 Task F (§11.3 item 15): `check-static-dir!`
                            :static-dir :ok}
    [:theme]               {:default-mode :ok :page-style :ok :sidebar-open :ok :sidebar-depth :ok
@@ -635,7 +635,8 @@
    [:theme :social :icons :*] {:icon :ok :title :ok :link :ok :svg :ok}
    [:theme :footer]       {:create-year :ok :end-year :ok :copyright-info :ok :powered-by :ok}
    ;; Phase 4 Task E2 (§11.3 item 16, D-P4-13): `check-article-parity!`
-   [:content :edit-link]  {:repo :ok :branch :ok :dir :ok}
+   [:content :edit-link]    {:repo :ok :branch :ok :dir :ok}
+   [:content :history-link] {:repo :ok :branch :ok :dir :ok}
    [:theme :update-bar]   {:show-to-article :ok :more-article :ok}
    ;; Phase 4 Task E1b (D-P4-13): the slots; a slot's per-language map is
    ;; user data, not walked (no `:*` entry)
@@ -1635,6 +1636,70 @@
                          d)]
             (assoc-in cfg path {:url url :branch branch :dir d})))))))
 
+(defn- check-history-link!
+  "`:content :history-link` — nil or false (default) is off; `true` inherits
+  {:url :branch :dir} from normalized `:content :edit-link` (falling back to
+  `:theme :repo`, \"main\", and \"\"); a map {:repo :branch :dir} resolves
+  `:repo` via `repo->url` (falling back to `:edit-link` or `:theme :repo` when
+  omitted), `:branch` (default from `:edit-link` or \"main\"), and `:dir`
+  (default from `:edit-link` or \"\"). Stored normalized as {:url :branch :dir}
+  or nil."
+  [cfg]
+  (let [path [:content :history-link]
+        v    (get-in cfg path)
+        off  (fn [cfg] (assoc-in cfg path nil))
+        e    (get-in cfg [:content :edit-link])
+        e    (when (and (map? e) (string? (:url e))) e)]
+    (cond
+      (or (nil? v) (false? v))
+      (off cfg)
+
+      (true? v)
+      (let [url (or (:url e) (repo->url (get-in cfg [:theme :repo])))]
+        (if-not url
+          (do (diag/warn! nil ":content :history-link true requires :theme :repo or :content :history-link {:repo \"owner/name\"}; history link is off."
+                          "See config.example.edn.")
+              (off cfg))
+          (assoc-in cfg path {:url    url
+                              :branch (or (:branch e) "main")
+                              :dir    (or (:dir e) "")})))
+
+      (not (map? v))
+      (do (parity-warn! path v "true, false, or a map {:repo :branch :dir}" "the history link is off" nil)
+          (off cfg))
+
+      :else
+      (let [{:keys [repo branch dir]} v
+            url (if (some? repo)
+                  (repo->url repo)
+                  (or (:url e) (repo->url (get-in cfg [:theme :repo]))))]
+        (cond
+          (some? repo)
+          (when-not url
+            (parity-warn! (conj path :repo) repo "\"owner/name\" or an https:// URL"
+                          "the history link is off" nil))
+          (nil? url)
+          (diag/warn! nil ":content :history-link has no :repo, and neither :content :edit-link nor :theme :repo names one; the history link is off."
+                      "See config.example.edn."))
+        (if-not url
+          (off cfg)
+          (let [def-b  (or (:branch e) "main")
+                def-d  (or (:dir e) "")
+                branch (cond
+                         (nil? branch) def-b
+                         (and (string? branch) (not (str/blank? branch))) (str/trim branch)
+                         :else (do (parity-warn! (conj path :branch) branch "a non-blank string"
+                                                 (str "using " (pr-str def-b)) nil)
+                                   def-b))
+                d      (if (nil? dir) def-d (edit-link-dir dir))
+                d      (if (= ::bad d)
+                         (do (parity-warn! (conj path :dir) dir
+                                           "a relative path inside the repository, with no .. segment and no \\"
+                                           (str "using " (pr-str def-d)) nil)
+                             def-d)
+                         d)]
+            (assoc-in cfg path {:url url :branch branch :dir d})))))))
+
 (defn- check-update-bar!
   "`:theme :update-bar {:show-to-article :more-article}` (D-P4-13): nil is
   {:show-to-article true} — the bar is on, as in vdoing. `:more-article` is
@@ -1708,7 +1773,7 @@
                (boolean? lu) cfg
                :else (do (parity-warn! [:theme :last-updated] lu "true or false" "using false" "lastUpdated")
                          (assoc-in cfg [:theme :last-updated] false)))]
-    (-> cfg check-edit-link! check-update-bar!)))
+    (-> cfg check-edit-link! check-history-link! check-update-bar!)))
 
 (defn- check-i18n-comments!
   "D-P3-14 / D-P3-15: the stored-preference behaviour, the comments
@@ -2506,6 +2571,13 @@
   [cfg]
   (let [e (get-in cfg [:content :edit-link])]
     (when (and (map? e) (string? (:url e))) e)))
+
+(defn history-link
+  "`:content :history-link` as `check-history-link!` left it — {:url :branch :dir}
+  — or nil: the history link is off."
+  [cfg]
+  (let [h (get-in cfg [:content :history-link])]
+    (when (and (map? h) (string? (:url h))) h)))
 
 (defn last-updated?
   "`:theme :last-updated`: show each article's last commit date (Task E2)."

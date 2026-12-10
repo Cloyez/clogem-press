@@ -356,6 +356,130 @@
         (is (= 1 (count (filter #(str/includes? % "editLink") warnings))))))))
 
 ;; ---------------------------------------------------------------------------
+;; Item 2b: the per-page / per-variant commit-history link
+
+(deftest history-link-is-checked-and-normalized
+  (testing "absent, nil, or false is off, silently"
+    (doseq [edn [{} {:content {:history-link nil}} {:content {:history-link false}}]]
+      (let [[cfg ws] (cfg-warnings edn)]
+        (is (= [] ws) (pr-str edn))
+        (is (nil? (config/history-link cfg))))))
+  (testing "true inherits {:url :branch :dir} from :content :edit-link"
+    (let [[cfg ws] (cfg-warnings {:content {:edit-link {:repo "EchoJustus/clogem-press"
+                                                        :branch "dev"
+                                                        :dir "examples/demo-site"}
+                                            :history-link true}})]
+      (is (= [] ws))
+      (is (= {:url "https://github.com/EchoJustus/clogem-press"
+              :branch "dev"
+              :dir "examples/demo-site"}
+             (config/history-link cfg)))))
+  (testing "true inherits from :theme :repo when :edit-link is absent"
+    (let [[cfg ws] (cfg-warnings {:theme {:repo "EchoJustus/EchoJustus.github.io"}
+                                  :content {:history-link true}})]
+      (is (= [] ws))
+      (is (= {:url "https://github.com/EchoJustus/EchoJustus.github.io"
+              :branch "main"
+              :dir ""}
+             (config/history-link cfg)))))
+  (testing "true without :edit-link or :theme :repo emits one warning and switches off"
+    (let [[cfg ws] (cfg-warnings {:content {:history-link true}})]
+      (is (= [":content :history-link true requires :theme :repo or :content :history-link {:repo \"owner/name\"}; history link is off."]
+             ws))
+      (is (nil? (config/history-link cfg)))))
+  (testing "standalone map {:repo :branch :dir} with :edit-link off"
+    (let [[cfg ws] (cfg-warnings {:content {:history-link {:repo "EchoJustus/EchoJustus.github.io"
+                                                           :branch "main"
+                                                           :dir ""}}})]
+      (is (= [] ws))
+      (is (nil? (config/edit-link cfg)))
+      (is (= {:url "https://github.com/EchoJustus/EchoJustus.github.io"
+              :branch "main"
+              :dir ""}
+             (config/history-link cfg)))))
+  (testing "map partial override inherits omitted keys from :edit-link or :theme :repo"
+    (let [[cfg ws] (cfg-warnings {:content {:edit-link {:repo "o/n" :branch "dev" :dir "/docs/"}
+                                            :history-link {:branch "release"}}})]
+      (is (= [] ws))
+      (is (= {:url "https://github.com/o/n" :branch "release" :dir "docs"}
+             (config/history-link cfg))))
+    (let [[cfg ws] (cfg-warnings {:theme {:repo "https://gitlab.com/o/n/"}
+                                  :content {:history-link {:dir "/sub/./site/"}}})]
+      (is (= [] ws))
+      (is (= {:url "https://gitlab.com/o/n" :branch "main" :dir "sub/site"}
+             (config/history-link cfg)))))
+  (testing "warnings on invalid :history-link shapes, missing repo, bad :repo/:branch/:dir, or unknown keys"
+    (let [[cfg ws] (cfg-warnings {:content {:history-link 42}})]
+      (is (= [":content :history-link is 42, but it must be true, false, or a map {:repo :branch :dir}; the history link is off."] ws))
+      (is (nil? (config/history-link cfg))))
+    (let [[cfg ws] (cfg-warnings {:content {:history-link {}}})]
+      (is (= [":content :history-link has no :repo, and neither :content :edit-link nor :theme :repo names one; the history link is off."] ws))
+      (is (nil? (config/history-link cfg))))
+    (let [[cfg ws] (cfg-warnings {:theme {:repo "o/n"} :content {:history-link {:repo "http://bad"}}})]
+      (is (= [":content :history-link :repo is \"http://bad\", but it must be \"owner/name\" or an https:// URL; the history link is off."] ws))
+      (is (nil? (config/history-link cfg))))
+    (let [[cfg ws] (cfg-warnings {:content {:history-link {:repo "o/n" :branch " " :dir "../up"}}})]
+      (is (= [":content :history-link :branch is \" \", but it must be a non-blank string; using \"main\"."
+              ":content :history-link :dir is \"../up\", but it must be a relative path inside the repository, with no .. segment and no \\; using \"\"."]
+             ws))
+      (is (= {:url "https://github.com/o/n" :branch "main" :dir ""} (config/history-link cfg))))
+    (let [[_ ws] (cfg-warnings {:content {:history-link {:repo "o/n" :brnch "x"}}})]
+      (is (= [":content :history-link :brnch is not a content history-link option and is ignored."] ws)))))
+
+(deftest history-hrefs-follow-forge-patterns
+  (let [h (fn [url] {:url url :branch "main"})]
+    (is (= "https://github.com/EchoJustus/EchoJustus.github.io/commits/main/content/01.Notes/01.welcome.fr.md"
+           (parity/history-href (h "https://github.com/EchoJustus/EchoJustus.github.io")
+                                "content/01.Notes/01.welcome.fr.md")))
+    (is (= "https://github.com/o/n/commits/main/content/a%20b.md"
+           (parity/history-href (h "https://github.com/o/n") "content/a b.md")))
+    (is (= "https://gitlab.com/o/n/-/commits/main/docs/content/x.md"
+           (parity/history-href (h "https://gitlab.com/o/n") "docs/content/x.md")))
+    (is (= "https://bitbucket.org/o/n/history-node/main/content/x.md?at=main"
+           (parity/history-href (h "https://bitbucket.org/o/n") "content/x.md")))
+    (is (= "https://bitbucket.org/o/n/history-node/a/b/c.md?at=a%2Fb"
+           (parity/history-href {:url "https://bitbucket.org/o/n" :branch "a/b"} "c.md")))
+    (is (= "https://gitee.com/o/n/commits/main/content/x.md"
+           (parity/history-href (h "https://gitee.com/o/n") "content/x.md")))
+    (is (= "https://github.com/o/n/commits/feat/x%3Fy/content/%23.md"
+           (parity/history-href {:url "https://github.com/o/n" :branch "feat/x?y"} "content/#.md")))))
+
+(deftest history-link-standalone-variants-and-front-matter
+  (testing "standalone EchoJustus/EchoJustus.github.io renders per-variant commit history URLs with :edit-link off"
+    (let [files {"01.Notes/01.welcome.md"    (article "Welcome" "/pages/669d0b/")
+                 "01.Notes/01.welcome.fr.md" (article "Bienvenue" "/pages/669d0b/")
+                 "01.Notes/02.quiet.md"      (article "Quiet" "/pages/a357e1/" {:historyLink "false"})
+                 "01.Notes/03.badfm.md"      (article "BadFM" "/pages/bad001/" {:historyLink 1})}
+          {:keys [pages warnings]}
+          (build-temp {:content {:history-link {:repo "EchoJustus/EchoJustus.github.io"
+                                                :branch "main"
+                                                :dir ""}}}
+                      files)
+          en-edit (page-edit-of (pages "pages/669d0b/index.html"))
+          fr-edit (page-edit-of (pages "fr/pages/669d0b/index.html"))]
+      (is (not (str/includes? en-edit "clogem-page-edit__link")))
+      (is (str/includes? en-edit
+                         (str "<a class=\"clogem-page-edit__history\" "
+                              "href=\"https://github.com/EchoJustus/EchoJustus.github.io/commits/main/content/01.Notes/01.welcome.md\">")))
+      (is (str/includes? en-edit "#history\"></use></svg> View history</a>"))
+      (is (str/includes? fr-edit
+                         (str "<a class=\"clogem-page-edit__history\" "
+                              "href=\"https://github.com/EchoJustus/EchoJustus.github.io/commits/main/content/01.Notes/01.welcome.fr.md\">")))
+      (is (str/includes? fr-edit "#history\"></use></svg> Historique</a>"))
+      (testing "historyLink: false hides the history link on that variant"
+        (is (nil? (page-edit-of (pages "pages/a357e1/index.html")))))
+      (testing "non-boolean historyLink warns naming the file and is ignored"
+        (is (= ["front matter historyLink: 1 is not true or false; it is ignored."]
+               (filterv #(str/includes? % "historyLink") warnings)))
+        (is (str/includes? (page-edit-of (pages "pages/bad001/index.html")) "/03.badfm.md\"")))))
+  (testing "the demo renders both edit and history links per variant"
+    (is (str/includes? (page-edit-of (html "pages" "643259" "index.html"))
+                       "/commits/main/examples/demo-site/content/01.Guide/10.Basics/02.conventions.md\""))
+    (is (str/includes? (page-edit-of (html "zh-Hans" "pages" "643259" "index.html"))
+                       "/commits/main/examples/demo-site/content/01.Guide/10.Basics/02.conventions.zh-Hans.md\""))
+    (is (str/includes? (page-edit-of (html "zh-Hans" "pages" "643259" "index.html")) "#history\"></use></svg> 修订历史</a>"))))
+
+;; ---------------------------------------------------------------------------
 ;; Item 3: last updated, from git
 
 (defn- git!

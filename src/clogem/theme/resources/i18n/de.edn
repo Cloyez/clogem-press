@@ -9,6 +9,7 @@
  :page/prev            "Zurück"
  :page/next            "Weiter"
  :page/edit            "Diese Seite bearbeiten"
+ :page/history         "Versionsverlauf"
  :page/toc             "Auf dieser Seite"
  :page/article-lang    "Artikelsprache"
  :page/also-available  "Auch verfügbar auf {{lang}}"

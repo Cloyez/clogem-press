@@ -48,9 +48,10 @@
            :write-front-matter true
            :permalinks-file "permalinks.edn"
            :assets-dir "assets"
-           ;; Task E2: "Edit this page" under every article and catalogue
-           ;; page, pointing at this file in the generator's own repository
-           :edit-link {:repo "EchoJustus/clogem-press" :dir "examples/demo-site"}}
+           ;; Task E2: "Edit this page" and "View history" under every article
+           ;; and catalogue page, pointing at this file in the generator's own repository
+           :edit-link {:repo "EchoJustus/clogem-press" :dir "examples/demo-site"}
+           :history-link true}
 
  ;; D-P2-11: site pages are prefixed per language (`/` → `/zh-Hans/`), a
  ;; permalink resolves to the reader's variant, and :items makes a dropdown.

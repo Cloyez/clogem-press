@@ -189,6 +189,8 @@ async function checkDecoupledArticleSwitcher(t) {
         searchText: document.querySelector('.pf-trigger-text')?.textContent.trim() ||
                     document.querySelector('pagefind-modal-trigger')?.getAttribute('placeholder'),
         footerText: document.querySelector('footer.clogem-footer')?.textContent || '',
+        initialHistHref: document.querySelector('.clogem-page-edit__history')?.getAttribute('href'),
+        initialHistText: document.querySelector('.clogem-page-edit__history')?.textContent.trim(),
         storedPref: localStorage.getItem('clogem-lang')
       };
     });
@@ -201,6 +203,9 @@ async function checkDecoupledArticleSwitcher(t) {
     t.check(!initial.hasClogemLangAttr, 'article switcher links carry no data-clogem-lang attribute');
     t.check(initial.h1.includes('约定') && initial.currentSiteLang === '简体中文' && initial.storedPref === 'zh-Hans',
             `initial state: h1="${initial.h1}", site="${initial.currentSiteLang}", pref="${initial.storedPref}"`);
+    t.check(initial.initialHistHref?.endsWith('/commits/main/examples/demo-site/content/01.Guide/10.Basics/02.conventions.zh-Hans.md') &&
+            initial.initialHistText === '修订历史',
+            `initial history link targets zh-Hans source (${initial.initialHistHref}) with Chinese UI label ("${initial.initialHistText}")`);
 
     // Narrow viewport (360px & 320px): inline bar shows, rail hides, zero horizontal overflow
     for (const narrow of [360, 320]) {
@@ -230,6 +235,8 @@ async function checkDecoupledArticleSwitcher(t) {
         tocAria: document.querySelector('.clogem-toc nav')?.getAttribute('aria-label'),
         editHref: document.querySelector('.clogem-page-edit__link')?.getAttribute('href'),
         editText: document.querySelector('.clogem-page-edit__link')?.textContent.trim(),
+        histHref: document.querySelector('.clogem-page-edit__history')?.getAttribute('href'),
+        histText: document.querySelector('.clogem-page-edit__history')?.textContent.trim(),
         navText: document.querySelector('.clogem-navbar__nav').textContent,
         currentSiteLang: document.querySelector('.clogem-langs .is-current')?.textContent.trim(),
         searchText: document.querySelector('.pf-trigger-text')?.textContent.trim() ||
@@ -239,6 +246,8 @@ async function checkDecoupledArticleSwitcher(t) {
         activeCodes: [...document.querySelectorAll('.clogem-article-langs a.is-active')].map((a) => a.getAttribute('data-article-lang')),
         searchParam: new URLSearchParams(location.search).get('variant'),
         pathname: location.pathname,
+        initialHistHref: document.querySelector('.clogem-page-edit__history')?.getAttribute('href'),
+        initialHistText: document.querySelector('.clogem-page-edit__history')?.textContent.trim(),
         storedPref: localStorage.getItem('clogem-lang')
       };
     });
@@ -249,6 +258,9 @@ async function checkDecoupledArticleSwitcher(t) {
             `TOC updated to English headings: ${afterEn.tocLinks.join(', ')}`);
     t.check(afterEn.editHref && afterEn.editHref.endsWith('/02.conventions.md') && afterEn.editText === '编辑此页',
             `edit link points to English source (${afterEn.editHref}) while keeping Chinese UI text ("${afterEn.editText}")`);
+    t.check(afterEn.histHref && afterEn.histHref.endsWith('/commits/main/examples/demo-site/content/01.Guide/10.Basics/02.conventions.md') &&
+            afterEn.histText === '修订历史',
+            `history link points to English commit history (${afterEn.histHref}) while keeping Chinese UI text ("${afterEn.histText}")`);
     t.check(afterEn.currentSiteLang === '简体中文' &&
             afterEn.navText === initial.navText &&
             afterEn.searchText === '搜索' &&
@@ -274,11 +286,15 @@ async function checkDecoupledArticleSwitcher(t) {
     const afterHant = await page.evaluate(() => ({
       h1: document.querySelector('article.clogem-article h1').textContent.trim(),
       editHref: document.querySelector('.clogem-page-edit__link')?.getAttribute('href'),
+      histHref: document.querySelector('.clogem-page-edit__history')?.getAttribute('href'),
+      histText: document.querySelector('.clogem-page-edit__history')?.textContent.trim(),
       currentSiteLang: document.querySelector('.clogem-langs .is-current')?.textContent.trim(),
       storedPref: localStorage.getItem('clogem-lang')
     }));
-    t.check(afterHant.h1.includes('慣例') && afterHant.editHref?.endsWith('/02.conventions.zh-Hant.md'),
-            `switched to zh-Hant content: h1="${afterHant.h1}", edit="${afterHant.editHref}"`);
+    t.check(afterHant.h1.includes('慣例') && afterHant.editHref?.endsWith('/02.conventions.zh-Hant.md') &&
+            afterHant.histHref?.endsWith('/commits/main/examples/demo-site/content/01.Guide/10.Basics/02.conventions.zh-Hant.md') &&
+            afterHant.histText === '修订历史',
+            `switched to zh-Hant content: h1="${afterHant.h1}", edit="${afterHant.editHref}", history="${afterHant.histHref}" ("${afterHant.histText}")`);
     t.check(afterHant.currentSiteLang === '简体中文' && afterHant.storedPref === 'zh-Hans',
             `Site UI Chrome and localStorage still zh-Hans (${afterHant.currentSiteLang}, ${afterHant.storedPref})`);
 
@@ -309,6 +325,8 @@ async function checkDecoupledArticleSwitcher(t) {
         searchText: document.querySelector('.pf-trigger-text')?.textContent.trim() ||
                     document.querySelector('pagefind-modal-trigger')?.getAttribute('placeholder'),
         footerText: document.querySelector('footer.clogem-footer')?.textContent || '',
+        initialHistHref: document.querySelector('.clogem-page-edit__history')?.getAttribute('href'),
+        initialHistText: document.querySelector('.clogem-page-edit__history')?.textContent.trim(),
         storedPref: localStorage.getItem('clogem-lang')
       }));
       t.check(state.h1.includes(expectedTitle),

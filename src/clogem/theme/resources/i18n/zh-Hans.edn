@@ -8,6 +8,7 @@
  :page/prev            "上一篇"
  :page/next            "下一篇"
  :page/edit            "编辑此页"
+ :page/history         "修订历史"
  :page/toc             "本页目录"
  :page/article-lang    "文章语言"
  :page/also-available  "另有 {{lang}} 版本"

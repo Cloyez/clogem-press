@@ -137,17 +137,20 @@ async function item3(t) {
     await open(page, t, rel);
     const s = await page.evaluate(() => {
       const vis = (sel) => { const e = document.querySelector(sel); return e ? e.checkVisibility() : null; };
-      return { link: vis('.clogem-page-edit__link'), bar: vis('.clogem-update-bar'), edit: !!document.querySelector('.clogem-page-edit') };
+      return { link: vis('.clogem-page-edit__link'), hist: vis('.clogem-page-edit__history'),
+               bar: vis('.clogem-update-bar'), edit: !!document.querySelector('.clogem-page-edit') };
     });
     t.check(s.edit, `print /${rel}: the page has an edit line`);
     t.check(s.link === false, `print /${rel}: the edit link is hidden (${s.link})`);
+    t.check(s.hist === false, `print /${rel}: the history link is hidden (${s.hist})`);
     t.check(s.bar !== true, `print /${rel}: the update bar is hidden (${s.bar})`);
   }
   await page.emulateMedia({ media: 'screen' });
   await open(page, t, 'pages/643259/');
   const shown = await page.evaluate(() => [document.querySelector('.clogem-page-edit__link').checkVisibility(),
+                                           document.querySelector('.clogem-page-edit__history').checkVisibility(),
                                            document.querySelector('.clogem-update-bar').checkVisibility()]);
-  t.check(shown[0] && shown[1], `screen: the edit link and the update bar show (${shown})`);
+  t.check(shown[0] && shown[1] && shown[2], `screen: the edit link, history link and update bar show (${shown})`);
   await page.close();
 }
 

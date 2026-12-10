@@ -18,7 +18,7 @@
             [clogem.util :as u]))
 
 ;; ---------------------------------------------------------------------------
-;; The edit link (D-P4-16)
+;; The edit link & commit-history link (D-P4-16)
 
 (defn- host-of
   "The lower-cased host of an `https://` URL, or \"\"."
@@ -46,6 +46,25 @@
                            "&fileviewer=file-view-default")
       (str url "/edit/" b "/" p))))
 
+(defn history-href
+  "The commit-history URL of the file at `path` (relative to the repository
+  root, `/` separators) in the repository `url` on `branch`:
+
+    gitlab.com    → <url>/-/commits/<branch>/<path>
+    bitbucket.org → <url>/history-node/<branch>/<path>?at=<branch>
+    anything else → <url>/commits/<branch>/<path>    (GitHub's form; Gitee and
+                                                     other hosts get it too)
+
+  Only the path and the branch are percent-encoded, segment by segment;
+  the URL as configured is left alone."
+  [{:keys [url branch]} path]
+  (let [p (u/url-encode-path path)
+        b (u/url-encode-path branch)]
+    (case (str/replace (host-of url) #"^www\." "")
+      "gitlab.com"    (str url "/-/commits/" b "/" p)
+      "bitbucket.org" (str url "/history-node/" b "/" p "?at=" (u/url-encode-segment branch))
+      (str url "/commits/" b "/" p))))
+
 (defn- edit-link?
   "Front matter `editLink` on the variant: `false` hides its edit link,
   `true` changes nothing, and anything else is a warning naming the file,
@@ -58,6 +77,20 @@
       (boolean? v) v
       :else (do (diag/warn! (:rel-path variant)
                             (str "front matter editLink: " (pr-str v) " is not true or false; it is ignored."))
+                true))))
+
+(defn- history-link?
+  "Front matter `historyLink` on the variant: `false` hides its commit-history
+  link, `true` changes nothing, and anything else is a warning naming the file,
+  and is ignored (matching `edit-link?`)."
+  [variant]
+  (let [fm (:front-matter variant)
+        v  (get fm :historyLink)]
+    (cond
+      (nil? v)     true
+      (boolean? v) v
+      :else (do (diag/warn! (:rel-path variant)
+                            (str "front matter historyLink: " (pr-str v) " is not true or false; it is ignored."))
                 true))))
 
 (defn edit-url
@@ -75,6 +108,21 @@
         (when-not (fs/absolute? rel)
           (edit-href e (str/join "/" (remove str/blank? [(:dir e) rel]))))))))
 
+(defn history-url
+  "The commit-history link of the page's variant, or nil: `:content
+  :history-link` is off, the variant says `historyLink: false`, or its file is
+  outside the site directory. The path is `:dir`, then the file relative to
+  the site directory (`config/site-rel`)."
+  [{:keys [cfg variant]}]
+  ;; front matter first: a bad `historyLink` is reported whether or not the
+  ;; site has a history link
+  (let [shown? (history-link? variant)
+        h      (config/history-link cfg)]
+    (when (and shown? h (:path variant))
+      (let [rel (config/site-rel cfg (:path variant))]
+        (when-not (fs/absolute? rel)
+          (history-href h (str/join "/" (remove str/blank? [(:dir h) rel]))))))))
+
 (defn last-updated
   "The variant file's last commit date, ISO 8601 (`clogem.gitlog`), or nil:
   `:theme :last-updated` is off, the site is not in git, or git has no
@@ -86,18 +134,22 @@
 (defn page-edit
   "vdoing's PageEdit, after the article (or the catalogue) and before the
   prev/next links: the edit link — the `pencil` icon and `:page/edit` —
-  in the same tab, like every `:nav` link, then the last-updated date —
+  then the commit-history link — the `history` icon and `:page/history` —
+  both in the same tab, like every `:nav` link, then the last-updated date —
   the `clock` icon and `:page/last-updated` with the author's calendar
   date, `yyyy-mm-dd` in every language (the server has no other locales).
-  Outside `<article data-pagefind-body>`, so search never indexes either.
-  Nil when there is neither."
+  Outside `<article data-pagefind-body>`, so search never indexes them.
+  Nil when none is present."
   [ctx]
-  (let [href (edit-url ctx)
-        iso  (last-updated ctx)]
-    (when (or href iso)
+  (let [edit-href* (edit-url ctx)
+        hist-href* (history-url ctx)
+        iso        (last-updated ctx)]
+    (when (or edit-href* hist-href* iso)
       [:div.clogem-page-edit
-       (when href
-         [:a.clogem-page-edit__link {:href href} (icons/icon ctx :pencil) " " (i18n/tr ctx :page/edit)])
+       (when edit-href*
+         [:a.clogem-page-edit__link {:href edit-href*} (icons/icon ctx :pencil) " " (i18n/tr ctx :page/edit)])
+       (when hist-href*
+         [:a.clogem-page-edit__history {:href hist-href*} (icons/icon ctx :history) " " (i18n/tr ctx :page/history)])
        (when iso
          [:span.clogem-page-edit__updated (icons/icon ctx :clock) " "
           [:time {:datetime iso} (i18n/tr ctx :page/last-updated {:date (subs iso 0 (min 10 (count iso)))})]])])))

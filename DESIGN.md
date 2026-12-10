@@ -376,7 +376,7 @@ across two independent controls (`js/lang.js`):
    `<article>` — in the desktop right-hand rail (`.clogem-article-langs--rail`) and inline above the
    article card on narrow viewports (`.clogem-article-langs--inline`) — whenever an article has ≥ 2
    active variants. Clicking a variant link (`data-article-lang`) fetches and swaps **only** the
-   article content (`<article>`, right-hand TOC & scroll-spy, edit link, code-copy bindings, document
+   article content (`<article>`, right-hand TOC & scroll-spy, edit & commit-history links, code-copy bindings, document
    title, and URL `?variant=<lang>` / history state) **in place**, without altering site UI chrome or
    overwriting `localStorage['clogem-lang']`. Without JavaScript, `.clogem-article-langs` links work
    as standard `<a href>` navigations to each variant's static URL.
@@ -720,7 +720,7 @@ implemented and verified in CI:
 | **Phase 1** | Core foundation | `bb.edn` CLI, `site.edn` validator, §2.2 scanner & near-miss parser, surgical front matter, permalink identity & `permalinks.edn`. |
 | **Phase 2** (`0.1.0` / `0.1.1`) | Core `vdoing` parity | Collapsible sidebar trees, `/categories/`, `/tags/`, `/archives/`, paginated blog home, `Catalogue` pages, `@pages/`, scroll-spy TOC, 8 containers + `cardList`/`cardImgList`. |
 | **Phase 3** (`0.2.0`) | Internationalization & SEO | Multilingual UI strings, canonical/`hreflang`/`og:locale`, Atom feeds, `sitemap.xml`, Pagefind per-language WASM search, Tamil font subset, shared-permalink giscus threads. |
-| **Phase 4** (`0.3.0`) | Theme polish & 100% key audit | 4 WCAG-AA colour modes, Chroma highlighting, resilient `bb dev`, `:card`/`:line` styles, responsive 1-row navbar & mobile drawer, blogger identity, `htmlModules`, edit links, last-updated, analytics, `:static-dir`, cross-language search, Clogem Support page. |
+| **Phase 4** (`0.3.0`) | Theme polish & 100% key audit | 4 WCAG-AA colour modes, Chroma highlighting, resilient `bb dev`, `:card`/`:line` styles, responsive 1-row navbar & mobile drawer, blogger identity, `htmlModules`, edit & commit-history links (`:edit-link` / `:history-link`, `editLink` / `historyLink`), last-updated, analytics, `:static-dir`, cross-language search, Clogem Support page. |
 | **Phase 5 & Extensions** | Authoring ops, 10 locales & static mounts | `bb new`, `bb edit-fm`, `bb migrate`, `bb theme`, `bb indexnow`, `bb release`, `bb showcase`, Windows parity, dogfooded `doc/` site, 10 UI locales + `langs.edn` subsetting, decoupled `.clogem-article-langs`, and `:static-pages` (`cv~/` & `#/`). |
 
 **`vuepress-theme-vdoing` 1.12.9 Coverage Contract (asserted in CI by `test/clogem/release_test.clj`):**

@@ -158,6 +158,7 @@ Use `:static-pages` in `site.edn` to mount standalone HTML documents (such as a 
   - `:theme :title-badge` (`true` default; deterministic per-permalink icon before article/archive titles, customizable via `:title-badge-icons`).
 - **Article metadata & parity:**
   - `:content :edit-link {:repo :branch :dir}` — *Edit this page* link targeting each variant's exact `.<lang>.md` file on GitHub, GitLab (`/-/edit/`), or Bitbucket (`/src/...?mode=edit`); hide per page with `editLink: false`.
+  - `:content :history-link` (`true` to inherit from `:edit-link` / `:theme :repo`, or `{:repo :branch :dir}`) — *View history* link targeting each variant's exact commit history on GitHub (`/commits/<branch>/<path>`), GitLab (`/-/commits/`), or Bitbucket (`/history-node/...?at=<branch>`); hide per variant with `historyLink: false`.
   - `:theme :last-updated true` — git commit calendar date (`yyyy-mm-dd`) via a single `git log` pass (requires full history in CI: `actions/checkout` with `fetch-depth: 0`; shallow clones warn and omit dates).
   - `:theme :update-bar {:show-to-article true :more-article nil}` — 3 newest articles + *More →* footer block.
   - Front matter `pageClass` — appends validated CSS class names to `<body>`.

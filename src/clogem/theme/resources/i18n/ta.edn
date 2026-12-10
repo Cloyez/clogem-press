@@ -10,6 +10,7 @@
  :page/prev            "முந்தையது"
  :page/next            "அடுத்தது"
  :page/edit            "இந்தப் பக்கத்தைத் திருத்து"
+ :page/history         "வரலாறு"
  :page/toc             "இந்தப் பக்கத்தில்"
  :page/article-lang    "கட்டுரை மொழி"
  :page/also-available  "{{lang}} மொழியிலும் உள்ளது"

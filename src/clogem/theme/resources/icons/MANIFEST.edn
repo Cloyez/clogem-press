@@ -61,6 +61,7 @@
   :folder          {:source :lucide :upstream "icons/folder.svg"}
   :tag             {:source :lucide :upstream "icons/tag.svg"}
   :hash            {:source :lucide :upstream "icons/hash.svg" :feather true}
+  :history         {:source :lucide :upstream "icons/history.svg"}
   :globe           {:source :lucide :upstream "icons/globe.svg"}
   :message-square  {:source :lucide :upstream "icons/message-square.svg"}
   :languages       {:source :lucide :upstream "icons/languages.svg"}}

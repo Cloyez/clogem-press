@@ -150,7 +150,18 @@
            ;;   :branch default "main"
            ;;   :dir    where the site sits in the repository, default ""
            ;; e.g. {:repo "EchoJustus/EchoJustus.github.io"}
-           :edit-link nil}
+           :edit-link nil
+           ;; Per-page / per-variant commit history link ("View history") under
+           ;; every article and catalogue page, opening that variant's own
+           ;; source file commit history (e.g. content/01.Notes/01.welcome.fr.md)
+           ;; on GitHub (<repo>/commits/<branch>/<path>), GitLab (/-/commits/…),
+           ;; or Bitbucket (/history-node/…?at=<branch>).
+           ;;   nil or false (default) → off;
+           ;;   true                   → inherits :repo, :branch, :dir from
+           ;;                            :content :edit-link or :theme :repo;
+           ;;   {:repo :branch :dir}   → standalone or partial override.
+           ;; Hide per variant with front matter `historyLink: false`.
+           :history-link nil}
 
  ;; --------------------------------------------------------------- theme ----
  ;; Colour modes (§11.3 items 2–4): the mode a FIRST visit sees. The navbar's

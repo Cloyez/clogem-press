@@ -11,6 +11,7 @@
  :page/prev            "上一篇"
  :page/next            "下一篇"
  :page/edit            "編輯此頁"
+ :page/history         "修訂歷史"
  :page/toc             "本頁目錄"
  :page/article-lang    "文章語言"
  :page/also-available  "另有 {{lang}} 版本"

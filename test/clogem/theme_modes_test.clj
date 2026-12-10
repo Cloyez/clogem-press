@@ -339,7 +339,7 @@ console.log(JSON.stringify([
     (testing "the default sprite: every UI icon, no brand"
       (let [d (sprite/sprite (sprite/brands-in-use config/defaults))]
         (is (= (set (map name (sprite/ui-names))) (sprite-ids d)))
-        (is (= 9375 (count (.getBytes ^String d "UTF-8"))) "unchanged by E1a")
+        (is (= 9635 (count (.getBytes ^String d "UTF-8"))) "unchanged by E1a")
         (is (not (str/includes? d "Simple Icons")) "no brands, no brand notice")))
     (testing "the licence notices travel with it"
       (let [comment (second (re-find #"(?s)<!--(.*?)-->" svg))]
@@ -422,7 +422,7 @@ console.log(JSON.stringify([
     (testing "the ~28 UI icons of the brief"
       (is (set/subset? #{:sun :moon :monitor :book-open :search :menu :x :chevron-down :chevron-right
                          :chevron-left :arrow-up :external-link :pencil :copy :check :link :rss :mail
-                         :calendar :clock :user :folder :tag :hash :globe :message-square}
+                         :calendar :clock :user :folder :tag :hash :history :globe :message-square}
                        (sprite/ui-names))))))
 
 (deftest the-css-glyphs-are-icons-now

@@ -266,15 +266,7 @@ a:hover { color: var(--textLightenColor); text-decoration: underline; }
   padding: 1.5rem 1.25rem 4rem;
 }
 @media (max-width: 50rem) {
-  .clogem-shell,
-  .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
-  }
-  .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) > :is(.clogem-sidebar, .clogem-main) {
-    grid-column: auto;
-    grid-row: auto;
-  }
+  .clogem-shell { grid-template-columns: minmax(0, 1fr); }
   .clogem-sidebar { order: 2; }
   .clogem-shell > :is(.clogem-rail, .clogem-toc),
   .clogem-shell > .clogem-rail > .clogem-toc { display: none; }
@@ -514,6 +506,7 @@ img { max-width: 100%; height: auto; }
 .clogem-prev-next__next { margin-left: auto; text-align: right; }
 .clogem-prev-next span { display: block; font-size: 0.75rem; color: var(--textColorSubtle); }
 .clogem-page-edit { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-top: 1.5rem; font-size: 0.85rem; color: var(--textColorSubtle); }
+.clogem-page-edit__link, .clogem-page-edit__history { display: inline-flex; align-items: center; gap: 0.3rem; }
 .clogem-page-edit__updated { margin-inline-start: auto; }
 .clogem-update-bar { margin-top: 2.5rem; padding-top: 1rem; border-top: 1px solid var(--borderColor); }
 .clogem-update-bar h2 { font-size: 1rem; }
@@ -575,22 +568,24 @@ img { max-width: 100%; height: auto; }
 }
 @media not all and (min-width: 80rem) {
   .clogem-shell:not(.clogem-shell--single, .clogem-shell--toc) > .clogem-rail,
-  .clogem-shell:not(.clogem-shell--single) .clogem-article-langs--rail,
-  .clogem-shell.clogem-shell--toc.is-sidebar-collapsed:not(.clogem-shell--single) > :is(.clogem-rail, .clogem-toc),
-  .clogem-shell.clogem-shell--toc.is-sidebar-collapsed:not(.clogem-shell--single) > .clogem-rail > .clogem-toc { display: none; }
-  .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) {
-    grid-template-rows: auto 1fr;
-    row-gap: 1.25rem;
-  }
-  .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) > .clogem-sidebar {
-    grid-column: 1; grid-row: 1;
-  }
-  .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) > .clogem-main {
-    grid-column: 2; grid-row: 1 / span 2;
-  }
-  .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) > :is(.clogem-rail, .clogem-toc) {
-    grid-column: 1; grid-row: 2;
-    top: calc(var(--navbarMeasured, var(--navbarHeight)) + 1.15rem);
+  .clogem-shell:not(.clogem-shell--single) .clogem-article-langs--rail { display: none; }
+  @media not all and (max-width: 50rem) {
+    .clogem-shell.clogem-shell--toc.is-sidebar-collapsed:not(.clogem-shell--single) > :is(.clogem-rail, .clogem-toc),
+    .clogem-shell.clogem-shell--toc.is-sidebar-collapsed:not(.clogem-shell--single) > .clogem-rail > .clogem-toc { display: none; }
+    .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) {
+      grid-template-rows: auto 1fr;
+      row-gap: 1.25rem;
+    }
+    .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) > .clogem-sidebar {
+      grid-column: 1; grid-row: 1;
+    }
+    .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) > .clogem-main {
+      grid-column: 2; grid-row: 1 / span 2;
+    }
+    .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) > :is(.clogem-rail, .clogem-toc) {
+      grid-column: 1; grid-row: 2;
+      top: calc(var(--navbarMeasured, var(--navbarHeight)) + 1.15rem);
+    }
   }
 }
 @media (min-width: 80rem) {
@@ -878,7 +873,7 @@ html.theme-mode-dark {
   pre.clogem-code, pre.clogem-code > code { white-space: pre-wrap; overflow: visible; }
   pre.clogem-code > code { display: block; }
   .clogem-copy { display: none !important; }
-  .clogem-page-edit__link, .clogem-update-bar { display: none !important; }
+  .clogem-page-edit__link, .clogem-page-edit__history, .clogem-update-bar { display: none !important; }
 }
 
 /* Title badge, hero banner & footer */

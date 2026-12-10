@@ -106,6 +106,11 @@
     return sep !== -1 ? dt.slice(0, sep) : dt;
   }
 
+  var initEditLink = document.querySelector(".clogem-page-edit__link");
+  var initEditTpl = initEditLink ? initEditLink.cloneNode(true) : null;
+  var initHistLink = document.querySelector(".clogem-page-edit__history");
+  var initHistTpl = initHistLink ? initHistLink.cloneNode(true) : null;
+
   function syncPageEdit(doc) {
     var curEdit = document.querySelector(".clogem-page-edit");
     var newEdit = doc.querySelector(".clogem-page-edit");
@@ -115,9 +120,23 @@
       if (curLink && newLink) {
         curLink.setAttribute("href", newLink.getAttribute("href"));
       } else if (!curLink && newLink) {
-        curEdit.insertBefore(document.importNode(newLink, true), curEdit.firstChild);
+        var insLink = initEditTpl ? initEditTpl.cloneNode(true) : document.importNode(newLink, true);
+        insLink.setAttribute("href", newLink.getAttribute("href"));
+        curEdit.insertBefore(insLink, curEdit.firstChild);
       } else if (curLink && !newLink && curLink.parentNode) {
         curLink.parentNode.removeChild(curLink);
+      }
+      var curHist = curEdit.querySelector(".clogem-page-edit__history");
+      var newHist = newEdit.querySelector(".clogem-page-edit__history");
+      if (curHist && newHist) {
+        curHist.setAttribute("href", newHist.getAttribute("href"));
+      } else if (!curHist && newHist) {
+        var insHist = initHistTpl ? initHistTpl.cloneNode(true) : document.importNode(newHist, true);
+        insHist.setAttribute("href", newHist.getAttribute("href"));
+        var beforeUpd = curEdit.querySelector(".clogem-page-edit__updated");
+        curEdit.insertBefore(insHist, beforeUpd || null);
+      } else if (curHist && !newHist && curHist.parentNode) {
+        curHist.parentNode.removeChild(curHist);
       }
       var curUpd = curEdit.querySelector(".clogem-page-edit__updated");
       var newUpd = newEdit.querySelector(".clogem-page-edit__updated");
@@ -137,12 +156,25 @@
         curUpd.parentNode.removeChild(curUpd);
       }
     } else if (!curEdit && newEdit) {
+      var impEdit = document.importNode(newEdit, true);
+      var impLink = impEdit.querySelector(".clogem-page-edit__link");
+      if (impLink && initEditTpl) {
+        var repLink = initEditTpl.cloneNode(true);
+        repLink.setAttribute("href", impLink.getAttribute("href"));
+        impEdit.replaceChild(repLink, impLink);
+      }
+      var impHist = impEdit.querySelector(".clogem-page-edit__history");
+      if (impHist && initHistTpl) {
+        var repHist = initHistTpl.cloneNode(true);
+        repHist.setAttribute("href", impHist.getAttribute("href"));
+        impEdit.replaceChild(repHist, impHist);
+      }
       var main = document.querySelector("main.clogem-main");
       var before = main && (main.querySelector(".clogem-prev-next") ||
                             main.querySelector(".clogem-page-button") ||
                             main.querySelector(".clogem-comments") ||
                             main.querySelector(".clogem-update-bar"));
-      if (main) main.insertBefore(document.importNode(newEdit, true), before || null);
+      if (main) main.insertBefore(impEdit, before || null);
     } else if (curEdit && !newEdit && curEdit.parentNode) {
       curEdit.parentNode.removeChild(curEdit);
     }
