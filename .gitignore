@@ -21,3 +21,6 @@ test/browser/node_modules/
 
 # Local 4-mode vdoing benchmark showcases (local tuning only; not tracked).
 /showcase/
+
+# Local official plugins monorepo workspace (mapped to cloyez/clogem-press-plugins; not tracked here).
+/plugins/

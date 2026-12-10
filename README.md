@@ -27,10 +27,15 @@ JSON, and Atom/sitemap XML all run directly on Babashka built-ins.
 - **External static page & online CV integration** — Mount pre-built third-party web bundles or
   single-file HTML CVs via `:static-pages` under a configurable subpath (`cv/`, `cv~/`) or root hash
   route (`#/`), complete with automatic root-relative asset rewriting and navbar/blogger jump links.
-- **Offline-cached search & syntax highlighting** — SHA-256-verified standalone binaries for
-  **Pagefind** (per-language WASM full-text indexes with CJK segmentation and optional
-  cross-language search) and **Chroma** (build-time dual-palette syntax highlighting with
-  CSS-counter line numbers) are fetched once and cached outside your site.
+- **Offline-cached search, syntax highlighting & self-hosted KaTeX math** — SHA-256-verified
+  standalone bundles for **Pagefind** (per-language WASM full-text indexes with CJK segmentation
+  and optional cross-language search), **Chroma** (build-time dual-palette syntax highlighting with
+  CSS-counter line numbers, optional `:wrap-lines`, and `:default-lang`), and **KaTeX** (`:markdown :math`,
+  zero-CDN, shipping **0 bytes** on non-math pages) are fetched once and cached outside your site.
+- **Rich Markdown typography & data-driven `Plugin API v1`** — Built-in `:markdown` toggles for
+  GitHub alerts (`> [!NOTE]`…`[!CAUTION]`), `H~2~O` / `X^2^` / `==mark==`, smart punctuation, and
+  `2em` prose indentation, plus a zero-bloat Babashka plugin runtime (`:ns` via Git/`:deps/root` or
+  zero-deps local `:path`) with official `tabs`, `diagrams` (self-hosted Mermaid v11), and `zoom` plugins.
 - **7 visual theme presets, custom themes & one-command publishing** — 7 built-in presets
   (`:default`, `:porcelain`, `:bento`, `:washi`, `:gazette`, `:atelier`, `:monograph`) across
   4 WCAG-AA colour modes (`auto`, `light`, `dark`, `read`), zero-storage `?theme=<id>` live
@@ -84,12 +89,12 @@ Minimal starter configuration (`site.edn` + optional `langs.edn`) for a new site
 
 ### 3. Binary Cache & Environment Variables
 
-The first build using search, code blocks, or native file watching downloads and SHA-256-verifies
-`pagefind`, `chroma`, or `fswatcher` into `~/.cache/clogem-press/tools/` (`$XDG_CACHE_HOME`).
-Pre-warm the cache with `bb fetch-tool` (`--tool pagefind|chroma|fswatcher`), or set
-`CLOGEM_PAGEFIND`, `CLOGEM_CHROMA`, `CLOGEM_FSWATCHER`, and `CLOGEM_TOOLS_DIR` for air-gapped CI.
-Use `CLOGEM_JOBS=1` for single-threaded builds or `CLOGEM_RELEASE_DIR` as the default `bb release`
-target.
+The first build using search, code blocks, math, or native file watching downloads and
+SHA-256-verifies `pagefind`, `chroma`, `katex`, or `fswatcher` into `~/.cache/clogem-press/tools/`
+(`$XDG_CACHE_HOME`). Pre-warm the cache with `bb fetch-tool` (`--tool pagefind|chroma|fswatcher|katex`),
+or set `CLOGEM_PAGEFIND`, `CLOGEM_CHROMA`, `CLOGEM_KATEX`, `CLOGEM_FSWATCHER`, and
+`CLOGEM_TOOLS_DIR` for air-gapped CI. Use `CLOGEM_JOBS=1` for single-threaded builds or
+`CLOGEM_RELEASE_DIR` as the default `bb release` target.
 
 ---
 
@@ -194,6 +199,35 @@ my-site/
 
 ---
 
+## Plugins (`Plugin API v1`)
+
+Core `clogem-press` stays `:deps {}` with zero unused client code. Sites opt into pure-Babashka
+plugins under `:plugins` in `site.edn` — either via `:ns` from Git / `:deps/root` dependencies in a
+site's own `bb.edn` (supporting both [`cloyez/clogem-press-plugins`](https://github.com/Cloyez/clogem-press-plugins)
+and third-party standalone or monorepo plugins) or via zero-deps local `:path` directories / `.clj` files.
+Plugin assets are isolated under `<out>/clogem/plugins/<slug>/`, fingerprinted, self-hosted (zero
+external CDNs), and injected **only on pages that actually use them**:
+
+| Official Plugin | Namespace | `:deps/root` | Capability |
+| --- | --- | --- | --- |
+| **`tabs`** | `clogem-plugin.tabs` | `"tabs"` | WAI-ARIA `::: tabs` panels (`@tab` / `@tab:active`), nested Markdown/code/diagrams, `:underline` & `:pills` styles, no-JS fallback. |
+| **`diagrams`** | `clogem-plugin.diagrams` | `"diagrams"` | Self-hosted Mermaid v11 (`mermaid`, `flowchart`, `sequence` fences), SHA-256 cached at build time, per-fence themes & live dark/light sync. |
+| **`zoom`** | `clogem-plugin.zoom` | `"zoom"` | Click-to-zoom article image lightbox (`medium-zoom@1.1.0`), shipping **0 bytes** on pages without matching content images. |
+
+```clojure
+;; site.edn — enable official, third-party Git (:ns), or zero-deps local (:path) plugins
+{:plugins [{:ns clogem-plugin.tabs     :opts {:style :underline}}
+           {:ns clogem-plugin.diagrams :opts {:theme :auto}}
+           {:ns clogem-plugin.zoom     :opts {:margin 24}}
+           {:path "plugins/callout.clj"}]}
+```
+
+> **Full installation & authoring specification:** See [`docs/plugin-api.md`](docs/plugin-api.md)
+> for `:containers`, `:code-fences`, `:ast-renderers`, `:page-transform`, multi-file/WASM/font
+> bundling, and verified download caching.
+
+---
+
 ## CLI Reference
 
 Run `bb <task> --help` (or `bb --config /path/to/clogem-press/bb.edn <task> --help`) for all flags.
@@ -213,7 +247,7 @@ Run `bb <task> --help` (or `bb --config /path/to/clogem-press/bb.edn <task> --he
 | `bb release` | Builds into an isolated staging directory, validates `--to <dir>` (`CLOGEM_RELEASE_DIR`) against root/source/`.git`/symlink safety guards, strips internal build markers, and publishes clean static output (`--dry-run` supported). |
 | `bb showcase` | Builds and serves every site folder under `--dir <dir>` (default `showcase/`) on sequential local ports starting at `4001` (`--port`, `--no-build`) for side-by-side morphology previews. |
 | `bb clean` | Safely deletes the build output directory, refusing any folder lacking `.clogem-output` or containing a `.git` worktree. |
-| `bb fetch-tool` | Downloads, SHA-256-verifies, and caches `pagefind` (default), `--tool chroma`, or `--tool fswatcher` and prints the resolved binary path. |
+| `bb fetch-tool` | Downloads, SHA-256-verifies, and caches `pagefind` (default), `--tool chroma`, `--tool fswatcher`, or `--tool katex` and prints the resolved binary or bundle path. |
 
 *(Contributors working on the generator itself can run `bb lint` for sub-second `clj-kondo` + `node --check` static checks, `bb test` — or `bb test --pattern <ns>` — for Clojure unit suites, and `bb test-browser` / `npm --prefix test/browser test` for `@playwright/test` browser checks; see [`AGENTS.md`](AGENTS.md).)*
 
@@ -221,8 +255,11 @@ Run `bb <task> --help` (or `bb --config /path/to/clogem-press/bb.edn <task> --he
 
 ## Documentation & Architecture Map
 
-- **[`config.example.edn`](config.example.edn)** — Complete annotated `site.edn` schema with every
-  default value explained inline.
+- **[`config.example.edn`](config.example.edn)** — Complete `.vimrc`-style annotated `site.edn`
+  schema with defaults and ready-to-uncomment recipes.
+- **[`docs/plugin-api.md`](docs/plugin-api.md)** — Plugin API v1 reference & author guide (`:ns` /
+  `:deps/root` / local `:path` loading, the 4 extension hooks, multi-file/WASM/font bundling, and
+  verified SHA-256 asset caching).
 - **[`doc/content/01.Guide/50.custom-themes.md`](doc/content/01.Guide/50.custom-themes.md)**
   ([简体中文](doc/content/01.Guide/50.custom-themes.zh-Hans.md)) — End-to-end manual for the 7
   built-in theme presets, zero-storage `?theme=<id>` switcher, CSS custom properties, and authoring

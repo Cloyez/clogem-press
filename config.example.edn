@@ -391,7 +391,97 @@
                              ; other index downloaded, until a reader ticks
                              ; the box.
 
- ;; ----------------------------------------------------------- highlight ----
+ ;; ============================================================================
+ ;; Markdown Typography, Syntax Extensions & Built-in Math (:markdown)
+ ;; ============================================================================
+ ;; Built-in CommonMark + GFM options powered by Babashka's nextjournal.markdown
+ ;; with zero external dependencies. Defaults are commented out in .vimrc style
+ ;; so you can simply delete the leading `;; ` on any line to customize it
+ ;; without duplicate-key collisions.
+ :markdown
+ {;; Bare URLs (https://..., mailto:...) automatically become clickable links.
+  ;; Accepted: true (default) | false (keep bare URLs as plain text)
+  ;; :autolinks         false
+
+  ;; GitHub-style blockquote alerts: > [!NOTE], > [!TIP], > [!IMPORTANT],
+  ;; > [!WARNING], > [!CAUTION] — rendered with localized i18n titles & icons.
+  ;; Accepted: true (default) | false (render as plain blockquotes)
+  ;; :github-alerts     false
+
+  ;; Subscript syntax: H~2~O -> H<sub>2</sub>O.
+  ;; Coexists safely with ~~strikethrough~~, inline/fenced code, and math.
+  ;; Accepted: false (default) | true
+  ;; :subscript         true
+
+  ;; Superscript syntax: X^2^ -> X<sup>2</sup>.
+  ;; Accepted: false (default) | true
+  ;; :superscript       true
+
+  ;; Highlight / mark syntax: ==key== -> <mark>key</mark>.
+  ;; Accepted: false (default) | true
+  ;; :highlight         true
+
+  ;; Typographic smart punctuation: straight quotes -> curly quotes,
+  ;; `--` -> en-dash, `---` -> em-dash, `...` -> ellipsis.
+  ;; Automatically skips code spans/fences, raw HTML, and math expressions.
+  ;; Accepted:
+  ;;   false (default) — keep ASCII punctuation verbatim
+  ;;   true            — shorthand for {:quotes :english :dashes true}
+  ;;   {:quotes :english | :guillemets | :german | :none
+  ;;    :dashes true | false}
+  ;; :smart-punctuation {:quotes :english :dashes true}
+
+  ;; Single line-break behaviour inside paragraphs:
+  ;;   false (default) — CommonMark softbreak (single newline renders as space)
+  ;;   true            — preserve single line breaks as <br>
+  ;; :breaks            true
+
+  ;; East Asian / book-style first-line indentation:
+  ;;   false (default) — flush-left paragraphs
+  ;;   true            — adds 2em first-line indent on top-level prose
+  ;;                     paragraphs only (.clogem-content > p)
+  ;; :indent-first-line true
+
+  ;; --------------------------------------------------------------------------
+  ;; Built-in Self-Hosted Math (:markdown :math)
+  ;; --------------------------------------------------------------------------
+  ;; Prebuilt KaTeX bundle (:tools :katex below). Zero third-party CDN calls;
+  ;; pages without math expressions ship and link 0 bytes of KaTeX CSS/JS/fonts.
+  :math
+  {;; Math provider: :none (default, math off) | :katex (self-hosted KaTeX)
+   ;; :provider           :katex
+
+   ;; Parse inline `$...$` delimiters when :provider is :katex.
+   ;; Accepted: true (default) | false (turn off to avoid "$100 ... $200"
+   ;; currency collisions in prose while keeping $$...$$ and ```math active)
+   ;; :inline             false
+
+   ;; Also accept LaTeX `\( ... \)` inline and `\[ ... \]` display delimiters.
+   ;; Accepted: false (default) | true
+   ;; :latex-delimiters   true
+
+   ;; Render ```math fenced code blocks as display equations.
+   ;; Accepted: true (default) | false
+   ;; :code-block         false
+
+   ;; Display equation numbering:
+   ;;   :none (default) | :ams (\begin{equation}, \begin{align}, ...) | :all
+   ;; :equation-numbering :ams
+
+   ;; Custom TeX macros passed to KaTeX (`"\\name"` -> `"expansion"`).
+   ;; Default: {}
+   ;; :macros             {"\\RR" "\\mathbb{R}" "\\NN" "\\mathbb{N}"}
+
+   ;; Built-in physics, vector calculus & Dirac bra-ket shorthands
+   ;; (\dd, \dv, \pdv, \grad, \divg, \curl, \bra, \ket, \braket, \abs, \norm, ...).
+   ;; User :macros win on name collisions.
+   ;; Accepted: false (default) | true
+   ;; :physics-macros     true
+   }}
+
+ ;; ============================================================================
+ ;; Syntax Highlighting (:highlight)
+ ;; ============================================================================
  ;; §11.3 item 10: code blocks are highlighted by Chroma at build time — ON BY
  ;; DEFAULT. The first build of a site with a code block fetches Chroma (a 3 MB
  ;; download, 8.4 MB unpacked; sha256-verified, cached outside the site under
@@ -407,11 +497,21 @@
              :copy-button  true      ; js/code.js: a copy button where the
                                      ; browser has the clipboard API
              :style        "github"        ; light mode (and print)
-             :dark-style   "github-dark"}  ; dark AND reading mode (its code
+             :dark-style   "github-dark"   ; dark AND reading mode (its code
                                            ; block is dark). Any style
                                            ; `chroma --list` names; each must
                                            ; keep tokens at 4.5:1 on the
                                            ; theme's --codeBg — the defaults do
+
+             ;; Long code lines: false (default) scrolls horizontally;
+             ;; true soft-wraps long code lines cleanly alongside CSS-counter
+             ;; line numbers. Uncomment to enable wrapping:
+             ;; :wrap-lines   true
+
+             ;; Optional fallback Chroma lexer (e.g. "clojure" or "text") for
+             ;; bare ``` fences that omit a language tag. Default: nil (unstyled).
+             ;; :default-lang "clojure"
+             }
  ;; Fences: ```clojure, ```clj, ```edn — a lexer's name, alias or file
  ;; extension. ```js{1,3-5} or ```js {2} highlights lines. An unknown
  ;; language is plain text, with one warning per language per build.
@@ -460,8 +560,90 @@
          ;; the release zips on 2026-10-02 (trust on first use, DESIGN.md §11.3
          ;; item 12).
          :fswatcher {:version "0.0.7"}
+         ;; Prebuilt KaTeX bundle (MIT: katex.min.js, katex.min.css, fonts/*.woff2),
+         ;; fetched on demand (`bb fetch-tool --tool katex`) only when
+         ;; :markdown {:math {:provider :katex}} is enabled and at least one page
+         ;; contains math. Platform-independent `katex.tar.gz`; its SHA-256 pin is
+         ;; built in. Env CLOGEM_KATEX or :path points at a local directory holding
+         ;; katex.min.js, katex.min.css, and fonts/.
+         :katex {:version "0.16.21"}
+         ;; :katex {:version "0.16.21"
+         ;;         :sha256  "f4847baffac99915b0ce2fff4bca25c28b7a17c174f5ebed36b71722115d1e40"
+         ;;         :path    "vendor/katex"
+         ;;         :url     "https://github.com/KaTeX/KaTeX/releases/download/v{{version}}/katex.tar.gz"}
          ;; :cache-dir ".tools"         ; relative to the site; env CLOGEM_TOOLS_DIR wins
          }
+
+ ;; ============================================================================
+ ;; Plugins — Plugin API v1 (:plugins)
+ ;; ============================================================================
+ ;; Data-driven Babashka plugins (see `docs/plugin-api.md` for the full guide).
+ ;; Core clogem-press stays zero-bloat (`:deps {}`): plugin CSS, JS, WASM, and
+ ;; font bundles are self-hosted under `<out>/clogem/plugins/<slug>/` with 8-hex
+ ;; SHA-256 `?v=` fingerprints, and are injected ONLY on pages that use them
+ ;; (0 bytes on other pages, 0 external CDN calls).
+ ;;
+ ;; Note: write namespace symbols UNQUOTED in EDN (`{:ns clogem-plugin.tabs}`).
+ ;; Each entry accepts `:ns` and/or `:path`, `:opts` (map), and `:enabled` (true).
+ ;;
+ ;; Three ways to load plugins (uncomment any entry inside `:plugins [...]` below):
+ ;;
+ ;;   1. Official `cloyez/clogem-press-plugins` monorepo via site `bb.edn` `:deps`
+ ;;      (pull individual modules with `:deps/root`, or the root `deps.edn`):
+ ;;      ;; my-site/bb.edn
+ ;;      ;; {:deps
+ ;;      ;;  {io.github.cloyez/clogem-press-plugins$tabs
+ ;;      ;;   {:git/url   "https://github.com/Cloyez/clogem-press-plugins.git"
+ ;;      ;;    :git/tag   "v0.1.0"
+ ;;      ;;    :git/sha   "<40-char-commit-sha>"
+ ;;      ;;    :deps/root "tabs"}}}
+ ;;
+ ;;   2. Standalone third-party Git plugin in site `bb.edn`:
+ ;;      ;; {:deps
+ ;;      ;;  {io.github.author/clogem-plugin-callout
+ ;;      ;;   {:git/tag "v0.1.0" :git/sha "<40-char-commit-sha>"}}}
+ ;;
+ ;;   3. Zero-deps local `:path` (directory with `deps.edn` / `src/`, or a single
+ ;;      `.clj` file relative to `site.edn`) — no `bb.edn` needed!
+ :plugins
+ [;; --------------------------------------------------------------------------
+  ;; Official `:tabs` — accessible WAI-ARIA `::: tabs` with `@tab` / `@tab:active`,
+  ;; nested Markdown/code/diagrams, `:underline` | `:pills` styles, and no-JS fallback.
+  ;; --------------------------------------------------------------------------
+  ;; {:ns   clogem-plugin.tabs
+  ;;  :opts {:remember-selection false
+  ;;         :style              :underline}}
+
+  ;; --------------------------------------------------------------------------
+  ;; Official `:diagrams` — self-hosted Mermaid v11 (`mermaid@11.4.1`, SHA-256
+  ;; verified & cached at build time; offline override via `CLOGEM_MERMAID_JS`
+  ;; or `:mermaid-path`), live dark/light mode sync, and per-fence `theme=forest`.
+  ;;   :theme          -> :auto (default) | :default | :neutral | :dark | :forest | :base
+  ;;   :security-level -> "strict" (default) | "antiscript" | "sandbox" | "loose"
+  ;; --------------------------------------------------------------------------
+  ;; {:ns   clogem-plugin.diagrams
+  ;;  :opts {:fences         ["mermaid" "flowchart" "sequence"]
+  ;;         :theme          :auto
+  ;;         :security-level "strict"}}
+
+  ;; --------------------------------------------------------------------------
+  ;; Official `:zoom` — click-to-zoom lightbox on content images powered by
+  ;; bundled `medium-zoom@1.1.0` (0 bytes shipped on pages without content images).
+  ;; --------------------------------------------------------------------------
+  ;; {:ns   clogem-plugin.zoom
+  ;;  :opts {:selector ".clogem-content img"
+  ;;         :exclude  ".no-zoom, .avatar, a img"
+  ;;         :margin   24}}
+
+  ;; --------------------------------------------------------------------------
+  ;; Standalone third-party Git plugin (:ns) & zero-deps local plugin (:path)
+  ;; --------------------------------------------------------------------------
+  ;; {:ns   author.callout
+  ;;  :opts {:default-title "Note"}}
+  ;;
+  ;; {:path "plugins/callout.clj"
+  ;;  :opts {:default-title "Note"}}
+  ]
 
  ;; ------------------------------------------------------------ comments ----
  :comments {:provider :none}   ; :none | :giscus

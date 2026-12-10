@@ -225,9 +225,35 @@
                                      "`bb dev --poll` watches without the pod.")
                   :unpack       "Run `bb dev --poll`, or point CLOGEM_FSWATCHER at an installed pod-babashka-fswatcher."}})
 
+(def katex
+  "KaTeX prebuilt release bundle (MIT): katex.min.js, katex.min.css and
+  fonts/*.woff2, unpacked into `<cache-root>/katex/<version>/`."
+  {:id           :katex
+   :name         "KaTeX"
+   :bundle?      true
+   :subdir       "katex"
+   :required     ["katex.min.js" "katex.min.css"]
+   :error-prefix "math"
+   :ex-data      {:clogem/tool-error :katex}
+   :platform     (fn [& _] "any")
+   :url          "https://github.com/KaTeX/KaTeX/releases/download/v{{version}}/katex.tar.gz"
+   :archive      :tar.gz
+   :env          "CLOGEM_KATEX"
+   :known-sha256 {"0.16.21" {"any" "f4847baffac99915b0ce2fff4bca25c28b7a17c174f5ebed36b71722115d1e40"}}
+   :hints        {:offline      (fn [dir]
+                                  (str "No cached KaTeX bundle at " dir ". Set :markdown {:math {:provider :none}}, "
+                                       "or point CLOGEM_KATEX (or :tools :katex :path) at a directory holding "
+                                       "katex.min.js, katex.min.css and fonts/."))
+                  :no-sha       (fn [_]
+                                  "Pin the tarball's sha256: :tools {:katex {:sha256 \"<hex>\"}}.")
+                  :preinstalled (str "CLOGEM_KATEX and :tools :katex :path must name a directory holding "
+                                     "katex.min.js, katex.min.css and fonts/.")
+                  :unpack       (str "Install tar (any POSIX tar or bsdtar), or point CLOGEM_KATEX at an "
+                                     "unpacked KaTeX release directory.")}})
+
 (def descriptors
   "Every tool `bb fetch-tool --tool` can fetch, by id."
-  {:pagefind pagefind :chroma chroma :fswatcher fswatcher})
+  {:pagefind pagefind :chroma chroma :fswatcher fswatcher :katex katex})
 
 (defn descriptor
   "The descriptor for `id` (a keyword or string), or nil."
@@ -271,13 +297,21 @@
   [tool cfg platform]
   (fs/path (cache-root cfg) (name (:id tool)) (version tool cfg) platform))
 
+(defn bundle-dir
+  "`<cache-root>/<id>/<version>/` — cache directory for a platform-independent
+  multi-file bundle such as KaTeX."
+  [tool cfg]
+  (fs/path (cache-root cfg) (name (:id tool)) (version tool cfg)))
+
 (defn expected-sha256
   "The pinned hash for this version and platform: the site's
-  `:tools <id> :sha256` entry, else the built-in table."
+  `:tools <id> :sha256` entry (or string for a single-archive bundle), else
+  the built-in table."
   [tool cfg platform]
-  (some-> (or (get-in cfg [:tools (:id tool) :sha256 platform])
-              (get-in (:known-sha256 tool) [(version tool cfg) platform]))
-          str str/lower-case))
+  (let [pin (get-in cfg [:tools (:id tool) :sha256])]
+    (some-> (or (if (string? pin) pin (get pin platform))
+                (get-in (:known-sha256 tool) [(version tool cfg) platform]))
+            str str/lower-case)))
 
 (defn asset-url
   [tool cfg platform]
@@ -483,15 +517,16 @@
         (f)))))
 
 (defn sweep-stale-downloads!
-  "Remove `<plat>.download-*` and `<plat>.partial-*` siblings a killed run
-  left behind (up to 52 MB each). Called holding the cache lock, so none of
-  them belongs to a fetch in progress."
+  "Remove `<plat>.download-*`, `<plat>.partial-*` and `<plat>.unpack-*`
+  siblings a killed run left behind (up to 52 MB each). Called holding the
+  cache lock, so none of them belongs to a fetch in progress."
   [dir]
   (when (fs/directory? (fs/parent dir))
     (doseq [p (fs/list-dir (fs/parent dir))
             :let [n (str (fs/file-name p))]
             :when (or (str/starts-with? n (str (fs/file-name dir) ".download-"))
-                      (str/starts-with? n (str (fs/file-name dir) ".partial-")))]
+                      (str/starts-with? n (str (fs/file-name dir) ".partial-"))
+                      (str/starts-with? n (str (fs/file-name dir) ".unpack-")))]
       (if (fs/directory? p {:nofollow-links true})
         (fs/delete-tree p)
         (fs/delete-if-exists p)))))
@@ -598,45 +633,128 @@
           (when-let [want (expected-sha256 tool cfg plat)]
             (some-> (cached-binary dir (fs/path dir (binary-name tool plat)) want) str))))))
 
-(defn ensure-binary!
-  "The binary of `tool` to run, fetching and verifying it on first use.
-  Returns its path as a string; raises (exit 1) when it cannot have one.
+(defn- check-bundle-dir!
+  [tool f from hint]
+  (cond
+    (not (fs/exists? f))
+    (fail! tool (str (:name tool) " directory " f " (" from ") does not exist.") hint)
+    (not (fs/directory? f))
+    (fail! tool (str from " points to " f ", which is not a directory.") hint))
+  (doseq [req (:required tool)
+          :let [p (fs/path f req)]]
+    (when-not (fs/regular-file? p)
+      (fail! tool (str (:name tool) " directory " f " (" from ") is missing " req ".") hint)))
+  (when-not (fs/directory? (fs/path f "fonts"))
+    (fail! tool (str (:name tool) " directory " f " (" from ") is missing fonts/.") hint))
+  (str f))
 
-  A cache entry is trusted only with a stamp naming the pin in effect and a
-  binary that still hashes to what the stamp says (`cached-binary`); anything
-  else is deleted and fetched again. The fetch holds a lock beside the entry,
-  so concurrent cold-cache builds fetch once."
+(defn preinstalled-bundle
+  "Preinstalled directory override (`CLOGEM_KATEX` or `:tools :katex :path`)
+  for a multi-file bundle tool."
+  [tool cfg]
+  (let [env-var (:env tool)
+        env     (getenv env-var)
+        conf    (u/blank->nil (str (get-in cfg [:tools (:id tool) :path])))]
+    (when-let [given (or env conf)]
+      (let [f    (fs/normalize (fs/absolutize (if env
+                                                (fs/path (System/getProperty "user.dir") given)
+                                                (fs/path (config/site-dir cfg) given))))
+            from (if env env-var (str ":tools " (:id tool) " :path"))
+            hint (get-in tool [:hints :preinstalled])]
+        (check-bundle-dir! tool f from hint)))))
+
+(defn cached-bundle
+  "`dir` when the cached bundle directory at `dir` matches `want` and every
+  recorded file still hashes to its stamped sha256; else nil."
+  [tool dir want]
+  (let [{:keys [archive-sha256 files]} (read-stamp dir)]
+    (when (and (fs/directory? dir {:nofollow-links true})
+               (= want archive-sha256)
+               (map? files)
+               (every? #(contains? files %) (:required tool))
+               (fs/directory? (fs/path dir "fonts") {:nofollow-links true})
+               (every? (fn [[rel expected]]
+                         (let [p (fs/path dir rel)]
+                           (and (fs/regular-file? p {:nofollow-links true})
+                                (= expected (sha256-hex p)))))
+                       files))
+      dir)))
+
+(defn extract-bundle!
+  "Unpack bundle `archive` and install `katex.min.js`, `katex.min.css`, and
+  `fonts/*.woff2` into `dir` with a multi-file verification stamp."
+  [tool archive dir archive-sha]
+  (let [nano      (System/nanoTime)
+        unpack-d  (fs/path (fs/parent dir) (str (fs/file-name dir) ".unpack-" nano))
+        staging   (fs/path (fs/parent dir) (str (fs/file-name dir) ".partial-" nano))]
+    (fs/create-dirs unpack-d)
+    (fs/create-dirs (fs/path staging "fonts"))
+    (try
+      (untar! tool archive unpack-d)
+      (let [sub-p (when-let [sub (:subdir tool)] (fs/path unpack-d sub))
+            src-d (if (and sub-p (fs/directory? sub-p {:nofollow-links true})) sub-p unpack-d)
+            copy! (fn [src rel]
+                    (when (fs/sym-link? src)
+                      (fail! tool (str "the " (:name tool) " archive's " rel " is a symbolic link; refusing to install it.")))
+                    (when-not (fs/regular-file? src {:nofollow-links true})
+                      (fail! tool (str "the " (:name tool) " archive is missing " rel ".")))
+                    (let [dst (fs/path staging rel)]
+                      (fs/create-dirs (fs/parent dst))
+                      (fs/copy src dst {:replace-existing true})
+                      [rel (sha256-hex dst)]))
+            reqs  (into {} (map (fn [rel] (copy! (fs/path src-d rel) rel))) (:required tool))
+            fdir  (fs/path src-d "fonts")
+            _     (when-not (fs/directory? fdir {:nofollow-links true})
+                    (fail! tool (str "the " (:name tool) " archive is missing fonts/.")))
+            fonts (into {}
+                        (for [p (sort (map fs/path (fs/list-dir fdir)))
+                              :let [nm (str (fs/file-name p))]
+                              :when (str/ends-with? (str/lower-case nm) ".woff2")]
+                          (copy! p (str "fonts/" nm))))
+            files (merge reqs fonts)]
+        (spit (fs/file staging stamp-name)
+              (pr-str {:archive-sha256 archive-sha :files files})))
+      (when (fs/exists? dir {:nofollow-links true})
+        (if (fs/directory? dir {:nofollow-links true}) (fs/delete-tree dir) (fs/delete dir)))
+      (fs/move staging dir {:atomic-move true})
+      (finally
+        (when (fs/exists? unpack-d) (fs/delete-tree unpack-d))
+        (when (fs/exists? staging) (fs/delete-tree staging))))))
+
+(defn available-bundle
+  "The bundle directory of `tool` this machine already has — `CLOGEM_KATEX`,
+  `:tools :katex :path`, or a verified cache entry — or nil. Never fetches."
+  [tool cfg]
+  (or (preinstalled-bundle tool cfg)
+      (let [dir (bundle-dir tool cfg)]
+        (when-let [want (expected-sha256 tool cfg "any")]
+          (some-> (cached-bundle tool dir want) str)))))
+
+(defn ensure-bundle!
+  "Fetch, sha256-verify, unpack and cache a multi-file bundle tool (`tools/katex`),
+  returning its directory path as a string."
   [tool cfg]
   (or
-   (preinstalled-binary tool cfg)
-   (let [plat (or (platform tool)
-                  (fail! tool (str (:name tool) " publishes no binary for " (System/getProperty "os.name")
-                                   "/" (System/getProperty "os.arch") ".")
-                         (get-in tool [:hints :no-platform])))
-         dir  (tool-dir tool cfg plat)
-         bin-name (binary-name tool plat)
-         bin  (fs/path dir bin-name)
+   (preinstalled-bundle tool cfg)
+   (let [plat "any"
+         dir  (bundle-dir tool cfg)
          want (or (expected-sha256 tool cfg plat)
-                  (fail! tool (str "no sha256 is pinned for " (:name tool) " " (version tool cfg) " on " plat ".")
+                  (fail! tool (str "no sha256 is pinned for " (:name tool) " " (version tool cfg) ".")
                          ((get-in tool [:hints :no-sha]) plat)))]
      (or
-      (some-> (cached-binary dir bin want) str)
+      (some-> (cached-bundle tool dir want) str)
       (with-cache-lock
         (fs/path (fs/parent dir) (str (fs/file-name dir) ".lock"))
         (fn []
-          ;; a sibling may have installed it while this one waited
           (or
-           (some-> (cached-binary dir bin want) str)
-           (let [url (asset-url tool cfg plat)
-                 ext (if (= :zip (:archive tool)) ".zip" ".tar.gz")
-                 archive (fs/path (fs/parent dir) (str (fs/file-name dir) ".download-" (System/nanoTime) ext))]
+           (some-> (cached-bundle tool dir want) str)
+           (let [url     (asset-url tool cfg plat)
+                 archive (fs/path (fs/parent dir) (str (fs/file-name dir) ".download-" (System/nanoTime) ".tar.gz"))]
              (sweep-stale-downloads! dir)
-             ;; an entry that failed the check — another pin's binary, a
-             ;; tampered or unstamped one — is never run, nor left behind
              (when (fs/exists? dir {:nofollow-links true})
                (if (fs/directory? dir {:nofollow-links true}) (fs/delete-tree dir) (fs/delete dir)))
              (binding [*out* *err*]
-               (println (str "clogem-press: fetching " (:name tool) " " (version tool cfg) " (" plat ") → " dir)))
+               (println (str "clogem-press: fetching " (:name tool) " " (version tool cfg) " → " dir)))
              (try
                (download! tool url archive dir)
                (let [got (sha256-hex archive)]
@@ -644,7 +762,61 @@
                    (fs/delete-if-exists archive)
                    (fail! tool (str "sha256 mismatch for " url ": expected " want ", got " got
                                     ". The download was deleted.")
-                          "A wrong pin or a tampered download; never run an unverified binary.")))
-               (extract! tool archive dir bin-name want)
-               (str bin)
+                          "A wrong pin or a tampered download; never install an unverified bundle.")))
+               (extract-bundle! tool archive dir want)
+               (str dir)
                (finally (fs/delete-if-exists archive)))))))))))
+
+(defn ensure-binary!
+  "The binary of `tool` to run (or bundle directory for `:bundle?` tools),
+  fetching and verifying it on first use.
+  Returns its path as a string; raises (exit 1) when it cannot have one.
+
+  A cache entry is trusted only with a stamp naming the pin in effect and a
+  binary that still hashes to what the stamp says (`cached-binary`); anything
+  else is deleted and fetched again. The fetch holds a lock beside the entry,
+  so concurrent cold-cache builds fetch once."
+  [tool cfg]
+  (if (:bundle? tool)
+    (ensure-bundle! tool cfg)
+    (or
+     (preinstalled-binary tool cfg)
+     (let [plat (or (platform tool)
+                    (fail! tool (str (:name tool) " publishes no binary for " (System/getProperty "os.name")
+                                     "/" (System/getProperty "os.arch") ".")
+                           (get-in tool [:hints :no-platform])))
+           dir  (tool-dir tool cfg plat)
+           bin-name (binary-name tool plat)
+           bin  (fs/path dir bin-name)
+           want (or (expected-sha256 tool cfg plat)
+                    (fail! tool (str "no sha256 is pinned for " (:name tool) " " (version tool cfg) " on " plat ".")
+                           ((get-in tool [:hints :no-sha]) plat)))]
+       (or
+        (some-> (cached-binary dir bin want) str)
+        (with-cache-lock
+          (fs/path (fs/parent dir) (str (fs/file-name dir) ".lock"))
+          (fn []
+            ;; a sibling may have installed it while this one waited
+            (or
+             (some-> (cached-binary dir bin want) str)
+             (let [url (asset-url tool cfg plat)
+                   ext (if (= :zip (:archive tool)) ".zip" ".tar.gz")
+                   archive (fs/path (fs/parent dir) (str (fs/file-name dir) ".download-" (System/nanoTime) ext))]
+               (sweep-stale-downloads! dir)
+               ;; an entry that failed the check — another pin's binary, a
+               ;; tampered or unstamped one — is never run, nor left behind
+               (when (fs/exists? dir {:nofollow-links true})
+                 (if (fs/directory? dir {:nofollow-links true}) (fs/delete-tree dir) (fs/delete dir)))
+               (binding [*out* *err*]
+                 (println (str "clogem-press: fetching " (:name tool) " " (version tool cfg) " (" plat ") → " dir)))
+               (try
+                 (download! tool url archive dir)
+                 (let [got (sha256-hex archive)]
+                   (when-not (= want got)
+                     (fs/delete-if-exists archive)
+                     (fail! tool (str "sha256 mismatch for " url ": expected " want ", got " got
+                                      ". The download was deleted.")
+                            "A wrong pin or a tampered download; never run an unverified binary.")))
+                 (extract! tool archive dir bin-name want)
+                 (str bin)
+                 (finally (fs/delete-if-exists archive))))))))))))

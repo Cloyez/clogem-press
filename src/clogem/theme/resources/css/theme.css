@@ -20,6 +20,8 @@
   --errorBg: #fef2f2;
   --errorBorder: #fecaca;
   --errorText: #b91c1c;
+  --markBg: #fff3a3;
+  --markColor: #1f2328;
   --shadowColor: rgba(0, 0, 0, 0.1);
   --linesColor: rgba(50, 0, 0, 0.05);
   color-scheme: light;
@@ -53,6 +55,8 @@
   --errorBg: #f6e7df;
   --errorBorder: #e8c4b4;
   --errorText: #9f1d1d;
+  --markBg: #f7df8b;
+  --markColor: #2c2416;
   --shadowColor: rgba(0, 0, 0, 0.1);
   --linesColor: rgba(50, 0, 0, 0.03);
   color-scheme: light;
@@ -76,6 +80,8 @@
   --errorBg: #2a1a1a;
   --errorBorder: #5c2828;
   --errorText: #f87171;
+  --markBg: #5c4813;
+  --markColor: #fff5cc;
   --shadowColor: rgba(0, 0, 0, 0.4);
   --linesColor: rgba(125, 125, 125, 0.05);
   color-scheme: dark;
@@ -101,6 +107,8 @@
     --errorBg: #2a1a1a;
     --errorBorder: #5c2828;
     --errorText: #f87171;
+    --markBg: #5c4813;
+    --markColor: #fff5cc;
     --shadowColor: rgba(0, 0, 0, 0.4);
     --linesColor: rgba(125, 125, 125, 0.05);
     color-scheme: dark;
@@ -413,15 +421,24 @@ pre.clogem-code[data-lang]::before {
 pre.clogem-code.has-copy[data-lang]::before { right: 2.6rem; }
 pre.clogem-code .line { display: block; }
 pre.clogem-code .line.hl { background: var(--codeHlBg); box-shadow: inset 3px 0 0 var(--accent); }
+pre.clogem-code.line-numbers { --lnW: 2ch; }
+pre.clogem-code.ln-w3 { --lnW: 3ch; }
+pre.clogem-code.ln-w4 { --lnW: 4ch; }
+pre.clogem-code.ln-w5 { --lnW: 5ch; }
+pre.clogem-code.ln-w6 { --lnW: 6ch; }
 pre.clogem-code.line-numbers .line::before {
   counter-increment: clogem-ln; content: counter(clogem-ln);
-  display: inline-block; width: 2ch; margin-right: 1.25ch; text-align: right;
+  display: inline-block; width: var(--lnW, 2ch); margin-right: 1.25ch; text-align: right;
   color: var(--codeLineNumber); -webkit-user-select: none; user-select: none;
 }
-pre.clogem-code.ln-w3 .line::before { width: 3ch; }
-pre.clogem-code.ln-w4 .line::before { width: 4ch; }
-pre.clogem-code.ln-w5 .line::before { width: 5ch; }
-pre.clogem-code.ln-w6 .line::before { width: 6ch; }
+pre.clogem-code.is-wrap > code {
+  grid-template-columns: minmax(0, 1fr); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+pre.clogem-code.is-wrap.line-numbers .line {
+  padding-inline-start: calc(var(--lnW, 2ch) + 1.25ch);
+  text-indent: calc(-1 * (var(--lnW, 2ch) + 1.25ch));
+}
+pre.clogem-code.is-wrap.line-numbers .line::before { text-indent: 0; }
 .clogem-copy {
   position: absolute; top: 0.25rem; right: 0.35rem;
   display: inline-flex; align-items: center; justify-content: center;
@@ -441,6 +458,13 @@ blockquote {
   margin: 1rem 0; padding: 0.1rem 1rem; border-left: 3px solid var(--borderColor);
   color: var(--textColorSubtle);
 }
+
+.clogem-content mark, mark.clogem-mark {
+  background: var(--markBg); color: var(--markColor);
+  padding: 0.08em 0.25em; border-radius: 3px;
+}
+.clogem-content mark a, mark.clogem-mark a { color: inherit; }
+.clogem-content--indent > p:not(:has(> img:only-child)) { text-indent: 2em; }
 
 .clogem-list { list-style: none; padding: 0; }
 .clogem-list li { padding: 0.3rem 0; border-bottom: 1px solid var(--borderColor);
@@ -747,6 +771,8 @@ img { max-width: 100%; height: auto; }
 .custom-block.warning { border-color: #e7c000; }
 .custom-block.danger { border-color: #cc0000; }
 .custom-block.note { border-color: #4a90e2; }
+.custom-block.important { border-color: #8250df; }
+.custom-block.caution { border-color: #cf222e; }
 .custom-block.details > summary { cursor: pointer; font-weight: 600; }
 .custom-block.theorem { border-left-width: 1px; border: 1px solid var(--borderColor); }
 .card-list, .card-img-list { display: grid; gap: 1rem; margin: 1rem 0; }
@@ -866,6 +892,8 @@ html.theme-mode-dark {
     --errorBg: #fef2f2;
     --errorBorder: #fecaca;
     --errorText: #b91c1c;
+    --markBg: #fff3a3;
+    --markColor: #1f2328;
     color-scheme: light;
   }
   .clogem-navbar, .clogem-sidebar, .clogem-toc, .clogem-rail, .clogem-article-langs,

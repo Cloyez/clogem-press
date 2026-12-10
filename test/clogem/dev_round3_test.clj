@@ -8,6 +8,7 @@
   Each test names the item it pins down; each failed before its fix."
   (:require [babashka.cli :as bcli]
             [babashka.fs :as fs]
+            [babashka.process]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clogem.cli :as cli]
@@ -17,7 +18,8 @@
             [clogem.fake-tools :as fake]
             [clogem.highlight :as highlight]
             [clogem.search :as search]
-            [clogem.tools :as tools]))
+            [clogem.tools :as tools]
+            [clogem.util]))
 
 ;; ---------------------------------------------------------------------------
 ;; Fixtures
@@ -349,7 +351,7 @@
         (let [subs (for [i (range 14)] (fs/path dir "content" (format "%02d.Sub" (+ 10 i))))]
           (doseq [d subs] (fs/create-dirs (fs/path d "inner")))
           (pod-dev dir {}
-                   (fn [{:keys [regs event! regs-of builds]}]
+                   (fn [{:keys [regs event! regs-of]}]
                      (let [n0 (count @regs)]
                        (doseq [d subs] (event! d :chmod) (event! (fs/path d "inner") :chmod))
                        (Thread/sleep 400)

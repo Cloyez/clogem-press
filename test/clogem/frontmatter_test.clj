@@ -11,7 +11,6 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clogem.cli :as cli]
-            [clogem.config :as config]
             [clogem.diag :as diag]
             [clogem.frontmatter :as fm]))
 

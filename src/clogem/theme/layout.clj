@@ -20,6 +20,7 @@
             [clogem.highlight :as highlight]
             [clogem.i18n :as i18n]
             [clogem.markdown :as markdown]
+            [clogem.math :as math]
             [clogem.model :as model]
             [clogem.search :as search]
             [clogem.seo :as seo]
@@ -903,6 +904,58 @@
                            :icons  {:copy (icons/href ctx :copy) :check (icons/href ctx :check)}}))]
      [:script {:src (asset-href ctx "js/code.js") :defer true}])))
 
+(defn math-page?
+  "Does this rendered page require KaTeX stylesheets and runtime? True only
+  when `:markdown :math :provider` is `:katex` AND either `:has-math?` was set
+  from the article/group AST or the non-article `body` hiccup contains math."
+  [{:keys [cfg] :as ctx} body]
+  (boolean
+   (and (math/enabled? cfg)
+        (if (contains? ctx :has-math?)
+          (:has-math? ctx)
+          (math/hiccup-has-math? body)))))
+
+(defn math-css-head
+  "KaTeX vendor stylesheet and theme math rules, emitted only on pages with math."
+  [ctx math?]
+  (when math?
+    (list
+     [:link {:rel "stylesheet" :href (asset-href ctx math/katex-css)}]
+     [:link {:rel "stylesheet" :href (asset-href ctx math/math-css)}])))
+
+(defn math-js-head
+  "Inline JSON math config (`#clogem-math-data`), deferred KaTeX runtime, and
+  `js/math.js`, emitted only on pages with math."
+  [{:keys [cfg] :as ctx} math?]
+  (when math?
+    (list
+     [:script {:type "application/json" :id "clogem-math-data"}
+      (h/raw (script-json (math/client-config cfg)))]
+     [:script {:src (asset-href ctx math/katex-js) :defer true}]
+     [:script {:src (asset-href ctx math/math-js) :defer true}])))
+
+(defn- apply-content-indent
+  "When `:markdown :indent-first-line` is true, ensure every `.clogem-content`
+  container in `body` carries `.clogem-content--indent`."
+  [cfg body]
+  (if-not (true? (get-in cfg [:markdown :indent-first-line]))
+    body
+    (letfn [(walk-h [x]
+              (cond
+                (vector? x)
+                (let [tag (first x)
+                      tag' (if (and (keyword? tag)
+                                    (= "div.clogem-content" (name tag)))
+                             :div.clogem-content.clogem-content--indent
+                             tag)]
+                  (into [tag'] (map walk-h (rest x))))
+
+                (sequential? x)
+                (map walk-h x)
+
+                :else x))]
+      (map walk-h body))))
+
 (defn lang-data
   "What js/lang.js (the banner) and the `:redirect` head script need, or nil
   when the page can show neither (D-P3-14). Only on a page served at its BARE
@@ -1296,7 +1349,9 @@
   `<html lang>` is the page's own language — which Pagefind reads to pick an
   index, so it is not decoration (§6.4 rule 2)."
   [{:keys [cfg lang title] :as ctx} & body]
-  (let [loc (config/locale cfg lang)]
+  (let [loc   (config/locale cfg lang)
+        math? (math-page? ctx body)
+        body  (apply-content-indent cfg body)]
     ;; D-P4-2: the mode and style classes live on <html>, where the head
     ;; script can set them before <body> exists; data-default-mode is what
     ;; it falls back to. `data-theme` is emitted only when a non-default
@@ -1339,6 +1394,8 @@
       ;; Syntax-highlighting token palette, emitted only when highlighting is enabled
       (when (assets/version cfg assets/highlight-css)
         [:link {:rel "stylesheet" :href (asset-href ctx assets/highlight-css)}])
+      ;; Self-hosted KaTeX + math layout/counter rules, emitted ONLY on pages with math
+      (math-css-head ctx math?)
       ;; Self-hosted Tamil `@font-face` stylesheet; `:system` sites link no font CSS or font bytes
       (when (= :self-hosted (get-in cfg [:theme :fonts :tamil]))
         [:link {:rel "stylesheet" :href (asset-href ctx "fonts/tamil.css")}])
@@ -1385,6 +1442,8 @@
       (when (or (toc? ctx) (and (article-langs? ctx) (right-menu-bar? cfg)))
         [:script {:src (asset-href ctx "js/toc.js") :defer true}])
       (code-head ctx)
+      ;; Self-hosted KaTeX runtime and config JSON, emitted ONLY on pages with math
+      (math-js-head ctx math?)
       ;; Analytics loader last so third-party telemetry never competes with page resources
       (analytics-head ctx)]
      (-> [:body {:class (str "lang-" (name lang)

@@ -55,7 +55,7 @@
   the viewport, each with a close button that js/window.js reveals (without
   JS there is nothing to click, and the window stays). Never on the 404
   page, which no reader navigates away from."
-  [{:keys [cfg] :as ctx}]
+  [ctx]
   (when-not (= :not-found (:page-kind ctx))
     (keep (fn [[side slot]]
             (when-let [body (module ctx slot)]

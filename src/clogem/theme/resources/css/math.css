@@ -1,0 +1,27 @@
+/* Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE). */
+/* clogem-press math layout & equation counter rules — loaded ONLY on pages
+ * containing math when `:markdown :math {:provider :katex}` is enabled. */
+
+.clogem-content,
+.clogem-post-card__excerpt {
+  counter-reset: katexEqnNo mmlEqnNo;
+}
+
+.clogem-math-block {
+  display: block;
+  margin: 1rem 0;
+  padding: 0.25rem 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.clogem-math-block > .katex-display {
+  margin: 0;
+}
+
+.clogem-math-no-num .katex .eqn-num::before,
+.clogem-math-no-num .katex .mml-eqn-num::before {
+  content: none;
+  counter-increment: none;
+}

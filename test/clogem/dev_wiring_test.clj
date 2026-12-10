@@ -14,7 +14,8 @@
             [clogem.diag :as diag]
             [clogem.fake-tools :as fake]
             [clogem.i18n :as i18n]
-            [clogem.search :as search]))
+            [clogem.search :as search]
+            [org.httpkit.server]))
 
 ;; ---------------------------------------------------------------------------
 ;; Fixtures
@@ -109,7 +110,7 @@
                  (on-change [(str (fs/path dir "content" ".#01.t.md")) (str (fs/path dir "content" "x.swp"))])
                  (Thread/sleep 300)
                  (is (= 1 (count @builds)) "temp files are not changes")
-                 (dotimes [i 5]
+                 (dotimes [_ 5]
                    (on-change [(str (fs/path dir "content" "01.Guide" "01.t.md"))]))
                  (is (wait-until #(= 2 (count @builds))))
                  (Thread/sleep 300)
@@ -142,7 +143,7 @@
     (with-site url-site
       (fn [dir _]
         (wired dir {} {}
-               (fn [{:keys [builds polls on-change]}]
+               (fn [{:keys [polls on-change]}]
                  (fs/create-dirs (fs/path dir "notes" "01.Guide"))
                  (spit (fs/file dir "notes" "01.Guide" "01.t.md") article)
                  (spit (fs/file dir "site.edn") (pr-str (assoc url-site :content {:dir "notes" :write-front-matter false})))
@@ -473,7 +474,7 @@
   (with-site url-site
     (fn [dir _]
       (wired dir {} {}
-             (fn [{:keys [handler builds on-change out err]}]
+             (fn [{:keys [handler on-change out]}]
                (is (= 200 (:status (handler {:uri "/pages/t00001/"}))))
                (spit (fs/file dir "site.edn") (pr-str (-> url-site
                                                            (assoc-in [:site :base] "/new/")

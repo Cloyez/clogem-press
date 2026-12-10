@@ -23,6 +23,8 @@
  :container/warning    "எச்சரிக்கை"
  :container/danger     "ஆபத்து"
  :container/note       "குறிப்பு"
+ :container/important  "முக்கியம்"
+ :container/caution    "எச்சரிக்கை"
  :container/details    "விவரங்கள்"
  :comments/title       "கருத்துகள்"
  :index/all            "அனைத்தும்"

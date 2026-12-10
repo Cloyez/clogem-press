@@ -10,6 +10,7 @@
   (:require [babashka.fs :as fs]
             [babashka.process :as bp]
             [cheshire.core :as json]
+            [clojure.edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clogem.assets :as assets]

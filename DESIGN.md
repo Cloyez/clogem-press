@@ -74,16 +74,24 @@ against `clogem-press/bb.edn` while keeping the content directory as `user.dir`.
     ledger & tombstones, and `doctor` structural checks.
   - `i18n.clj` — theme + site `i18n/<lang>.edn` deep-merge, fallback chain, `{{var}}` interpolation,
     and `:lang/names` dual-label formatting.
-  - `markdown.clj` & `highlight.clj` — container pre-pass (`::: tip`, `cardList`, `cardImgList`),
-    `nextjournal.markdown` AST transforms (`[[wikilinks]]`, raw HTML passthrough, heading slug
-    whitespace repair, `$withBase` & same-language permalink link rewriting), and Chroma worker pool.
+  - `markdown.clj`, `math.clj` & `highlight.clj` — container pre-pass (`::: tip`, `cardList`,
+    `cardImgList`, plus plugin `:containers`), configurable `:markdown` typography & syntax
+    extensions (autolinks, GitHub `> [!NOTE]`…`[!CAUTION]` alerts, `H~2~O` / `X^2^` / `==mark==`,
+    smart punctuation, `:breaks`, `:indent-first-line`), built-in self-hosted KaTeX math
+    (`:markdown :math`), `nextjournal.markdown` AST transforms (`[[wikilinks]]`, raw HTML
+    passthrough, heading slug whitespace repair, `$withBase` & same-language permalink link
+    rewriting), and Chroma worker pool (`:wrap-lines`, `:default-lang`).
+  - `plugins.clj` — Plugin API v1 runtime (`:ns` classpath & zero-deps local `:path` discovery,
+    `:opts` validation, per-page `*page-collector*`, `:containers` / `:code-fences` /
+    `:ast-renderers` / `:page-transform` dispatch, isolated `<out>/clogem/plugins/<slug>/`
+    multi-file/WASM/font bundling, and SHA-256 cached downloads).
   - `render.clj`, `assets.clj`, `pages.clj`, `theme_ops.clj` & `theme/*.clj` — `{uri -> hiccup-fn}`
     page-map assembly, parallel in-memory rendering, `?v=<sha256-8>` asset fingerprinting, `overrides/`
     ejection/shadowing, `:static-dir` & `:static-pages` mounting, and atomic file export.
   - `seo.clj`, `feed.clj` & `indexnow.clj` — canonical/`hreflang`/`og:locale` tags, per-language
     Atom feeds, `sitemap.xml`, `robots.txt`, and IndexNow batch submission.
-  - `tools.clj` & `search.clj` — SHA-256-verified binary downloader/cache (`pagefind`, `chroma`,
-    `fswatcher`) and staged Pagefind indexing.
+  - `tools.clj` & `search.clj` — SHA-256-verified binary/bundle downloader & cache (`pagefind`,
+    `chroma`, `fswatcher`, `katex`) and staged Pagefind indexing.
   - `dev.clj`, `showcase.clj`, `scaffold.clj`, `migrate.clj`, `publish.clj`, `gitlog.clj`, `diag.clj`,
     `sprite.clj` & `util.clj` — live-reload server, multi-site previewer, `bb new`/`edit-fm`, vdoing
     importer, `bb release`, single-pass git last-updated dates, diagnostics, and custom SVG sprite builder.
@@ -554,7 +562,10 @@ card. Mounted pages participate identically across `bb dev` (live-watched & serv
   properties generated from `:style` (`"github"`, light & print) and `:dark-style` (`"github-dark"`,
   dark & read modes, verified ≥ 4.5:1 on `--codeBg`). Line numbers (`:line-numbers true`, per-fence
   `:no-line-numbers` / `{1,3-5}` line highlights) use CSS counters so they are never copied or
-  indexed; `js/code.js` attaches copy buttons when `navigator.clipboard` is available.
+  indexed; `:wrap-lines true` soft-wraps long code lines cleanly alongside CSS-counter numbers, and
+  optional `:default-lang` supplies a fallback Chroma lexer for bare ```` ``` ```` fences (while
+  fences claimed by `:plugins` `:code-fences` bypass Chroma altogether). `js/code.js` attaches copy
+  buttons when `navigator.clipboard` is available.
 
 ### 6.3 giscus Shared-Identity Comments
 
@@ -614,6 +625,44 @@ card. Mounted pages participate identically across `bb dev` (live-watched & serv
   [`docs/configuration-and-security.md`](docs/configuration-and-security.md) for the full directive
   matrix and 4-key `localStorage` inventory (`clogem-mode`, `clogem-lang`, `clogem-banner-dismissed`,
   `clogem-search-all`).
+
+### 6.6 Markdown Typography, Self-Hosted KaTeX Math & Plugin API v1
+
+- **Configurable `:markdown` typography (`src/clogem/markdown.clj`):** Preserves 100% CommonMark +
+  GFM backward compatibility by default (`:autolinks true`, `:github-alerts true` rendering localized
+  `> [!NOTE]`, `> [!TIP]`, `> [!IMPORTANT]`, `> [!WARNING]`, and `> [!CAUTION]` callouts) while
+  providing opt-in `:subscript` (`H~2~O`, safe alongside `~~strikethrough~~`, code, and math),
+  `:superscript` (`X^2^`), `:highlight` (`==mark==`), `:smart-punctuation` (`true` or
+  `{:quotes :english|:guillemets|:german|:none, :dashes boolean}`, skipping code, HTML, and math),
+  `:breaks` (`<br>` on softbreaks), and `:indent-first-line` (`2em` on top-level `.clogem-content > p`).
+- **Built-in self-hosted KaTeX (`:markdown :math`, `src/clogem/math.clj`):** Under
+  `:provider :katex` (default `:none`), `clogem-press` fetches and SHA-256-verifies the prebuilt
+  KaTeX release bundle (`:tools :katex`, `katex.min.js` + `katex.min.css` + `fonts/*.woff2`) into
+  the shared tools cache and copies fingerprinted assets to `<out>/clogem/vendor/katex/` **only**
+  when at least one rendered page contains math — emitting **0 bytes** on non-math pages and non-math
+  sites. Supports `:inline` (`$...$`), `:latex-delimiters` (`\(...\)` / `\[...\]`), `:code-block`
+  (```` ```math ````), `:equation-numbering` (`:none` | `:ams` | `:all`), custom `:macros`, and
+  `:physics-macros` (`\dv`, `\pdv`, `\bra`, `\ket`, `\abs`, `\norm`, …), re-rendering automatically
+  on `.clogem-article-langs` in-place variant swaps.
+- **Data-driven Plugin API v1 (`src/clogem/plugins.clj` & [`docs/plugin-api.md`](docs/plugin-api.md)):**
+  Core `clogem-press` retains `:deps {}`; sites declare `:plugins` entries loaded either by `:ns`
+  (via a site `bb.edn` Git dependency or `:deps/root` slice) or by zero-deps local `:path`
+  (directory or `.clj` file, with automatic `src/` + `resources/` classpath wiring). Plugins expose
+  data-driven `:containers`, `:code-fences`, `:ast-renderers`, and `:page-transform` hooks collected
+  per rendered page via `*page-collector*`. Assets materialize through 5 safe descriptor forms
+  (`:content`, `:resource`, `:source`, `:dir-source`, `:resource-dir`) and verified build-time
+  download helpers (`ensure-cached-file!`, `ensure-cached-archive!`) into isolated, fingerprinted
+  namespaces under `<out>/clogem/plugins/<slug>/` (with relative CSS `url(...)` fingerprint rewriting
+  for WASM/font bundles and zero direct writes to `dist/`).
+- **Official `cloyez/clogem-press-plugins` suite (`plugins/`):**
+  - **`tabs` (`clogem-plugin.tabs`):** WAI-ARIA `::: tabs` panels (`@tab` / `@tab:active`), nested
+    Markdown/code/diagrams, `:underline` & `:pills` styles, optional cross-tab sync, and stacked
+    no-JS fallback.
+  - **`diagrams` (`clogem-plugin.diagrams`):** Self-hosted Mermaid v11 (`11.4.1`, SHA-256 cached at
+    build time) claiming `mermaid`, `flowchart`, and `sequence` fences with per-fence theme overrides
+    and live dark/light mode re-rendering.
+  - **`zoom` (`clogem-plugin.zoom`):** Click-to-zoom lightbox on content images via bundled
+    `medium-zoom@1.1.0`, using `:page-transform` so pages without matching content images load 0 bytes.
 
 ---
 
@@ -721,25 +770,29 @@ implemented and verified in CI:
 | **Phase 2** (`0.1.0` / `0.1.1`) | Core `vdoing` parity | Collapsible sidebar trees, `/categories/`, `/tags/`, `/archives/`, paginated blog home, `Catalogue` pages, `@pages/`, scroll-spy TOC, 8 containers + `cardList`/`cardImgList`. |
 | **Phase 3** (`0.2.0`) | Internationalization & SEO | Multilingual UI strings, canonical/`hreflang`/`og:locale`, Atom feeds, `sitemap.xml`, Pagefind per-language WASM search, Tamil font subset, shared-permalink giscus threads. |
 | **Phase 4** (`0.3.0`) | Theme polish & 100% key audit | 4 WCAG-AA colour modes, Chroma highlighting, resilient `bb dev`, `:card`/`:line` styles, responsive 1-row navbar & mobile drawer, blogger identity, `htmlModules`, edit & commit-history links (`:edit-link` / `:history-link`, `editLink` / `historyLink`), last-updated, analytics, `:static-dir`, cross-language search, Clogem Support page. |
-| **Phase 5 & Extensions** | Authoring ops, 10 locales & static mounts | `bb new`, `bb edit-fm`, `bb migrate`, `bb theme`, `bb indexnow`, `bb release`, `bb showcase`, Windows parity, dogfooded `doc/` site, 10 UI locales + `langs.edn` subsetting, decoupled `.clogem-article-langs`, and `:static-pages` (`cv~/` & `#/`). |
+| **Phase 5 & Extensions** | Authoring ops, 10 locales & static mounts | `bb new`, `bb edit-fm`, `bb migrate`, `bb theme`, `bb indexnow`, `bb release`, `bb showcase`, Windows parity, dogfooded `doc/` site, 10 UI locales + `langs.edn` subsetting, decoupled `.clogem-article-langs`, 7 theme presets + `:custom-themes`, and `:static-pages` (`cv~/` & `#/`). |
+| **Markdown, Math & Plugin API v1** | Rich typography, KaTeX & official plugins | Configurable `:markdown` extensions (GitHub alerts, sub/sup/mark, smart punctuation, `:breaks`, `:indent-first-line`), `:highlight` `:wrap-lines`/`:default-lang`, built-in zero-CDN self-hosted KaTeX math (`:markdown :math`), `clogem.plugins` (`Plugin API v1`, [`docs/plugin-api.md`](docs/plugin-api.md)), and official `cloyez/clogem-press-plugins` (`plugins/tabs`, `plugins/diagrams` Mermaid/flowchart/sequence rendering, and `plugins/zoom` image zoom). |
 
 **`vuepress-theme-vdoing` 1.12.9 Coverage Contract (asserted in CI by `test/clogem/release_test.clj`):**
 Every key of vdoing's `themeConfig` and every front-matter key vdoing reads is implemented, deferred
 (below), or removed (below); `bb doctor` names every deferred, implicit, or removed key a site sets.
+Built-in `:markdown :math` delivers self-hosted KaTeX, while official Plugin API v1 modules deliver
+`::: tabs` containers (`clogem-plugin.tabs`), Mermaid / flowchart / sequence diagrams
+(`clogem-plugin.diagrams`), and article image zoom (`clogem-plugin.zoom`) with zero core bloat.
 
 - **Removed, not deferred:** `displayAllHeaders`, `sidebarHoverTriggerOpen`, `searchMaxSuggestions`,
   custom `sidebar` arrays and `sidebar: 'auto'` — the sidebar is always generated from the directory
   tree, and search is Pagefind's — and a nav item's `target` and `rel`, which VuePress's types
   declare but vdoing never reads (clogem-press's nav links open in the same tab). A site that sets
   one gets a warning naming it.
-- **Deliberately deferred** (post-v1): image zoom, MathJax/KaTeX, flowchart rendering, `tabs` /
-  `demo-block` containers, `algolia` (Algolia DocSearch provider), incremental production builds, JVM
-  execution mode, localized *assets* (mkdocs-static-i18n's `image.fr.png` trick), machine-translation
-  tooling, translation-staleness tracking (comparing variant mtimes to flag drift), full RTL layout
-  polish (the `:dir` locale key is present and wired, exercised primarily on `:ltr` built-ins), Jawi
-  script for Malay, comment providers other than giscus, and the front-matter keys `navbar: false`
-  and `search: false`, together with vdoing's site-wide `navbar` switch beside the first. `bb doctor`
-  and `bb migrate` report any of these found in an imported site.
+- **Deliberately deferred** (post-v1): `demo-block` containers, `algolia` (Algolia DocSearch
+  provider), incremental production builds, JVM execution mode, localized *assets*
+  (mkdocs-static-i18n's `image.fr.png` trick), machine-translation tooling, translation-staleness
+  tracking (comparing variant mtimes to flag drift), full RTL layout polish (the `:dir` locale key is
+  present and wired, exercised primarily on `:ltr` built-ins), Jawi script for Malay, comment
+  providers other than giscus, and the front-matter keys `navbar: false` and `search: false`,
+  together with vdoing's site-wide `navbar` switch beside the first. `bb doctor` and `bb migrate`
+  report any of these found in an imported site.
 
 ---
 
@@ -756,7 +809,7 @@ Active architectural contracts governing the codebase (full historical context a
 | **D-4** | Execution runtime | Babashka-native (`bb >= 1.13.219`) across Linux, macOS, and Windows. |
 | **D-5** | Multilingual identity & locales | Identity = shared permalink; 10 built-in UI locales configurable via `langs.edn` / `:langs :enabled`; decoupled Site UI vs. Article Content (`.clogem-article-langs`) switching. |
 | **D-6** | External services & privacy | Zero third-party CDNs; vendored SVG sprite; giscus comments (`data-mapping="specific"`); China-specific Baidu/iconfont plugins replaced by `sitemap.xml`, `bb indexnow`, and host-guarded `:analytics`. |
-| **D-7 / D-P3-8** | Binary tools | `pagefind_extended` 1.5.2, `chroma` 2.27.0, and `fswatcher` 0.0.7 fetched on demand, SHA-256-verified on every run, and cached outside the site under `$XDG_CACHE_HOME/clogem-press/tools/`. |
+| **D-7 / D-P3-8** | Binary & bundle tools | `pagefind_extended` 1.5.2, `chroma` 2.27.0, `fswatcher` 0.0.7, and `katex` 0.16.21 fetched on demand, SHA-256-verified on every run, and cached outside the site under `$XDG_CACHE_HOME/clogem-press/tools/`. |
 | **D-8** | Repo split & Pages deploy | Generator and content live in separate repos; content deploys via GitHub Actions `upload-pages-artifact` + `deploy-pages` (or `bb release` locally) with zero committed HTML. |
 | **D-9** | CI front-matter normalization | `publish.yml` runs `bb fm-fix` and commits back with `GITHUB_TOKEN` under three independent loop guards (`GITHUB_TOKEN` contract, `[clogem-normalize]` filter, surgical idempotence). |
 | **D-10** | Primary-variant URLs | `:i18n {:prefix-default? false}` serves each article's highest-priority available variant at `/pages/<id>/` and others at `/<lang>/pages/<id>/` (`true` emits redirect stubs at bare URLs). |
@@ -765,6 +818,7 @@ Active architectural contracts governing the codebase (full historical context a
 | **D-13 / D-P4-14** | Analytics & IndexNow | Both off by default (`:none` / `:enabled false`); `js/analytics.js` enforces production-host matching, DNT/GPC, and optional GA4 `:consent-default :denied`. |
 | **D-14** | Generator version pinning | Workflow `ref:` is the single authoritative pin; `site.edn` `:generator :min-version` asserts a hard semver compatibility floor. |
 | **D-15** | Retired permalinks | `permalinks.edn` `:tombstones` emit `noindex` `<meta http-equiv="refresh">` redirect stubs so retired `/pages/…/` URLs keep resolving. |
+| **D-16** | Plugin API v1 | Core stays `:deps {}`; plugins load via site `bb.edn` `:ns` (Git / `:deps/root`) or zero-deps local `:path`, emitting per-page self-hosted assets isolated under `<out>/clogem/plugins/<slug>/`. |
 | **D-P4-2..9** | Accessibility & CSP | Mode/style classes on `<html>`, WCAG-AA contrast (≥ 4.5:1 text, ≥ 3:1 focus rings), `?v=<sha256-8>` asset hashes, and one hash-pinned inline `mode-script`. |
 | **D-P4-11..12** | Atomic builds & resilient `bb dev` | Two-pass error gating, parallel in-memory render before atomic disk write, probed `fswatcher` with automatic polling fallback, and 8-generation staged Pagefind swaps. |
 | **D-P4-17** | Cross-language search | Opt-in `:search {:cross-language true}` lazily merges secondary language indexes at query time (`indexWeight: 0.001`) with a language filter dropdown. |
@@ -789,16 +843,18 @@ Babashka binary:
 
 ### 10.2 Pinned Standalone Binaries & Cache Verification
 
-External binaries are optional (`--no-search`, `--no-highlight`, `--poll`), pinned by version and
-per-platform SHA-256 in `src/clogem/tools.clj` (overridable under `:tools` in `site.edn` or via
-`CLOGEM_PAGEFIND`, `CLOGEM_CHROMA`, `CLOGEM_FSWATCHER`, `CLOGEM_TOOLS_DIR`), and re-verified against
-their recorded SHA-256 stamp on every invocation:
+External binaries and prebuilt asset bundles are optional (`--no-search`, `--no-highlight`, `--poll`,
+`:markdown {:math {:provider :none}}`), pinned by version and SHA-256 in `src/clogem/tools.clj`
+(overridable under `:tools` in `site.edn` or via `CLOGEM_PAGEFIND`, `CLOGEM_CHROMA`,
+`CLOGEM_FSWATCHER`, `CLOGEM_KATEX`, `CLOGEM_TOOLS_DIR`), and re-verified against their recorded
+SHA-256 stamp on every invocation:
 
 | Tool | Pinned Version | Licence | Platforms Bundled | Invocation Seam |
 | --- | --- | --- | --- | --- |
 | **Pagefind (`pagefind_extended`)** | `1.5.2` | MIT | 6 (`{x86_64,aarch64}` × `{linux-musl,apple-darwin,pc-windows-msvc}`) | Post-build / background staged HTML indexer (`src/clogem/search.clj`) |
 | **Chroma** | `2.27.0` | MIT | 8 (`{linux,darwin,windows}-{amd64,arm64}`, `{linux,windows}-386`) | Render-time code lexer pool (`src/clogem/highlight.clj`) |
 | **`org.babashka/fswatcher` pod** | `0.0.7` | MIT | 5 (`{linux,macos}-{amd64,aarch64}`, `windows-amd64`; automatic `--poll` elsewhere) | Probed `bb dev` file watcher (`src/clogem/dev.clj`) |
+| **KaTeX prebuilt bundle** | `0.16.21` | MIT | Platform-independent (`katex.tar.gz`: `katex.min.js`, `katex.min.css`, `fonts/*.woff2`) | Per-page self-hosted math (`src/clogem/math.clj`) |
 
 ### 10.3 Client Asset & Performance Budgets
 

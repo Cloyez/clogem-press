@@ -43,6 +43,7 @@
             [hiccup2.core :as h]
             [clogem.diag :as diag]
             [clogem.i18n :as i18n]
+            [clogem.plugins :as plugins]
             [clogem.util :as u]))
 
 ;; ---------------------------------------------------------------------------
@@ -199,6 +200,61 @@
                         [:p (str nm ": invalid YAML — " (str/replace msg #"\s+" " "))]])))))))
 
 ;; ---------------------------------------------------------------------------
+;; Plugin container body scanning & nested Markdown rendering
+
+(defn- find-plugin-close
+  "Find the closing `:::` line index for a plugin container opened with
+  `outer-markers` colons starting at `start-idx`, respecting fenced code blocks
+  and nested known/plugin `:::` containers."
+  [lines start-idx n outer-markers cfg]
+  (loop [j start-idx inner-code nil inner-stack []]
+    (when (< j n)
+      (let [l (nth lines j)]
+        (cond
+          inner-code
+          (recur (inc j) (if (code-close? l inner-code) nil inner-code) inner-stack)
+
+          (re-matches code-open-re l)
+          (let [[_ _ f] (re-matches code-open-re l)]
+            (recur (inc j) {:char (first f) :len (count f)} inner-stack))
+
+          (re-matches close-re l)
+          (let [[_ _ m] (re-matches close-re l)
+                mc      (count m)]
+            (cond
+              (and (seq inner-stack)
+                   (>= mc (peek inner-stack))
+                   (not (and (< (peek inner-stack) outer-markers)
+                             (>= mc outer-markers))))
+              (recur (inc j) nil (pop inner-stack))
+
+              (>= mc outer-markers)
+              j
+
+              :else
+              (recur (inc j) nil inner-stack)))
+
+          (re-matches open-re l)
+          (let [[_ _ m inner-nm _] (re-matches open-re l)
+                inner-lc           (u/lower inner-nm)]
+            (if (or (known-containers inner-lc) (plugins/container? cfg inner-lc))
+              (recur (inc j) nil (conj inner-stack (count m)))
+              (recur (inc j) nil inner-stack)))
+
+          :else
+          (recur (inc j) nil inner-stack))))))
+
+(defn- render-nested-markdown
+  "Render nested Markdown `md-str` to an HTML string without resetting
+  `plugins/*page-collector*`, so code fences, nested containers, images, and
+  math inside a container panel register on the enclosing page."
+  [md-str ctx]
+  (if-let [render-fn (or (resolve 'clogem.markdown/render)
+                         (requiring-resolve 'clogem.markdown/render))]
+    (str (h/html (render-fn (str md-str) ctx)))
+    (str md-str)))
+
+;; ---------------------------------------------------------------------------
 ;; The pre-pass
 
 (defn expand
@@ -242,12 +298,9 @@
             ;; a container opens
             (re-matches open-re line)
             (let [[_ indent markers nm arg] (re-matches open-re line)
-                  lc (u/lower nm)]
+                  lc  (u/lower nm)
+                  cfg (:cfg ctx)]
               (cond
-                (not (known-containers lc))
-                (do (diag/warn! path (str "unknown container `" nm "`; leaving it as text."))
-                    (recur (inc i) nil stack (conj! out line)))
-
                 (#{"cardlist" "cardimglist"} lc)
                 ;; consume the body up to the matching closer
                 (let [want (count markers)
@@ -265,14 +318,38 @@
                              (conj! (str/join eol (map #(str indent %) (str/split-lines html))))
                              (conj! ""))))
 
-                :else
+                (known-containers lc)
                 (let [title (if-let [t (u/blank->nil (str arg))]
                               (u/html-escape t)
                               (when-let [k (titled-containers lc)] (default-title ctx k)))]
                   (recur (inc i) nil
                          (conj stack {:name lc :indent indent :markers (count markers)})
                          (-> (reduce conj! out (map #(str indent %) (opener-html lc title)))
-                             (conj! ""))))))
+                             (conj! ""))))
+
+                (plugins/container? cfg lc)
+                (let [j    (find-plugin-close lines (inc i) n (count markers) cfg)
+                      body (subvec lines (inc i) (or j n))
+                      html (plugins/dispatch-container
+                            cfg cfg
+                            {:name            nm
+                             :args            arg
+                             :body            (str/join eol body)
+                             :indent          indent
+                             :ctx             ctx
+                             :render-markdown #(render-nested-markdown % ctx)})]
+                  (when-not j
+                    (diag/warn! path (str "unclosed container `" nm "` at end of file; closing it.")))
+                  (recur (if j (inc j) n) nil stack
+                         (if (str/blank? html)
+                           out
+                           (-> out (conj! "")
+                               (conj! (str/join eol (map #(str indent %) (str/split-lines html))))
+                               (conj! "")))))
+
+                :else
+                (do (diag/warn! path (str "unknown container `" nm "`; leaving it as text."))
+                    (recur (inc i) nil stack (conj! out line)))))
 
             :else
             (recur (inc i) nil stack (conj! out line))))))))

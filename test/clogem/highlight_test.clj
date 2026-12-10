@@ -27,6 +27,7 @@
             [clogem.highlight :as hl]
             [clogem.markdown :as markdown]
             [clogem.render]
+            [clogem.theme.layout]
             [clogem.tools :as tools]
             [org.httpkit.server]))
 
@@ -857,7 +858,8 @@
 ;; Config
 
 (deftest highlight-config-is-validated-as-warnings
-  (is (= {:provider :chroma :line-numbers true :copy-button true :style "github" :dark-style "github-dark"}
+  (is (= {:provider :chroma :line-numbers true :copy-button true :style "github" :dark-style "github-dark"
+          :wrap-lines false :default-lang nil}
          config/highlight-defaults)
       "on by default (the test runner turns the default off for other fixtures)")
   (doseq [[edn re path expected]

@@ -27,6 +27,7 @@
             [clojure.string :as str]
             [clogem.config :as config]
             [clogem.highlight :as highlight]
+            [clogem.math :as math]
             [clogem.sprite :as sprite]
             [clogem.static-pages :as static-pages]
             [clogem.theme-ops :as theme-ops]
@@ -119,6 +120,8 @@
     "js/static-pages.js"   (not (static-pages/hash-entries? cfg))
     "css/themes.css"       (not (themes/themes-css? cfg))
     "js/themes.js"         (not (themes/switcher? cfg))
+    "css/math.css"         (nil? (:clogem/math cfg))
+    "js/math.js"           (nil? (:clogem/math cfg))
     false))
 
 (def custom-css
@@ -169,7 +172,12 @@
             (assoc highlight-css
                    (rewrite-css-bytes (override-or cfg highlight-css
                                                    #(highlight/stylesheet (:clogem/highlight cfg)))
-                                      highlight-css v-of)))
+                                      highlight-css v-of))
+
+            (get-in cfg [:clogem/math :files math/katex-css])
+            (assoc math/katex-css
+                   (rewrite-css-bytes (get-in cfg [:clogem/math :files math/katex-css])
+                                      math/katex-css v-of)))
           (themes/custom-css-files cfg)))
 
 (defn files
@@ -192,13 +200,18 @@
                           :let [rel (unix-rel (fs/relativize root p))]
                           :when (not (skip? cfg rel))]
                       [rel p]))
-          ;; non-CSS files first (including `icons.svg`): a stylesheet's url()s name them
-          plain (assoc (into (sorted-map)
-                             (for [[rel p] raw :when (not (str/ends-with? rel ".css"))]
-                               [rel (override-or cfg rel #(raw-bytes p))]))
-                       "icons.svg"
-                       (override-or cfg "icons.svg"
-                                    #(.getBytes ^String (sprite/sprite (sprite/brands-in-use cfg)) "UTF-8")))
+          math-plain (for [[rel bs] (get-in cfg [:clogem/math :files])
+                           :when (not (str/ends-with? rel ".css"))]
+                       [rel bs])
+          ;; non-CSS files first (including `icons.svg` and KaTeX .woff2/.js):
+          ;; a stylesheet's url()s name them
+          plain (-> (into (sorted-map)
+                          (for [[rel p] raw :when (not (str/ends-with? rel ".css"))]
+                            [rel (override-or cfg rel #(raw-bytes p))]))
+                    (into math-plain)
+                    (assoc "icons.svg"
+                           (override-or cfg "icons.svg"
+                                        #(.getBytes ^String (sprite/sprite (sprite/brands-in-use cfg)) "UTF-8"))))
           v-of  (fn [rel] (some-> (get plain rel) fingerprint))]
       (-> plain
           (into (for [[rel p] raw :when (str/ends-with? rel ".css")]

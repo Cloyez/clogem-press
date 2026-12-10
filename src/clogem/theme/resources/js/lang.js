@@ -208,6 +208,88 @@
     }
   }
 
+  function stripAssetVer(u) {
+    return pathOf(u || "").replace(/\?.*$/, "");
+  }
+
+  function adoptVariantHeadAssets(doc, done) {
+    if (!doc || !doc.head || !document.head) {
+      done();
+      return;
+    }
+    var assetPathRe = /\/clogem\/(?:plugins|vendor|css|js)\//;
+    var skipJsRe = /\/clogem\/js\/(?:lang|analytics)\.js(?:\?|$)/;
+
+    var seenStyles = {};
+    var curLinks = document.head.querySelectorAll('link[rel="stylesheet"][href]');
+    var customCssLink = null;
+    for (var i = 0; i < curLinks.length; i++) {
+      var ch = curLinks[i].getAttribute("href") || "";
+      seenStyles[stripAssetVer(ch)] = true;
+      if (ch.indexOf("/clogem/overrides/custom.css") !== -1) customCssLink = curLinks[i];
+    }
+    var newLinks = doc.head.querySelectorAll('link[rel="stylesheet"][href]');
+    for (var j = 0; j < newLinks.length; j++) {
+      var nh = newLinks[j].getAttribute("href") || "";
+      var nk = stripAssetVer(nh);
+      if (assetPathRe.test(nh) && !seenStyles[nk]) {
+        seenStyles[nk] = true;
+        var linkEl = document.createElement("link");
+        linkEl.rel = "stylesheet";
+        linkEl.href = nh;
+        document.head.insertBefore(linkEl, customCssLink || null);
+      }
+    }
+
+    var jsonBlocks = doc.head.querySelectorAll('script[type="application/json"][id]');
+    for (var m = 0; m < jsonBlocks.length; m++) {
+      var jid = jsonBlocks[m].getAttribute("id");
+      if (jid && jid !== "clogem-lang-data" && !document.getElementById(jid)) {
+        document.head.appendChild(document.importNode(jsonBlocks[m], true));
+      }
+    }
+
+    var seenScripts = {};
+    var curScripts = document.head.querySelectorAll("script[src]");
+    for (var s = 0; s < curScripts.length; s++) {
+      seenScripts[stripAssetVer(curScripts[s].getAttribute("src") || "")] = true;
+    }
+    var queue = [];
+    var newScripts = doc.head.querySelectorAll("script[src]");
+    for (var r = 0; r < newScripts.length; r++) {
+      var src = newScripts[r].getAttribute("src") || "";
+      var sk = stripAssetVer(src);
+      if (assetPathRe.test(src) && !skipJsRe.test(src) && !seenScripts[sk]) {
+        seenScripts[sk] = true;
+        queue.push({
+          src: src,
+          type: newScripts[r].getAttribute("type")
+        });
+      }
+    }
+
+    if (!queue.length) {
+      done();
+      return;
+    }
+    var idx = 0;
+    function loadNext() {
+      if (idx >= queue.length) {
+        done();
+        return;
+      }
+      var item = queue[idx++];
+      var sc = document.createElement("script");
+      if (item.type) sc.type = item.type;
+      sc.async = false;
+      sc.onload = loadNext;
+      sc.onerror = loadNext;
+      sc.src = item.src;
+      document.head.appendChild(sc);
+    }
+    loadNext();
+  }
+
   function switchArticleLang(targetLang, href, pushHistory) {
     if (!window.fetch || !window.DOMParser) {
       location.assign(href);
@@ -268,8 +350,17 @@
           }
         }
 
-        if (window.clogem && window.clogem.initCode) window.clogem.initCode();
-        if (window.clogem && window.clogem.initToc) window.clogem.initToc();
+        adoptVariantHeadAssets(doc, function () {
+          if (seq !== artSeq) return;
+          if (window.clogem && window.clogem.initCode) window.clogem.initCode();
+          if (window.clogem && window.clogem.initToc) window.clogem.initToc();
+          if (window.clogem && window.clogem.renderMath) window.clogem.renderMath(impArt);
+          if (typeof window.CustomEvent === "function") {
+            document.dispatchEvent(new CustomEvent("clogem:article-lang-change", {
+              detail: { lang: targetLang, article: impArt }
+            }));
+          }
+        });
       })
       .catch(function () {
         if (seq === artSeq) location.assign(href);

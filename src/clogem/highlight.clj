@@ -372,15 +372,58 @@
                       "`chroma --list` prints the styles (DESIGN.md §11.3 item 10).")
           default))))
 
+(defn claimed-fences
+  "Lower-cased fence language names claimed by built-in `:math :code-block`
+  or plugins (`:clogem/claimed-fences`), which Chroma skips."
+  [cfg]
+  (let [base (into #{} (map #(u/lower (name %))) (:clogem/claimed-fences cfg))]
+    (if (and (= :katex (get-in cfg [:markdown :math :provider]))
+             (not (false? (get-in cfg [:markdown :math :code-block] true))))
+      (conj base "math")
+      base)))
+
+(defn- default-lang-of
+  [m]
+  (let [v (or (:default-lang m) (get-in m [:highlight :default-lang]))]
+    (cond
+      (and (keyword? v) (nil? (namespace v))) (not-empty (str/trim (name v)))
+      (string? v) (not-empty (str/trim v))
+      :else nil)))
+
+(defn effective-lang
+  "Effective fence language for a `:code` AST node: explicit `:lang` from
+  `parse-info` when present, else `:highlight :default-lang` for fenced blocks.
+  Returns nil when the raw fence language is claimed (e.g. `\"math\"` or a
+  plugin fence in `:clogem/claimed-fences`)."
+  [session-or-cfg node]
+  (let [raw     (:lang (parse-info (:info node)))
+        claimed (or (:claimed session-or-cfg) (claimed-fences session-or-cfg))]
+    (when-not (and raw (contains? claimed (u/lower raw)))
+      (or raw (when (contains? node :info) (default-lang-of session-or-cfg))))))
+
 (defn has-code?
   "Does any of these parsed documents hold a code block — a `:code` node
-  anywhere in it, inside a blockquote, a list or a container included? Read
-  from the AST, not the source: a nested list indented four spaces is not
-  code, and a fence inside `> ` is (§11.3 item 10: a site without a code
-  block never fetches Chroma)."
-  [asts]
-  (boolean (some #(some (fn [n] (= :code (:type n))) (tree-seq (fn [n] (seq (:content n))) :content %))
-                 asts)))
+  anywhere in it, inside a blockquote, a list or a container included (or a
+  `.clogem-code` block already rendered inside a plugin container's
+  `:html-block`)? Read from the AST, not the source: a nested list indented
+  four spaces is not code, and a fence inside `> ` is (§11.3 item 10: a site
+  without a code block never fetches Chroma)."
+  ([asts] (has-code? nil asts))
+  ([cfg asts]
+   (let [claimed (when cfg (claimed-fences cfg))]
+     (boolean
+      (some (fn [ast]
+              (some (fn [n]
+                      (or (and (= :code (:type n))
+                               (not (and (seq claimed)
+                                         (when-let [l (:lang (parse-info (:info n)))]
+                                           (contains? claimed (u/lower l))))))
+                          (and (= :html-block (:type n))
+                               (str/includes?
+                                (str (or (:text n) (apply str (map :text (:content n)))))
+                                "class=\"clogem-code"))))
+                    (tree-seq (fn [n] (seq (:content n))) :content ast)))
+            asts)))))
 
 (declare render-stylesheet)
 
@@ -409,6 +452,9 @@
              :style (check-style! styles :style (get-in cfg [:highlight :style]))
              :dark-style (check-style! styles :dark-style (get-in cfg [:highlight :dark-style]))
              :line-numbers (not (false? (get-in cfg [:highlight :line-numbers])))
+             :wrap-lines (true? (get-in cfg [:highlight :wrap-lines]))
+             :default-lang (default-lang-of cfg)
+             :claimed (claimed-fences cfg)
              :soft? (soft? cfg)
              :cancelled? u/*cancelled?*
              :pin pin
@@ -561,12 +607,15 @@
 
 (defn warn-unknown!
   "Warn about fence language `lang` once per build when Chroma has no lexer
-  for it. Atomic (`swap-vals!`): of two pages rendering in parallel, exactly
-  one warns. The build's sequential pre-pass (`clogem.render`) calls this
-  for every source in sorted order first, so the file named is the first
-  that uses the language, whatever order the pages render in."
+  for it (and `lang` is not claimed by math or a plugin). Atomic
+  (`swap-vals!`): of two pages rendering in parallel, exactly one warns. The
+  build's sequential pre-pass (`clogem.render`) calls this for every source in
+  sorted order first, so the file named is the first that uses the language,
+  whatever order the pages render in."
   [session path lang]
-  (when (and session lang (nil? (lexer-for session lang)))
+  (when (and session lang
+             (not (contains? (:claimed session) (u/lower (str lang))))
+             (nil? (lexer-for session lang)))
     (let [k (str/lower-case lang)
           [before _] (swap-vals! (:warned session) conj k)]
       (when-not (contains? before k)
@@ -588,7 +637,7 @@
   "[lexer code] for every code node of `ast` Chroma will highlight."
   [session ast]
   (keep (fn [node]
-          (let [lexer (lexer-for session (:lang (parse-info (:info node))))]
+          (let [lexer (lexer-for session (effective-lang session node))]
             (when lexer [lexer (node-text node)])))
         (code-nodes ast)))
 
@@ -605,7 +654,7 @@
   said so once. A CLOGEM_CHROMA or path `build` could not run is the error
   `build` would fail with."
   [cfg sources]
-  (when (and (enabled? cfg) (has-code? (map second sources)))
+  (when (and (enabled? cfg) (has-code? cfg (map second sources)))
     (let [problem (fn [^Throwable e]
                     ;; build's message and build's hint, as build gives them
                     (let [[msg & hints] (str/split (str (ex-message (chroma-failure e))) #"\n\s*hint: ")]
@@ -627,10 +676,13 @@
         (when-let [{:keys [lexers] n :count}
                    (try (listing bin (binary-sha bin))
                         (catch Exception e (problem e)))]
-          (let [s {:lexers lexers :lexer-count n :warned (atom #{}) :version (tools/version tools/chroma cfg)}]
+          (let [s {:lexers lexers :lexer-count n :warned (atom #{})
+                   :version (tools/version tools/chroma cfg)
+                   :default-lang (default-lang-of cfg)
+                   :claimed (claimed-fences cfg)}]
             (doseq [[path ast] sources
                     node (code-nodes ast)]
-              (warn-unknown! s path (:lang (parse-info (:info node)))))))))))
+              (warn-unknown! s path (effective-lang s node)))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Rendering one block (the `:code` renderer of clogem.markdown)
@@ -642,15 +694,20 @@
   `:cfg` carries the build's session (`:clogem/highlight`) and its
   `:from-path` names the source for a warning."
   [ctx node]
-  (let [{:keys [lang hl line-numbers]} (parse-info (:info node))
+  (let [cfg     (:cfg ctx)
+        session (:clogem/highlight cfg)
+        {:keys [hl line-numbers]} (parse-info (:info node))
+        lang    (effective-lang (or session cfg) node)
+        wrap?   (boolean (or (:wrap-lines session) (true? (get-in cfg [:highlight :wrap-lines]))))
         text    (node-text node)
-        session (get-in ctx [:cfg :clogem/highlight])
         lines   (lines-html session lang text)
         lang-cl (when lang (str "language-" lang))]
     (if-not lines
       ;; highlighting off: 0.2.0's markup, with a class that can no longer
       ;; carry `{`, `}` or `:` and the language for the CSS label
-      [:pre (cond-> {:class (str "clogem-code" (when lang (str " " lang-cl)))}
+      [:pre (cond-> {:class (str "clogem-code"
+                                 (when lang (str " " lang-cl))
+                                 (when wrap? " is-wrap"))}
               lang (assoc :data-lang lang))
        [:code (cond-> {} lang (assoc :class lang-cl)) text]]
       (let [_      (warn-unknown! session (:from-path ctx) lang)
@@ -658,7 +715,8 @@
             ln?    (if (some? line-numbers) line-numbers (:line-numbers session))]
         [:pre (cond-> {:class (str "clogem-code chroma"
                                    (when lang (str " " lang-cl))
-                                   (when ln? (str " line-numbers ln-w" (min 6 (digits n)))))}
+                                   (when ln? (str " line-numbers ln-w" (min 6 (digits n))))
+                                   (when wrap? " is-wrap"))}
                 lang (assoc :data-lang lang))
          [:code (cond-> {} lang (assoc :class lang-cl))
           (h/raw html)]]))))

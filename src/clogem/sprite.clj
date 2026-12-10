@@ -179,7 +179,7 @@
   [brands]
   (let [{:keys [ui] :as m} @manifest]
     (concat
-     (for [[k {:keys [source upstream feather]}] (sort-by key ui)]
+     (for [[k {:keys [source feather]}] (sort-by key ui)]
        {:id (name k) :rel (str "ui/" (name k) ".svg") :source source :name k :feather feather})
      (for [b (sort brands)
            :let [{:keys [source]} (or (get-in m [:brands b])

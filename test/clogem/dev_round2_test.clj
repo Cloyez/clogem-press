@@ -14,7 +14,8 @@
             [clogem.dev :as dev]
             [clogem.diag :as diag]
             [clogem.fake-tools :as fake]
-            [clogem.search :as search]))
+            [clogem.search :as search]
+            [org.httpkit.server]))
 
 ;; ---------------------------------------------------------------------------
 ;; Fixtures
@@ -97,7 +98,7 @@
         (let [servers (atom [])
               h (quiet #(dev/start-dev!
                          (assoc (parse #'cli/dev ["--poll" "--no-write"]) :site-dir (str dir))
-                         {:run-server! (fn [handler o] (swap! servers conj handler) (fn [& _] nil))
+                         {:run-server! (fn [handler _o] (swap! servers conj handler) (fn [& _] nil))
                           :poll-watch! (fn [& _] nil)
                           :notify! (fn [_]) :notify-error! (fn [_])}))]
           (try
@@ -205,8 +206,8 @@
               orig-canon   fs/canonicalize]
           (with-redefs [fs/exists?       (fn [p & r] (swap! calls conj (str p)) (apply orig-exists? p r))
                         fs/canonicalize  (fn [p & r] (swap! calls conj (str p)) (apply orig-canon p r))
-                        fs/directory?    (fn [p & r] (swap! calls conj (str p)) false)
-                        fs/regular-file? (fn [p & r] (swap! calls conj (str p)) false)]
+                        fs/directory?    (fn [p & _r] (swap! calls conj (str p)) false)
+                        fs/regular-file? (fn [p & _r] (swap! calls conj (str p)) false)]
             (doseq [u ["/%5C%5Cattacker.example%5Cshare%5Cx" "/a%5Cb" "/C:/Windows/win.ini" "/c%3A%5Cx"
                        "/x%3Astream" "/%00" "/../../etc/passwd" "/a/%2E%2E/%2E%2E/b"]]
               (reset! calls [])
@@ -247,7 +248,7 @@
             (fn [dir _]
               (let [servers (atom [])
                     h (quiet #(dev/start-dev! {:site-dir (str dir) :poll true :no-write true}
-                                              {:run-server! (fn [handler o] (swap! servers conj handler) (fn [& _] nil))
+                                              {:run-server! (fn [handler _o] (swap! servers conj handler) (fn [& _] nil))
                                                :poll-watch! (fn [& _] nil)
                                                :notify! (fn [_]) :notify-error! (fn [_])}))]
                 (try
@@ -539,7 +540,6 @@
         (pod-dev dir {} {}
                  (fn [{:keys [unwatched event! regs-of builds]}]
                    (let [ov  (fs/path dir "overrides")
-                         w0  {:w 1 :path (n ov)}
                          _   (is (= 1 (count (regs-of ov))) "at startup")
                          w0  (some #(when (= (n ov) (:path %)) %) @unwatched)]
                      (is (nil? w0) "nothing unwatched yet")

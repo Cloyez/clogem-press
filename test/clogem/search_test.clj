@@ -7,7 +7,9 @@
   The one exception is `the-real-pagefind-indexes-five-languages`, which
   runs the real binary when `CLOGEM_PAGEFIND` names one — CI always sets it."
   (:require [babashka.fs :as fs]
+            [babashka.process]
             [cheshire.core :as json]
+            [clojure.edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [org.httpkit.server :as hk]
@@ -1119,7 +1121,7 @@
 
 (deftest a-site-that-does-not-ask-for-it-builds-the-same-bytes
   (with-site five-langs {}
-    (fn [dir out]
+    (fn [dir _out]
       (let [bin (fake/fake-pagefind! (fs/path dir "bin"))
             build-with (fn [more sub]
                          (let [o (fs/path dir sub)]

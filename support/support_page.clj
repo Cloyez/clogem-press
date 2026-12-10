@@ -128,7 +128,7 @@
     [(str where ": needs some words")]
     (for [p pieces :let [problem (piece-problem p)] :when problem] (str where ": " problem))))
 
-(defn- block-problems [where [tag & args :as block]]
+(defn- block-problems [where [tag & args]]
   (case tag
     :p     (pieces-problems where args)
     :ul    (if (empty? args) [(str where ": an empty list")]

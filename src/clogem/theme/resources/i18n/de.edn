@@ -22,6 +22,8 @@
  :container/warning    "WARNUNG"
  :container/danger     "GEFAHR"
  :container/note       "HINWEIS"
+ :container/important  "Wichtig"
+ :container/caution    "Vorsicht"
  :container/details    "Details"
  :comments/title       "Kommentare"
  :index/all            "Alle"

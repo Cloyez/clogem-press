@@ -25,6 +25,8 @@
  :container/warning    "AMARAN"
  :container/danger     "BAHAYA"
  :container/note       "NOTA"
+ :container/important  "Penting"
+ :container/caution    "Awas"
  :container/details    "Butiran"
  :comments/title       "Komen"
  :index/all            "Semua"

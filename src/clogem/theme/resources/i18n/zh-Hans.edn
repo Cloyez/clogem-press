@@ -21,6 +21,8 @@
  :container/warning    "注意"
  :container/danger     "警告"
  :container/note       "笔记"
+ :container/important  "重要"
+ :container/caution    "警示"
  :container/details    "详情"
  :comments/title       "评论"
  :index/all            "全部"

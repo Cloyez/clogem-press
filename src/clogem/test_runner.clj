@@ -1,8 +1,7 @@
 ;; Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
 (ns clogem.test-runner
   "Minimal clojure.test runner for `bb test`."
-  (:require [babashka.fs :as fs]
-            [clojure.string :as str]
+  (:require [clojure.string :as str]
             [clojure.test :as t]))
 
 (def test-namespaces
@@ -12,6 +11,7 @@
     clogem.frontmatter-test
     clogem.pages-test
     clogem.markdown-test
+    clogem.markdown-options-test
     clogem.containers-test
     clogem.model-test
     clogem.render-test
@@ -64,7 +64,8 @@
     clogem.morphology-theme-test
     clogem.showcase-test
     clogem.static-pages-test
-    clogem.themes-test])
+    clogem.themes-test
+    clogem.plugins-test])
 
 (defn- highlighting-off-by-default!
   "§11.3 item 10 turns highlighting on by default, which would make every

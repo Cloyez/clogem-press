@@ -7,6 +7,7 @@
   search-test run unchanged through `clogem.search`'s wrappers."
   (:require [babashka.fs :as fs]
             [babashka.process :as p]
+            [clojure.java.io :as io]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clogem.cli :as cli]
@@ -256,7 +257,7 @@
         (is (not (fs/exists? (fs/path dir "escape.txt"))) "an entry's path is never used")
         (testing "a zip without the member is refused"
           (let [bad (fs/path dir "bad.zip")]
-            (with-open [z (java.util.zip.ZipOutputStream. (clojure.java.io/output-stream (fs/file bad)))]
+            (with-open [z (java.util.zip.ZipOutputStream. (io/output-stream (fs/file bad)))]
               (.putNextEntry z (java.util.zip.ZipEntry. "other"))
               (.closeEntry z))
             (is (re-find #"has no pod-babashka-fswatcher"
@@ -367,7 +368,7 @@
         (is (= (str bin "\n") (str/replace (with-out-str (cli/fetch-tool {:site-dir (str dir) :tool "chroma"})) "\r\n" "\n")))
         (let [e (try (cli/fetch-tool {:site-dir (str dir) :tool "nope"}) nil
                      (catch clojure.lang.ExceptionInfo e e))]
-          (is (= "clogem-press: fetch-tool: unknown tool \"nope\"; the tools are chroma, fswatcher, pagefind."
+          (is (= "clogem-press: fetch-tool: unknown tool \"nope\"; the tools are chroma, fswatcher, katex, pagefind."
                  (ex-message e)))
           (is (= 1 (:babashka/exit (ex-data e)))))
         (is (= "pagefind" (get-in (meta #'cli/fetch-tool) [:org.babashka/cli :spec :tool :default]))

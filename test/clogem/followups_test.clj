@@ -9,7 +9,9 @@
             [clojure.test :refer [deftest is testing]]
             [clogem.cli :as cli]
             [clogem.dev :as dev]
-            [clogem.search :as search]))
+            [clogem.search :as search]
+            [clogem.util]
+            [org.httpkit.server]))
 
 ;; ---------------------------------------------------------------------------
 ;; Helpers

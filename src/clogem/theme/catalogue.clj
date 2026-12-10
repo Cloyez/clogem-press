@@ -10,8 +10,7 @@
   their own, titled with the directory. Directory titles are category names,
   so every heading goes through `layout/category-label` (D-12). Every row is
   an identity group, so a three-variant article is one row."
-  (:require [clogem.config :as config]
-            [clogem.i18n :as i18n]
+  (:require [clogem.i18n :as i18n]
             [clogem.model :as model]
             [clogem.theme.layout :as layout]
             [clogem.theme.modules :as modules]
@@ -36,7 +35,7 @@
           (subtree ctx c))))
 
 (defn- card
-  [{:keys [model] :as ctx} node]
+  [ctx node]
   (let [n (count (model/tree-leaves node))]
     (into [:section.clogem-catalogue__card
            [:h3 (layout/category-label ctx (:title node))
@@ -47,7 +46,7 @@
 
 (defn catalogue
   "`ctx` carries :node (the resolved directory node) and :page-component."
-  [{:keys [cfg variant group node page-component rewrite-href] :as ctx}]
+  [{:keys [variant group node page-component rewrite-href] :as ctx}]
   (let [{:keys [imgUrl description]} (:data page-component)
         direct (filter #(= :article (:kind %)) (:children node))
         dirs   (filter #(= :dir (:kind %)) (:children node))]

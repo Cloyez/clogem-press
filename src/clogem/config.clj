@@ -77,7 +77,27 @@
   "§11.3 item 10: highlighting is on by default. A test runner may switch
   the provider in `defaults` off; this map keeps the shipped values."
   {:provider :chroma :line-numbers true :copy-button true
-   :style "github" :dark-style "github-dark"})
+   :style "github" :dark-style "github-dark"
+   :wrap-lines false :default-lang nil})
+
+(def markdown-defaults
+  "Built-in `:markdown` options — 100% backward-compatible with CommonMark +
+  GFM defaults when unconfigured."
+  {:autolinks         true
+   :github-alerts     true
+   :subscript         false
+   :superscript       false
+   :highlight         false
+   :smart-punctuation false
+   :breaks            false
+   :indent-first-line false
+   :math              {:provider           :none
+                       :inline             true
+                       :latex-delimiters   false
+                       :code-block         true
+                       :equation-numbering :none
+                       :macros             {}
+                       :physics-macros     false}})
 
 (def defaults
   {:site    {:title "clogem-press site" :url "" :base "/"}
@@ -119,6 +139,7 @@
              :prev-links true :next-links true}
    :nav     []
    :static-pages []
+   :markdown markdown-defaults
    :search   {:provider :none}           ; :none | :pagefind (§6.7, D-P3-8)
    :highlight highlight-defaults          ; :provider :chroma | :none (§11.3 item 10)
    :comments {:provider :none}
@@ -128,11 +149,12 @@
    ;; D-P3-8: the per-platform hashes for the default version live in the
    ;; tool's descriptor (`clogem.tools`), so a site that pins another
    ;; version does not inherit hashes that cannot match it. The build runs
-   ;; Pagefind and Chroma; the fswatcher pod is fetchable (`bb fetch-tool
-   ;; --tool fswatcher`) but not yet used (Phase 4 Task D).
+   ;; Pagefind, Chroma and KaTeX; the fswatcher pod is fetchable (`bb
+   ;; fetch-tool --tool fswatcher`) and loaded by `bb dev`.
    :tools   {:pagefind  {:version "1.5.2"}
              :chroma    {:version "2.27.0"}
-             :fswatcher {:version "0.0.7"}}})
+             :fswatcher {:version "0.0.7"}
+             :katex     {:version "0.16.21"}}})
 
 ;; ---------------------------------------------------------------------------
 ;; Loading
@@ -442,10 +464,10 @@
   `:tools :chroma` (its own DESIGN §5.6 sketched one with a single
   `:sha256` string), so a pin nothing reads must not start failing builds.
   The task that makes a build run a tool adds its id here: Chroma in C
-  (§11.3 item 10). The fswatcher pod stays out (Task D): only `bb dev` runs
-  it, and a pod it cannot fetch, verify or load only means watching by
-  polling."
-  #{:pagefind :chroma})
+  (§11.3 item 10), KaTeX in Stage 1 (`:markdown :math`). The fswatcher pod
+  stays out (Task D): only `bb dev` runs it, and a pod it cannot fetch,
+  verify or load only means watching by polling."
+  #{:pagefind :chroma :katex})
 
 (defn- unused-tool-hint
   "B2's hint for a bad pin of a tool not in `fatal-tool-ids`: why it is only
@@ -522,6 +544,52 @@
            cfg)))
      cfg tool-pins)))
 
+(defn- check-katex-tool!
+  "Validate `:tools :katex {:version :sha256 :path :url}`. Because KaTeX ships
+  as a single platform-independent tarball (`katex.tar.gz`), `:sha256` may be
+  either a 64-hex string (normalized to `{\"any\" <hex>}`) or a map
+  `{\"any\" <hex>}`."
+  [cfg]
+  (let [kt (get-in cfg [:tools :katex])
+        default-ver (get-in defaults [:tools :katex :version])]
+    (if-not (map? kt)
+      (assoc-in cfg [:tools :katex] {:version default-ver})
+      (let [{:keys [version sha256]} kt
+            version (if (nil? version) default-ver version)
+            bad-ver? (not (and (string? version) (re-matches u/version-re version)))
+            hex?     #(and (string? %) (boolean (re-matches #"(?i)[0-9a-f]{64}" %)))
+            norm-sha (cond
+                       (nil? sha256) nil
+                       (hex? sha256) {"any" (u/lower sha256)}
+                       (and (map? sha256)
+                            (seq sha256)
+                            (every? (fn [[k v]] (and (string? k) (hex? v))) sha256))
+                       (into {} (map (fn [[k v]] [k (u/lower v)])) sha256)
+                       :else ::bad)]
+        (when bad-ver?
+          (diag/error! nil (str ":tools :katex :version is " (pr-str version)
+                                ", which is not a version string like \"" default-ver "\".")
+                       nil))
+        (when (= ::bad norm-sha)
+          (diag/error! nil (str ":tools :katex :sha256 is " (pr-str sha256)
+                                ", but it must be a 64-character hex sha256 string (or {\"any\" \"<hex>\"}).")
+                       "Compute the sha256 of katex.tar.gz from the official KaTeX release."))
+        (cond-> (assoc-in cfg [:tools :katex :version] (if bad-ver? default-ver version))
+          (map? norm-sha)   (assoc-in [:tools :katex :sha256] norm-sha)
+          (= ::bad norm-sha) (update-in [:tools :katex] dissoc :sha256))))))
+
+(defn- normalize-default-lang
+  [v]
+  (cond
+    (nil? v) nil
+    (and (keyword? v) (nil? (namespace v)))
+    (let [s (str/trim (name v))]
+      (if (and (not (str/blank? s)) (re-matches #"[^\s{}:]+" s)) s ::bad))
+    (string? v)
+    (let [s (str/trim v)]
+      (if (and (not (str/blank? s)) (re-matches #"[^\s{}:]+" s)) s ::bad))
+    :else ::bad))
+
 (defn- check-highlight!
   "§11.3 item 10: `:highlight`. Every bad value is a WARNING, repaired to
   the default — highlighting is cosmetic, and 0.2.0 accepted (and ignored)
@@ -542,19 +610,148 @@
                    (assoc-in cfg [:highlight k] default)))]
     (if-not (map? hl)
       (assoc cfg :highlight (:highlight defaults))
-      (reduce (fn [cfg [k ok? msg]]
-                (let [v (get-in cfg [:highlight k])]
-                  (cond (nil? v) (assoc-in cfg [:highlight k] (get-in defaults [:highlight k]))
-                        (ok? v)  cfg
-                        :else    (repair cfg k msg))))
-              cfg
-              [[:provider     #{:chroma :none}  "but it must be :chroma or :none"]
-               [:line-numbers boolean?          "but it must be true or false"]
-               [:copy-button  boolean?          "but it must be true or false"]
-               [:style        #(and (string? %) (re-matches #"[A-Za-z0-9][A-Za-z0-9_-]*" %))
-                "which is not a Chroma style name such as \"github\""]
-               [:dark-style   #(and (string? %) (re-matches #"[A-Za-z0-9][A-Za-z0-9_-]*" %))
-                "which is not a Chroma style name such as \"github-dark\""]]))))
+      (let [cfg (reduce (fn [cfg [k ok? msg]]
+                          (let [v (get-in cfg [:highlight k])]
+                            (cond (nil? v) (assoc-in cfg [:highlight k] (get-in defaults [:highlight k]))
+                                  (ok? v)  cfg
+                                  :else    (repair cfg k msg))))
+                        cfg
+                        [[:provider     #{:chroma :none}  "but it must be :chroma or :none"]
+                         [:line-numbers boolean?          "but it must be true or false"]
+                         [:copy-button  boolean?          "but it must be true or false"]
+                         [:wrap-lines   boolean?          "but it must be true or false"]
+                         [:style        #(and (string? %) (re-matches #"[A-Za-z0-9][A-Za-z0-9_-]*" %))
+                          "which is not a Chroma style name such as \"github\""]
+                         [:dark-style   #(and (string? %) (re-matches #"[A-Za-z0-9][A-Za-z0-9_-]*" %))
+                          "which is not a Chroma style name such as \"github-dark\""]])
+            dl  (normalize-default-lang (get-in cfg [:highlight :default-lang]))]
+        (if (= ::bad dl)
+          (repair cfg :default-lang "but it must be nil or a non-blank fence language such as \"clojure\"")
+          (assoc-in cfg [:highlight :default-lang] dl))))))
+
+(def smart-quote-styles
+  "Allowed `:quotes` styles under `:markdown :smart-punctuation`."
+  #{:english :guillemets :german :none})
+
+(def ^:private tex-macro-re
+  "Valid KaTeX macro name: `\\` followed by ASCII letters or a single control symbol."
+  #"\\(?:[A-Za-z]+|[^A-Za-z\s])")
+
+(defn- check-markdown-bool!
+  [cfg path]
+  (let [v       (get-in cfg path)
+        default (get-in markdown-defaults (vec (rest path)))]
+    (cond
+      (nil? v)     (assoc-in cfg path default)
+      (boolean? v) cfg
+      :else
+      (do (diag/error! nil (str (str/join " " path) " is " (pr-str v) ", but it must be true or false.")
+                       (str "Using " (pr-str default) " so the rest of the report is readable, "
+                            "but the build will not run."))
+          (assoc-in cfg path default)))))
+
+(defn- check-smart-punctuation!
+  [cfg]
+  (let [v (get-in cfg [:markdown :smart-punctuation])]
+    (cond
+      (or (nil? v) (false? v))
+      (assoc-in cfg [:markdown :smart-punctuation] false)
+
+      (true? v)
+      (assoc-in cfg [:markdown :smart-punctuation] {:quotes :english :dashes true})
+
+      (map? v)
+      (let [q (:quotes v)
+            d (:dashes v)
+            q* (cond
+                 (nil? q) :english
+                 (contains? smart-quote-styles q) q
+                 :else
+                 (do (diag/error! nil (str ":markdown :smart-punctuation :quotes is " (pr-str q)
+                                           ", but it must be one of "
+                                           (str/join ", " (map pr-str (sort smart-quote-styles))) ".")
+                                  "Using :english so the rest of the report is readable, but the build will not run.")
+                     :english))
+            d* (cond
+                 (nil? d) true
+                 (boolean? d) d
+                 :else
+                 (do (diag/error! nil (str ":markdown :smart-punctuation :dashes is " (pr-str d)
+                                           ", but it must be true or false.")
+                                  "Using true so the rest of the report is readable, but the build will not run.")
+                     true))]
+        (assoc-in cfg [:markdown :smart-punctuation] {:quotes q* :dashes d*}))
+
+      :else
+      (do (diag/error! nil (str ":markdown :smart-punctuation is " (pr-str v)
+                                ", but it must be true, false, or a map {:quotes :english|:guillemets|:german|:none, :dashes boolean}.")
+                       "Using false so the rest of the report is readable, but the build will not run.")
+          (assoc-in cfg [:markdown :smart-punctuation] false)))))
+
+(defn- normalize-macro-key
+  [k]
+  (let [raw (cond
+              (and (keyword? k) (nil? (namespace k))) (str/trim (name k))
+              (string? k) (str/trim k)
+              :else nil)
+        s   (when (and raw (not (str/blank? raw)))
+              (if (str/starts-with? raw "\\") raw (str "\\" raw)))]
+    (when (and s (re-matches tex-macro-re s)) s)))
+
+(defn- check-math-macros!
+  [cfg]
+  (let [m (get-in cfg [:markdown :math :macros])]
+    (if (nil? m)
+      (assoc-in cfg [:markdown :math :macros] {})
+      (let [norm (reduce (fn [acc [k v]]
+                           (let [nk (normalize-macro-key k)]
+                             (if (and nk (string? v))
+                               (assoc acc nk v)
+                               (do (diag/error! nil (str ":markdown :math :macros entry " (pr-str k) " -> " (pr-str v)
+                                                         " is invalid; keys must be TeX macro names (e.g. \"\\\\RR\") "
+                                                         "and values must be strings.")
+                                                "Write macros as {\"\\\\RR\" \"\\\\mathbb{R}\"}.")
+                                   acc))))
+                         {}
+                         (sort-by (comp str first) m))]
+        (assoc-in cfg [:markdown :math :macros] norm)))))
+
+(defn- check-markdown!
+  "Validate and normalize `:markdown` options and nested `:math` config."
+  [cfg]
+  (let [cfg (cond-> cfg
+              (nil? (:markdown cfg)) (assoc :markdown markdown-defaults))
+        cfg (cond-> cfg
+              (nil? (get-in cfg [:markdown :math])) (assoc-in [:markdown :math] (:math markdown-defaults)))]
+    (-> (reduce check-markdown-bool! cfg
+                [[:markdown :autolinks]
+                 [:markdown :github-alerts]
+                 [:markdown :subscript]
+                 [:markdown :superscript]
+                 [:markdown :highlight]
+                 [:markdown :breaks]
+                 [:markdown :indent-first-line]
+                 [:markdown :math :inline]
+                 [:markdown :math :latex-delimiters]
+                 [:markdown :math :code-block]
+                 [:markdown :math :physics-macros]])
+        check-smart-punctuation!
+        (check-enum! [:markdown :math :provider] #{:none :katex}
+                     "KaTeX (:katex) is the built-in math provider; use :none to turn math off.")
+        (check-enum! [:markdown :math :equation-numbering] #{:none :ams :all}
+                     "Equation numbering must be :none, :ams, or :all.")
+        check-math-macros!)))
+
+(defn- check-plugins-shape!
+  "Top-level `:plugins`: permissive vector-or-nil check here so `:plugins [...]`
+  is accepted cleanly; `clogem.plugins/check!` validates individual entries."
+  [cfg]
+  (let [p (:plugins cfg)]
+    (if (or (nil? p) (vector? p))
+      cfg
+      (do (diag/error! nil (str ":plugins is " (pr-str p) ", but it must be a vector of plugin entries.")
+                       "Write :plugins as a vector, e.g. [:tabs :mermaid], or omit it.")
+          (assoc cfg :plugins [])))))
 
 (def comments-keys
   "The `:comments` keys the generator reads (D-P3-15). `:mapping` is
@@ -590,7 +787,9 @@
                            :theme :ok :nav :ok :static-pages :ok :search :ok :comments :ok
                            :analytics :ok :seo :ok :build :ok :tools :ok
                            ;; Phase 4 Task C (§11.3 item 10)
-                           :highlight :ok}
+                           :highlight :ok
+                           ;; Stage 1 Markdown & Math + Stage 2 Plugins
+                           :markdown :ok :plugins :ok}
    [:site]                {:title :ok :description :ok :url :ok :base :ok :author :ok}
    ;; `:site :author` is checked by `check-author!`: only its {:name :link}
    ;; shape holds options; a per-language map holds user data
@@ -643,7 +842,14 @@
    [:theme :html-modules] {:head-extra :ok :home-sidebar-b :ok :sidebar-t :ok :sidebar-b :ok
                            :page-t :ok :page-b :ok :page-t-show-mode :ok :page-b-show-mode :ok
                            :window-lb :ok :window-rb :ok}
-   [:highlight]           {:provider :ok :line-numbers :ok :copy-button :ok :style :ok :dark-style :ok}
+   [:highlight]           {:provider :ok :line-numbers :ok :copy-button :ok :style :ok :dark-style :ok
+                           :wrap-lines :ok :default-lang :ok}
+   [:markdown]            {:autolinks :ok :github-alerts :ok :subscript :ok :superscript :ok
+                           :highlight :ok :smart-punctuation :ok :breaks :ok :indent-first-line :ok
+                           :math :ok}
+   [:markdown :smart-punctuation] {:quotes :ok :dashes :ok}
+   [:markdown :math]      {:provider :ok :inline :ok :latex-delimiters :ok :code-block :ok
+                           :equation-numbering :ok :macros :ok :physics-macros :ok}
    [:search]              {:provider :ok
                            ;; Phase 4 Task G (§11.3 item 17, D-P4-17)
                            :cross-language :ok}
@@ -664,10 +870,11 @@
    [:seo :verification]   {:google :ok :bing :ok}
    [:seo :indexnow]       {:enabled :ok :key :ok}
    [:build]               {:out :ok}
-   [:tools]               {:cache-dir :ok :pagefind :ok :chroma :ok :fswatcher :ok}
+   [:tools]               {:cache-dir :ok :pagefind :ok :chroma :ok :fswatcher :ok :katex :ok}
    [:tools :pagefind]     {:version :ok :sha256 :ok :path :ok :url :ok}
    [:tools :chroma]       {:version :ok :sha256 :ok :path :ok :url :ok}
    [:tools :fswatcher]    {:version :ok :sha256 :ok :path :ok :url :ok}
+   [:tools :katex]        {:version :ok :sha256 :ok :path :ok :url :ok}
    ;; one `:nav` item, at `:nav 0`, `:nav 1 :items 0`, … (`check-items!`);
    ;; `:text` and `:aria-label` (release 0.3.0, vdoing's `ariaLabel`) are
    ;; per-language user maps and are not walked
@@ -931,6 +1138,7 @@
   ([m] (check-keys! m []))
   ([m path]
    (cond
+     (= [:plugins] path)      nil
      (= [:nav] path)          (check-items! m path [:nav :*] :items)
      (= [:static-pages] path) (check-items! m path [:static-pages :*] nil)
      (= [:theme :social :icons] path) (check-items! m path [:theme :social :icons :*] nil)
@@ -2176,7 +2384,7 @@
         cfg))))
 
 (defn- validate!
-  [{:keys [langs comments generator] :as cfg}]
+  [{:keys [langs comments] :as cfg}]
   (let [{:keys [locales priority default default-declared]} langs]
     (when (empty? locales)
       (diag/error! nil ":langs :locales is empty — at least one language must be configured."))
@@ -2225,6 +2433,7 @@
     (when (< (count priority) (count locales))
       (diag/warn! nil ":langs :priority does not cover every locale; missing ones were appended.")))
   (-> cfg check-theme! check-floor! check-fallback! check-site-url! check-x-default! check-search!
+      check-katex-tool! check-markdown! check-plugins-shape!
       check-i18n-comments! check-out-dir! check-highlight! check-page-chrome!
       ;; Phase 4 Task E1 (P4-E1a)
       check-identity!

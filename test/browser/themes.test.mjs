@@ -208,7 +208,9 @@ async function buildThemesFixture() {
 
 test.afterAll(async () => {
   if (sharedBuildPromise) {
-    const { site } = await sharedBuildPromise;
+    const pending = sharedBuildPromise;
+    sharedBuildPromise = null;
+    const { site } = await pending;
     await rm(site, { recursive: true, force: true }).catch(() => {});
   }
 });

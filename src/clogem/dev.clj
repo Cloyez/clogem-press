@@ -40,6 +40,7 @@
             [clogem.config :as config]
             [clogem.diag :as diag]
             [clogem.i18n :as i18n]
+            [clogem.plugins :as plugins]
             [clogem.search :as search]
             [clogem.static-pages :as static-pages]
             [clogem.themes :as themes]
@@ -838,6 +839,7 @@
 (defn watched-paths
   [cfg & [{:keys [reload-code?]}]]
   (let [{sp-dirs :dirs sp-files :files} (static-pages/watch-targets cfg)
+        {pl-dirs :dirs pl-files :files} (plugins/watch-paths cfg)
         ct-files (themes/watch-files cfg)]
     (->> (concat [(config/content-dir cfg) (config/assets-dir cfg) (config/strings-dir cfg)
                   (fs/path (config/site-dir cfg) "overrides")
@@ -848,6 +850,8 @@
                   (theme-dir reload-code?)]
                  sp-dirs
                  sp-files
+                 pl-dirs
+                 pl-files
                  ct-files)
          (remove nil?)
          (filter fs/exists?)
@@ -891,20 +895,22 @@
         ltarget (when (and lf (fs/sym-link? lf))
                   (try (norm (fs/real-path lf)) (catch Exception _ nil)))
         {sp-dirs :dirs sp-files :files} (static-pages/watch-targets cfg)
+        {pl-dirs :dirs pl-files :files} (plugins/watch-paths cfg)
         ct-files (themes/watch-files cfg)]
     (merge-specs
      (concat
       (for [p (concat [(config/content-dir cfg) (config/assets-dir cfg) (config/strings-dir cfg)
                        (fs/path (config/site-dir cfg) "overrides")
                        (config/static-dir cfg)]
-                      sp-dirs)
+                      sp-dirs
+                      pl-dirs)
             :when p]
         {:path (norm p) :recursive? true})
       (when cf [{:path (norm (fs/parent cf)) :recursive? false :only #{cf}}])
       (when target [{:path (norm (fs/parent target)) :recursive? false :only #{target}}])
       (when lf [{:path (norm (fs/parent lf)) :recursive? false :only #{lf}}])
       (when ltarget [{:path (norm (fs/parent ltarget)) :recursive? false :only #{ltarget}}])
-      (for [f (concat sp-files ct-files) :let [nf (norm f)]]
+      (for [f (concat sp-files pl-files ct-files) :let [nf (norm f)]]
         {:path (norm (fs/parent nf)) :recursive? false :only #{nf}})
       (when-let [t (theme-dir reload-code?)] [{:path (norm t) :recursive? true}])))))
 

@@ -7,13 +7,16 @@
   generator tag is cut and a content repo bumps to it."
   (:require [babashka.fs :as fs]
             [babashka.process :as p]
+            [clojure.data.xml]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing use-fixtures]]
             [hiccup2.core]
             [clogem.cli :as cli]
             [clogem.markdown]
             [clogem.model :as model]
+            [clogem.seo]
             [clogem.theme.home]
+            [clogem.theme.page]
             [clogem.config :as config]
             [clogem.diag :as diag]
             [clogem.render :as render]))
@@ -1681,14 +1684,6 @@
           (is (= "Intro text. Sub heading More text." (text e "summary")))
           (is (not (str/includes? (text e "summary") "#")))))
       url-site)))
-
-(defn- diags-about
-  [dir file]
-  (let [{:keys [warnings errors]} (try (cli/doctor {:site-dir (str dir)})
-                                       (catch clojure.lang.ExceptionInfo e
-                                         {:errors   (:clogem/errors (ex-data e))
-                                          :warnings (:clogem/warnings (ex-data e))}))]
-    (filter #(str/includes? (str (:message %) " " (:path %)) file) (concat errors warnings))))
 
 (deftest a-same-number-orphan-gets-one-diagnostic
   (testing "E: the duplicate-number error covers 06.Timing.ms.md; the orphan

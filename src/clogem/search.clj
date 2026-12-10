@@ -118,7 +118,7 @@
 
 (def stamp-name tools/stamp-name)
 
-(defn- no-proxy?
+(defn no-proxy?
   [host port]
   (with-tool-env (tools/no-proxy? host port)))
 

@@ -14,6 +14,7 @@
             [clogem.i18n :as i18n]
             [clogem.model :as model]
             [clogem.pages :as pages]
+            [clogem.plugins :as plugins]
             [clogem.render :as render]
             [clogem.scan :as scan]
             [clogem.search :as search]
@@ -82,7 +83,8 @@
   resolved and parsed here too (`pages/site-files`), not at render time, so
   their errors gate `build` like every other content error."
   [cfg]
-  (let [entries (scan/scan cfg)
+  (let [cfg     (plugins/ensure-loaded cfg)
+        entries (scan/scan cfg)
         loaded  (model/load-entries cfg entries)
         ledger  (model/read-ledger cfg)]
     ;; D-P3-6: site string files are checked here, so build and doctor agree
@@ -252,12 +254,12 @@
 (defn ^{:org.babashka/cli
         {:error-fn option-error
          :spec (assoc common-spec
-                      :tool {:desc "The tool to fetch: pagefind, chroma or fswatcher."
+                      :tool {:desc "The tool to fetch: pagefind, chroma, fswatcher or katex."
                              :default "pagefind" :ref "<name>"})}}
   fetch-tool
-  "Fetch, sha256-verify and cache a binary tool this site pins — Pagefind
-  by default, or `--tool chroma` / `--tool fswatcher` — and print its path
-  (what CI exports as CLOGEM_PAGEFIND)."
+  "Fetch, sha256-verify and cache a binary or bundle tool this site pins —
+  Pagefind by default, or `--tool chroma` / `--tool fswatcher` / `--tool katex`
+  — and print its path (what CI exports as CLOGEM_PAGEFIND / CLOGEM_KATEX)."
   ;; DESIGN.md §4. `bb fetch-tool --help` prints the docstring's first
   ;; paragraph, so it names no section or fix round (P4 follow-ups item 9)
   [opts]

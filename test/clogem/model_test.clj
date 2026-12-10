@@ -65,7 +65,7 @@
 
 (deftest explicit-permalink-joins-across-directories
   (testing "§6.2 mechanism 2: a variant may live elsewhere in the tree"
-    (let [[groups ds] (build [(entry {:dir "/03.Deep/10.L2" :base "relocated"
+    (let [[groups _ds] (build [(entry {:dir "/03.Deep/10.L2" :base "relocated"
                                       :permalink "/pages/shared/"})
                               (entry {:dir "/02.Notes/10.Local" :base "different-name"
                                       :lang :zh-Hans :permalink "/pages/shared/"})])]

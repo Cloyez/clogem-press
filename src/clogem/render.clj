@@ -13,7 +13,6 @@
   dereferenced symlink ships its target's full bytes against the 1 GB published
   site cap, which is how a 58 MB tool binary ends up in a deploy by accident."
   (:require [babashka.fs :as fs]
-            [clojure.java.io :as io]
             [clojure.string :as str]
             [hiccup2.core :as h]
             [clogem.assets :as assets]
@@ -23,8 +22,10 @@
             [clogem.highlight :as highlight]
             [clogem.i18n :as i18n]
             [clogem.markdown :as markdown]
+            [clogem.math :as math]
             [clogem.model :as model]
             [clogem.pages :as pages]
+            [clogem.plugins :as plugins]
             [clogem.search :as search]
             [clogem.seo :as seo]
             [clogem.static-pages :as static-pages]
@@ -336,7 +337,7 @@
   `model/neighbours`. The page's own value wins whenever it is set, as in
   vdoing's PageNav.vue. The target is the reader's own variant when the
   neighbour has one (model/best-variant)."
-  [model lang variant group k pl]
+  [model lang variant _group k pl]
   (let [fm-v (get-in variant [:front-matter k])
         on?  (not (false? (get-in model [:cfg :theme (if (= :prev k) :prev-links :next-links)])))
         g    (cond
@@ -401,14 +402,17 @@
 (defn- prepare
   "The model as the pages and the pre-pass read it: the site files (a model
   built without `analyse` — a test calling model/build-model directly —
-  resolves them here), the path index for `.md` links, the UI strings, the
-  index paths and which languages have a feed. Idempotent, so `render-site`
-  can prepare once for the pre-pass and `page-map` reuse it."
+  resolves them here), loaded plugin registry (`plugins/ensure-loaded`), the
+  path index for `.md` links, the UI strings, the index paths and which
+  languages have a feed. Idempotent, so `render-site` can prepare once for the
+  pre-pass and `page-map` reuse it."
   [model]
   (if (:clogem/prepared? model)
-    model
-    (let [cfg   (:cfg model)
-          model (cond-> model
+    (if (contains? (:cfg model) :clogem/plugins)
+      model
+      (assoc model :cfg (plugins/ensure-loaded (:cfg model))))
+    (let [cfg   (plugins/ensure-loaded (:cfg model))
+          model (cond-> (assoc model :cfg cfg)
                   (not (contains? model :site-files)) (assoc :site-files (pages/site-files cfg)))]
       (assoc model
              :by-rel-path (rel-path-index model)
@@ -435,31 +439,44 @@
   throws — anything, `Throwable` included — is left out: its page parses it
   again and fails naming its URI, as it always has."
   [model n]
-  (let [model  (prepare model)
+  (let [model   (prepare model)
+        plugs?  (plugins/active? (:cfg model))
         attempt (fn [f] (try (f) (catch Throwable _ nil)))
-        vs     (for [[_ group] (sort-by key (:articles model))
-                     [lang v]  (sort-by key (:variants group))
-                     ;; the page reports an unknown pageComponent, once
-                     :when (not (diag/quietly (catalogue-node model group (:rel-path v))))]
-                 [lang v])
-        sfs    (->> (:site-files model)
-                    (keep (fn [[[_ lang] {:keys [path own? body]}]]
-                            (when (and path own? (not (str/blank? body))) [lang (str path) body])))
-                    distinct
-                    (sort-by second))
-        parsed (highlight/parallel-map
-                n
-                (fn [[kind lang x]]
-                  (attempt
-                   #(case kind
-                      :variant (diag/collecting
-                                (markdown/parse (:body x) (link-context model model lang (:rel-path x))))
-                      :site    (let [[path body] x]
-                                 [(diag/quietly (markdown/parse body (link-context model model lang path)))]))))
-                (concat (for [[lang v] vs] [:variant lang v])
-                        (for [[lang path body] sfs] [:site lang [path body]])))
+        vs      (for [[_ group] (sort-by key (:articles model))
+                      [lang v]  (sort-by key (:variants group))
+                      ;; the page reports an unknown pageComponent, once
+                      :when (not (diag/quietly (catalogue-node model group (:rel-path v))))]
+                  [lang v])
+        sfs     (->> (:site-files model)
+                     (keep (fn [[[_ lang] {:keys [path own? body]}]]
+                             (when (and path own? (not (str/blank? body))) [lang (str path) body])))
+                     distinct
+                     (sort-by second))
+        parsed  (highlight/parallel-map
+                 n
+                 (fn [[kind lang x]]
+                   (attempt
+                    #(case kind
+                       :variant (if plugs?
+                                  (let [[[ast pbundle] ds]
+                                        (diag/collecting
+                                         (plugins/collect-page
+                                          (fn []
+                                            (markdown/parse (:body x)
+                                                            (link-context model model lang (:rel-path x))))))]
+                                    [ast ds pbundle])
+                                  (diag/collecting
+                                   (markdown/parse (:body x) (link-context model model lang (:rel-path x)))))
+                       :site    (let [[path body] x]
+                                  [(diag/quietly (markdown/parse body (link-context model model lang path)))]))))
+                 (concat (for [[lang v] vs] [:variant lang v])
+                         (for [[lang path body] sfs] [:site lang [path body]])))
         [pv ps] (split-at (count vs) parsed)]
-    {:variants (into {} (keep (fn [[[_ v] [ast ds]]] (when ast [(:path v) [ast ds]])) (map vector vs pv)))
+    {:variants (into {}
+                     (keep (fn [[[_ v] [ast ds pbundle]]]
+                             (when ast
+                               [(:path v) (if pbundle [ast ds pbundle] [ast ds])])))
+                     (map vector vs pv))
      ;; named as a diagnostic names them: relative to content/
      :sources  (->> (concat (keep (fn [[[_ v] [ast]]] (when ast [(str (:rel-path v)) ast])) (map vector vs pv))
                             (keep (fn [[[_ path] [ast]]]
@@ -479,7 +496,7 @@
     (highlight/warm! hl (mapcat (fn [[_ ast]] (highlight/pairs hl ast)) sources))
     (doseq [[path ast] sources
             n (highlight/code-nodes ast)]
-      (highlight/warn-unknown! hl path (:lang (highlight/parse-info (:info n)))))))
+      (highlight/warn-unknown! hl path (highlight/effective-lang hl n)))))
 
 (declare static-files)
 
@@ -503,6 +520,53 @@
                            "and other hosts look for `404.html`, so the site has no 404 page.")
                   "Rename it to `404.html`."))))
 
+(def ^:private ^:dynamic *defer-plugin-injection?*
+  "Bound to true inside `render-pages-with-plugins` so `render-site` collects
+  every page's plugin bundle first, materializes all plugin assets once for the
+  whole site, and injects fingerprinted `?v=<sha8>` URLs in phase 2. When false
+  (standalone `(page-map model)` thunk invocations), each page materializes and
+  injects its own bundle directly."
+  false)
+
+(defn- ast-has-raw-code?
+  [ast]
+  (boolean
+   (some (fn [n]
+           (and (= :html-block (:type n))
+                (str/includes?
+                 (str (or (:text n) (apply str (map :text (:content n)))))
+                 "class=\"clogem-code")))
+         (tree-seq #(seq (:content %)) :content ast))))
+
+(defn- wrap-plugin-pages
+  [cfg pages]
+  (if-not (plugins/active? cfg)
+    pages
+    (into (empty pages)
+          (map (fn [[uri f]]
+                 (let [m     (meta f)
+                       stub? (:clogem/stub m)
+                       pctx  {:cfg    cfg
+                              :uri    uri
+                              :lang   (get-in m [:clogem/seo :lang])
+                              :source (:clogem/source m)}]
+                   [uri
+                    (if stub?
+                      f
+                      (with-meta
+                        (fn []
+                          (if *defer-plugin-injection?*
+                            (plugins/apply-page-transforms cfg cfg pctx (f))
+                            (let [[doc bundle]
+                                  (plugins/collect-page
+                                   #(plugins/apply-page-transforms cfg cfg pctx (f)))]
+                              (if (plugins/empty-bundle? bundle)
+                                doc
+                                (let [mat (plugins/materialize-assets (:assets bundle))]
+                                  (plugins/inject-page-bundle cfg doc bundle (:versions mat)))))))
+                        m))])))
+          pages)))
+
 (defn page-map
   "{uri → (fn [] hiccup)} for every emitted document.
 
@@ -514,7 +578,8 @@
     - the enabled index pages per language, bare for the site-default
       language and under /<lang>/ otherwise, in BOTH :prefix-default? modes"
   [model]
-  (let [;; the theme assets' `?v=` fingerprints (D-P4-7), computed once per
+  (let [model   (prepare model)
+        ;; the theme assets' `?v=` fingerprints (D-P4-7), computed once per
         ;; page map rather than once per asset URL; `render-site` passes the
         ;; snapshot of the bytes it writes, and a page map built another way
         ;; (`doctor`, a test) takes one here
@@ -522,7 +587,6 @@
                   (not (get-in model [:cfg :clogem/asset-versions]))
                   (assoc-in [:cfg :clogem/asset-versions] (assets/versions (assets/files (:cfg model)))))
         {:keys [cfg articles]} model
-        model   (prepare model)
         {strings :strings paths :index-paths} model
         ;; the pre-pass's ASTs, when `render-site` ran one (highlighting on)
         parsed  (get-in model [:clogem/parsed :variants])
@@ -550,69 +614,91 @@
                           :search-ui (some-> (get search-ui lang) deref)
                           :search-merge (some-> (get search-merge lang) deref)}
                          m))]
-    (into
-     {}
-     (concat
-      ;; articles — and catalogue pages, which are articles whose primary
-      ;; variant carries `pageComponent: {name: Catalogue}` (D-P2-8)
-      (for [[_pl group] articles
-            [lang variant] (:variants group)
-            :let [seo (seo-info cfg lang (model/variant-url cfg group lang)
-                                #(when (contains? (:variants group) %)
-                                   (model/variant-url cfg group %))
-                                (model/identity-url cfg group))]]
-        [(model/variant-url cfg group lang)
-         (with-seo
-         (fn []
-           (let [[prev-pl next-pl] (model/neighbours model group)
-                 lc  (link-context model model lang (:rel-path variant))
-                 ctx (ctx-for lang {:group group :variant variant
-                                    :seo seo
-                                    :page-kind :article
-                                    :rewrite-href (fn [h] (markdown/rewrite-href lc h))
-                                    :prev (neighbour model lang variant group :prev prev-pl)
-                                    :next (neighbour model lang variant group :next next-pl)})
-                 node (catalogue-node model group (:rel-path variant))]
-             (if node
-               (catalogue/catalogue (assoc ctx :page-kind :catalogue :node node
-                                           :page-component (:page-component group)))
-               ;; parse ONCE: the body hiccup and the TOC come from the same
-               ;; AST, so TOC ids and heading anchors agree by construction
-               (let [[ast ds] (or (get parsed (:path variant))
-                                  [(markdown/parse (:body variant) lc)])
-                     _     (diag/emit-all! ds)
-                     depth (toc-depth cfg variant)]
-                 (page/article (assoc ctx :toc (markdown/toc ast depth)
-                                      ;; from the AST: the copy button's script
-                                      ;; goes only where there is code
-                                      :has-code? (highlight/has-code? [ast]))
-                               ;; the theme renders the title; the body's own
-                               ;; `# Title` would be a second <h1>
-                               (markdown/->hiccup (markdown/drop-leading-h1 ast) lc))))))
-         {:clogem/seo seo :clogem/source (:path variant)})])
+    (wrap-plugin-pages
+     cfg
+     (into
+      {}
+      (concat
+       ;; articles — and catalogue pages, which are articles whose primary
+       ;; variant carries `pageComponent: {name: Catalogue}` (D-P2-8)
+       (for [[_pl group] articles
+             [lang variant] (:variants group)
+             :let [seo (seo-info cfg lang (model/variant-url cfg group lang)
+                                 #(when (contains? (:variants group) %)
+                                    (model/variant-url cfg group %))
+                                 (model/identity-url cfg group))]]
+         [(model/variant-url cfg group lang)
+          (with-seo
+          (fn []
+            (let [[prev-pl next-pl] (model/neighbours model group)
+                  lc  (link-context model model lang (:rel-path variant))
+                  ctx (ctx-for lang {:group group :variant variant
+                                     :seo seo
+                                     :page-kind :article
+                                     :rewrite-href (fn [h] (markdown/rewrite-href lc h))
+                                     :prev (neighbour model lang variant group :prev prev-pl)
+                                     :next (neighbour model lang variant group :next next-pl)})
+                  node (catalogue-node model group (:rel-path variant))]
+              (if node
+                (catalogue/catalogue (assoc ctx :page-kind :catalogue :node node
+                                            :page-component (:page-component group)))
+                ;; parse ONCE: the body hiccup and the TOC come from the same
+                ;; AST, so TOC ids and heading anchors agree by construction
+                (let [cached (get parsed (:path variant))
+                      [ast ds pbundle]
+                      (if (and cached
+                               (not (and (:clogem/highlight cfg)
+                                         (ast-has-raw-code? (first cached)))))
+                        cached
+                        [(markdown/parse (:body variant) lc)])
+                      _     (when pbundle (plugins/replay-bundle! pbundle))
+                      _     (diag/emit-all! ds)
+                      depth (toc-depth cfg variant)
+                      body-ast (markdown/drop-leading-h1 ast)
+                      has-math? (and (math/enabled? cfg)
+                                     (or (math/ast-has-math? body-ast)
+                                         (and (layout/article-langs? ctx)
+                                              (boolean
+                                               (some (fn [[l v2]]
+                                                       (let [[a2] (or (get parsed (:path v2))
+                                                                      [(diag/quietly
+                                                                        (markdown/parse
+                                                                         (:body v2)
+                                                                         (link-context model model l (:rel-path v2))))])]
+                                                         (math/ast-has-math? (markdown/drop-leading-h1 a2))))
+                                                     (:variants group))))))]
+                  (page/article (assoc ctx :toc (markdown/toc ast depth)
+                                       ;; from the AST: the copy button's script
+                                       ;; goes only where there is code
+                                       :has-code? (highlight/has-code? cfg [ast])
+                                       :has-math? has-math?)
+                                ;; the theme renders the title; the body's own
+                                ;; `# Title` would be a second <h1>
+                                (markdown/->hiccup body-ast lc))))))
+          {:clogem/seo seo :clogem/source (:path variant)})])
 
-      ;; redirect stubs at the bare identity URL when every variant is prefixed
-      (when prefix-all?
-        (for [[_pl group] articles]
-          [(model/identity-url cfg group)
-           (with-seo
-             (fn [] (page/redirect-stub cfg (model/variant-url cfg group (:primary group))))
-             {:clogem/stub true
-              :clogem/source (get-in group [:variants (:primary group) :path])})]))
+       ;; redirect stubs at the bare identity URL when every variant is prefixed
+       (when prefix-all?
+         (for [[_pl group] articles]
+           [(model/identity-url cfg group)
+            (with-seo
+              (fn [] (page/redirect-stub cfg (model/variant-url cfg group (:primary group))))
+              {:clogem/stub true
+               :clogem/source (get-in group [:variants (:primary group) :path])})]))
 
-      ;; homes, paginated: /, /page/2/, … per language
-      (home-pages model ctx-for)
+       ;; homes, paginated: /, /page/2/, … per language
+       (home-pages model ctx-for)
 
-      ;; index pages
-      (index-pages model ctx-for)
+       ;; index pages
+       (index-pages model ctx-for)
 
-      ;; Task E2: the 404 page, at the output root whatever the base
-      ;; (`page-file`), unless the static directory ships its own
-      (when-not (static-404? cfg)
-        [[(str (config/base-path cfg) parity/not-found-file)
-          (with-meta
-            (fn [] (parity/not-found (ctx-for (config/default-lang cfg) {})))
-            {:clogem/file parity/not-found-file})]])))))
+       ;; Task E2: the 404 page, at the output root whatever the base
+       ;; (`page-file`), unless the static directory ships its own
+       (when-not (static-404? cfg)
+         [[(str (config/base-path cfg) parity/not-found-file)
+           (with-meta
+             (fn [] (parity/not-found (ctx-for (config/default-lang cfg) {})))
+             {:clogem/file parity/not-found-file})]]))))))
 
 (defn check-code-languages!
   "`doctor`: the unknown code languages `build` would warn about, when a
@@ -803,6 +889,76 @@
          (when-let [e @failure] (throw e))))
      [(mapv (fn [i] [(key (nth entries i)) (first (aget results i))]) (range total))
       (diag/sorted (mapcat #(second (aget results %)) (range total)))])))
+
+(defn- plugin-asset-what
+  [rel]
+  {:label (str "the plugin asset clogem/plugins/" rel)
+   :noun  "a plugin asset"})
+
+(defn- render-pages-with-plugins
+  "Two-phase parallel page rendering when active plugins exist:
+    1. Collect `[doc-hiccup page-bundle]` and diagnostics for every page in
+       parallel across `n` workers (`*defer-plugin-injection?*` bound to true);
+    2. Materialize the deduplicated union of `:assets` across all pages once
+       (`plugins/materialize-assets`), rewriting plugin CSS `url(...)`
+       references and producing the `?v=<sha8>` version table;
+    3. Inject each page's `<link>`, `<head>`, and `<script>` tags with exact
+       `?v=<sha8>` URLs and serialize to UTF-8 probe-aligned HTML bytes.
+  Returns `[rendered-pairs sorted-diagnostics plugin-asset-outputs]`."
+  [cfg out pages n]
+  (let [entries     (vec (sort-by key pages))
+        total       (count entries)
+        phase1      (object-array total)
+        w           (max 1 (min (long n) (max 1 total)))
+        collect-one (fn [f]
+                      (diag/collecting
+                       (if (:clogem/stub (meta f))
+                         [(f) (plugins/empty-page-bundle)]
+                         (plugins/collect-page f))))]
+    (binding [*defer-plugin-injection?* true]
+      (if (<= w 1)
+        (dotimes [i total]
+          (let [[uri f] (nth entries i)]
+            (aset phase1 i (try (collect-one f)
+                                (catch Throwable t (throw (render-failure uri t)))))))
+        (let [next-i  (java.util.concurrent.atomic.AtomicLong. 0)
+              failure (atom nil)
+              work    (bound-fn []
+                        (loop []
+                          (let [i (.getAndIncrement next-i)]
+                            (when (and (< i total) (nil? @failure))
+                              (let [[uri f] (nth entries i)]
+                                (try (aset phase1 i (collect-one f))
+                                     (catch Throwable t
+                                       (swap! failure #(or % (render-failure uri t))))))
+                              (recur)))))
+              workers (doall (repeatedly w #(future (work))))]
+          (doseq [wk workers] @wk)
+          (when-let [e @failure] (throw e)))))
+    (let [bundles    (map (fn [i] (second (first (aget phase1 i)))) (range total))
+          merged     (plugins/merge-page-bundles bundles)
+          all-assets (:assets merged)
+          mat        (if (seq all-assets)
+                       (plugins/materialize-assets all-assets)
+                       {:files {} :versions {}})
+          versions   (:versions mat)
+          encode-one (fn [i]
+                       (let [[uri _]     (nth entries i)
+                             [[doc b] _] (aget phase1 i)]
+                         (try
+                           [uri (align-utf8-probe-bytes
+                                 (str doctype
+                                      (h/html (plugins/inject-page-bundle cfg doc b versions))))]
+                           (catch Throwable t
+                             (throw (render-failure uri t))))))
+          rendered   (highlight/parallel-map w encode-one (range total))
+          ds         (diag/sorted (mapcat #(second (aget phase1 %)) (range total)))
+          plug-outs  (vec
+                      (for [[rel bs] (:files mat)]
+                        {:file  (fs/path out "clogem" "plugins" rel)
+                         :bytes bs
+                         :what  (plugin-asset-what rel)}))]
+      [rendered ds plug-outs])))
 
 (defn copy-tree!
   "Copy a directory tree, never symlink (see the ns docstring). `skip?`, given
@@ -1776,24 +1932,33 @@
   {:outputs [{:file :bytes}] :pages n :articles n :variants n :out dir}."
   [cfg model]
   (theme-ops/with-namespace-overrides cfg
-    (let [out         (config/out-dir cfg)
+    (let [cfg         (cond
+                        (contains? cfg :clogem/plugins) cfg
+                        (contains? (:cfg model) :clogem/plugins)
+                        (merge cfg (select-keys (:cfg model) [:clogem/plugins :clogem/claimed-fences]))
+                        :else (plugins/ensure-loaded cfg))
+          out         (config/out-dir cfg)
           ;; §11.3 item 10: Chroma is fetched, verified and listed before a
           ;; page renders — in `build` a failure stops here, before anything
           ;; is written; highlight.css is one of the theme files
           ;; CLOGEM_JOBS read (and a bad value warned about) once per build
           n           (jobs)
-          model       (prepare model)
-          ;; whether the site has code at all is read from the parsed bodies,
-          ;; so they are parsed first; with highlighting off pages parse as
-          ;; they always did
-          parsed      (when (highlight/enabled? cfg) (pre-parse model n))
-          hl          (highlight/session cfg (highlight/has-code? (map second (:sources parsed))))
+          model       (prepare (assoc model :cfg cfg))
+          ;; whether the site has code or math is read from the parsed bodies,
+          ;; so they are parsed first when highlighting or math is enabled
+          parsed      (when (or (highlight/enabled? cfg) (math/enabled? cfg))
+                        (pre-parse model n))
+          asts        (map second (:sources parsed))
+          hl          (highlight/session cfg (highlight/has-code? cfg asts))
           _           (highlight-pre-pass! hl parsed)
+          mth         (math/session cfg (math/has-math? asts))
           ;; Task E2: each file's last commit date, from one `git log` pass,
           ;; only under :theme :last-updated true (`clogem.gitlog`)
           git-dates   (gitlog/dates cfg)
-          cfg         (cond-> cfg git-dates (assoc :clogem/git-dates git-dates))
-          cfg         (cond-> cfg hl (assoc :clogem/highlight hl))
+          cfg         (cond-> cfg
+                        git-dates (assoc :clogem/git-dates git-dates)
+                        hl        (assoc :clogem/highlight hl)
+                        mth       (assoc :clogem/math mth))
           theme-files (assets/files cfg)
           ;; the fingerprints every page's asset URLs carry are those of the
           ;; very bytes asset-outputs writes (D-P4-7)
@@ -1801,7 +1966,11 @@
           model       (cond-> (assoc model :cfg cfg) parsed (assoc :clogem/parsed parsed))
           pages       (page-map model)
           base        (config/base-path cfg)
-          [rendered ds] (render-pages pages n)
+          [rendered ds plug-outs]
+          (if (plugins/active? cfg)
+            (render-pages-with-plugins cfg out pages n)
+            (let [[r d] (render-pages pages n)]
+              [r d []]))
           _           (diag/emit-all! ds)
           page-outs   (mapv (fn [[uri bytes]]
                               {:file (page-file base out uri (get pages uri)) :bytes bytes
@@ -1809,6 +1978,7 @@
                             rendered)]
       {:outputs  (vec (concat page-outs
                               (asset-outputs cfg theme-files)
+                              plug-outs
                               (seo-outputs cfg model pages)
                               (static-outputs cfg)
                               (static-pages/outputs cfg)))

@@ -12,11 +12,9 @@
 
   vdoing computes categories/tags client-side in Vue; these are plain HTML —
   one static page per category, tag and pagination step, no query strings."
-  (:require [clojure.string :as str]
-            [clogem.i18n :as i18n]
+  (:require [clogem.i18n :as i18n]
             [clogem.theme.identity :as identity]
-            [clogem.theme.layout :as layout]
-            [clogem.util :as u]))
+            [clogem.theme.layout :as layout]))
 
 ;; ---------------------------------------------------------------------------
 ;; Bars

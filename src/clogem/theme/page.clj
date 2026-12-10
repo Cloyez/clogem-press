@@ -35,7 +35,10 @@
         (layout/article-info ctx group variant)
         ;; P4-E1b: vdoing's pageT, above the content
         (modules/page-slot ctx :page-t)
-        [:div.clogem-content (layout/search-terms ctx group) content-hiccup]]
+        [(if (true? (get-in ctx [:cfg :markdown :indent-first-line]))
+           :div.clogem-content.clogem-content--indent
+           :div.clogem-content)
+         (layout/search-terms ctx group) content-hiccup]]
        ;; P4-E1b: vdoing's pageB, right after the article
        (modules/page-slot ctx :page-b)
        ;; Task E2: vdoing's PageEdit, between the article and PageNav

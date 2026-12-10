@@ -5,6 +5,7 @@
   markup, css/identity.css and js/window.js. What needs a browser is in
   test/browser/modules.test.mjs."
   (:require [babashka.fs :as fs]
+            [clojure.edn]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [clogem.cli :as cli]

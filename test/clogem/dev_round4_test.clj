@@ -12,7 +12,9 @@
             [clogem.render :as render]
             [clogem.search :as search]
             [clogem.test-runner]
-            [clogem.tools]))
+            [clogem.tools]
+            [clogem.util]
+            [org.httpkit.server]))
 
 ;; ---------------------------------------------------------------------------
 ;; Helpers
