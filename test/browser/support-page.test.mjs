@@ -20,6 +20,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { test } from './harness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..');
@@ -39,7 +40,7 @@ function run(cmd, args, opts) {
   });
 }
 
-export default async function (t) {
+test('support page header geometry, language menu, and CSP', async ({ t }) => {
   const out = await mkdtemp(path.join(os.tmpdir(), 'clogem-support-'));
   try {
     const r = await run('bb', ['support-page', '--out', out], { cwd: repo });
@@ -102,4 +103,4 @@ export default async function (t) {
   } finally {
     await rm(out, { recursive: true, force: true });
   }
-}
+});

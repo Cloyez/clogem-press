@@ -17,10 +17,11 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { findSource, startDev, waitForLine, within } from './dev-harness.mjs';
+import { test } from './harness.mjs';
 
 const permalink = '/pages/643259/';   // an English article with a sidebar and TOC
 
-export default async function (t) {
+test('bb dev live reload, build-error overlay, and recovery', async ({ t }) => {
   const dev = await startDev(t, ['--no-search']);
   try {
     if (!dev.ready) return;
@@ -79,4 +80,4 @@ export default async function (t) {
   } finally {
     await dev.stop();
   }
-}
+});

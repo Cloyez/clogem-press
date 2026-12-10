@@ -28,6 +28,8 @@
 //        article content while syncing Site UI Chrome to Malay (`Laman utama`,
 //        `Bahasa`, `Cari`).
 
+import { test } from './harness.mjs';
+
 function url(t, rel) {
   const p = rel.split('/').map(encodeURIComponent).join('/');
   return new URL(p, t.baseURL).href;
@@ -333,7 +335,10 @@ async function checkDecoupledArticleSwitcher(t) {
   }
 }
 
-export default async function widescreenLang(t) {
+test('widescreen geometry and page button clearance', async ({ t }) => {
   await checkWidescreenGeometry(t);
+});
+
+test('decoupled article language switcher and UI language sync', async ({ t }) => {
   await checkDecoupledArticleSwitcher(t);
-}
+});

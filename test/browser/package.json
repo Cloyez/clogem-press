@@ -8,9 +8,11 @@
     "node": ">=22"
   },
   "scripts": {
-    "test": "node run.mjs"
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "test:ui": "playwright test --ui"
   },
   "devDependencies": {
-    "playwright": "1.63.0"
+    "@playwright/test": "1.63.0"
   }
 }

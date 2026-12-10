@@ -35,9 +35,12 @@ jobs:
       - uses: DeLaGuardo/setup-clojure@13
         with:
           bb: ${{ matrix.bb }}
+          clj-kondo: latest
 
       - name: Show versions
-        run: bb --version
+        run: |
+          bb --version
+          clj-kondo --version
 
       # D-P3-8: the Pagefind binary is fetched, sha256-verified and cached by
       # the generator itself (`bb fetch-tool`), outside the site. The cache key
@@ -112,6 +115,9 @@ jobs:
       # without one (P4-D.4 item 8).
       - name: Allow unprivileged user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Run static lint checks
+        run: bb lint
 
       - name: Run tests
         run: bb test

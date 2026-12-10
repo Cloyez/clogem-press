@@ -25,8 +25,8 @@ JSON, and Atom/sitemap XML all run directly on Babashka built-ins.
   files never breaks URLs, and all translations of an article share one sidebar slot, one index
   row, reciprocal `hreflang` links, and one shared **giscus** discussion thread.
 - **External static page & online CV integration** — Mount pre-built third-party web bundles or
-  single-file HTML CVs via `:static-pages` under a clean subpath (`jjp~/`) or root hash route
-  (`#/`), complete with automatic root-relative asset rewriting and navbar/blogger jump links.
+  single-file HTML CVs via `:static-pages` under a configurable subpath (`cv/`, `cv~/`) or root hash
+  route (`#/`), complete with automatic root-relative asset rewriting and navbar/blogger jump links.
 - **Offline-cached search & syntax highlighting** — SHA-256-verified standalone binaries for
   **Pagefind** (per-language WASM full-text indexes with CJK segmentation and optional
   cross-language search) and **Chroma** (build-time dual-palette syntax highlighting with
@@ -177,7 +177,7 @@ Run `bb <task> --help` (or `bb --config /path/to/clogem-press/bb.edn <task> --he
 | `bb clean` | Safely deletes the build output directory, refusing any folder lacking `.clogem-output` or containing a `.git` worktree. |
 | `bb fetch-tool` | Downloads, SHA-256-verifies, and caches `pagefind` (default), `--tool chroma`, or `--tool fswatcher` and prints the resolved binary path. |
 
-*(Contributors working on the generator itself can run `bb lint` for sub-second `clj-kondo` + `node --check` static checks, and `bb test` — or `bb test --pattern <ns>` — from the `clogem-press` root; see [`AGENTS.md`](AGENTS.md).)*
+*(Contributors working on the generator itself can run `bb lint` for sub-second `clj-kondo` + `node --check` static checks, `bb test` — or `bb test --pattern <ns>` — for Clojure unit suites, and `bb test-browser` / `npm --prefix test/browser test` for `@playwright/test` browser checks; see [`AGENTS.md`](AGENTS.md).)*
 
 ---
 

@@ -53,4 +53,14 @@
   lint    {:doc "Run fast static checks (clj-kondo + node --check)."
            :requires ([clogem.lint])
            :task (apply clogem.lint/-main *command-line-args*)}
+  test-browser {:doc "Run the Playwright browser test suite (forwards file / -g filters)."
+                :requires ([babashka.fs] [babashka.process])
+                :task (let [node (or (some-> (babashka.fs/which "node") str)
+                                     (do (binding [*out* *err*]
+                                           (println "clogem-press: `node` was not found on PATH (required for browser tests)."))
+                                         (throw (ex-info "missing node" {:babashka/exit 1}))))
+                            res  (apply babashka.process/shell {:continue true}
+                                        node "test/browser/run.mjs" *command-line-args*)]
+                        (when-not (zero? (:exit res))
+                          (throw (ex-info "browser tests failed" {:babashka/exit (:exit res)}))))}
   test    {:doc "Run the test suite."                          :task (exec 'clogem.cli/test-cmd)}}}

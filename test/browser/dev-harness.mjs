@@ -18,6 +18,7 @@ import { cp, mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { freePort } from './harness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 export const repo = path.resolve(here, '..', '..');
@@ -68,33 +69,36 @@ export async function within(page, fn, arg, ms) {
   return null;
 }
 
+export async function stopChild(child) {
+  if (child && child.exitCode === null && child.signalCode === null) {
+    if (process.platform === 'win32' && child.pid) {
+      await new Promise((r) => {
+        const tk = spawn('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' });
+        tk.on('close', r);
+        tk.on('error', r);
+      });
+    } else {
+      child.kill('SIGTERM');
+    }
+    await new Promise((r) => {
+      if (child.exitCode !== null || child.signalCode !== null) return r();
+      child.on('exit', r);
+      setTimeout(r, 5000);
+    });
+  }
+}
+
 // Copy the demo, start `bb dev <args>` in it and wait until it watches.
 // Returns {site, port, lines, child, stop} once it is ready, or null after
 // a skip or a recorded failure (`t.check`). `stop()` ends it and removes
 // the copy; call it in a `finally` whatever this returned.
 export async function startDev(t, args) {
   const site = await mkdtemp(path.join(os.tmpdir(), 'clogem-dev-browser-'));
-  const port = 18900 + Math.floor(Math.random() * 90);
+  const port = await freePort();
   const lines = [];
   const state = { site, port, lines, child: null };
   state.stop = async () => {
-    const child = state.child;
-    if (child && child.exitCode === null && child.signalCode === null) {
-      if (process.platform === 'win32' && child.pid) {
-        await new Promise((r) => {
-          const tk = spawn('taskkill', ['/F', '/T', '/PID', String(child.pid)], { stdio: 'ignore' });
-          tk.on('close', r);
-          tk.on('error', r);
-        });
-      } else {
-        child.kill('SIGTERM');
-      }
-      await new Promise((r) => {
-        if (child.exitCode !== null || child.signalCode !== null) return r();
-        child.on('exit', r);
-        setTimeout(r, 5000);
-      });
-    }
+    await stopChild(state.child);
     await rm(site, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   };
   await cp(path.join(repo, 'examples', 'demo-site'), site, {

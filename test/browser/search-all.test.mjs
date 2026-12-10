@@ -25,6 +25,8 @@ import { cp, mkdtemp, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { stopChild } from './dev-harness.mjs';
+import { freePort, test } from './harness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..');
@@ -66,7 +68,7 @@ async function search(page, term) {
   await sleep(SETTLE);
 }
 
-export default async function (t) {
+async function withSearchChecks(t, fn) {
   const failed = [];     // requests under pagefind/ that did not complete
   const absolute = [];   // result hrefs that left the site
   async function page(opts = {}) {
@@ -74,10 +76,14 @@ export default async function (t) {
     p.on('requestfailed', (r) => { if (r.url().includes('/pagefind/')) failed.push(r.url()); });
     return p;
   }
+  await fn(page, absolute);
+  t.check(failed.length === 0, `no request under pagefind/ failed: ${failed.slice(0, 3).join(', ')}`);
+  t.check(absolute.length === 0, `no result href left the site: ${absolute.slice(0, 3).join(', ')}`);
+}
 
-  // ---------------------------------------------------------------- 1
-  // The English home: off by default, and only its own index is fetched
-  {
+// ---------------------------------------------------------------- 1
+test('English home default off, tick, reload, and untick', async ({ t }) => {
+  await withSearchChecks(t, async (page, absolute) => {
     const p = await page();
     const metas = [];
     p.on('request', (r) => { if (r.url().includes('.pf_meta')) metas.push(r.url()); });
@@ -113,11 +119,12 @@ export default async function (t) {
             'unticking removes the key');
     t.check(/\b0\b|No results/i.test(await summary(p).innerText()),
             'and the search is the page\'s own language again');
-  }
+  });
+});
 
-  // ---------------------------------------------------------------- 2
-  // The reader's own language leads: indexWeight 0.001 on every merge
-  {
+// ---------------------------------------------------------------- 2
+test('own language leads merged results (indexWeight 0.001)', async ({ t }) => {
+  await withSearchChecks(t, async (page, absolute) => {
     const p = await page();
     await openSearch(p, `${t.baseURL}zh-Hans/`);
     await box(p).check();
@@ -126,11 +133,12 @@ export default async function (t) {
     absolute.push(...found.filter((h) => /^https?:/.test(h)));
     t.check(found[0] === '/zh-Hans/pages/relocated/',
             `the zh-Hans result leads, not the English one: ${found.slice(0, 3).join(', ')}`);
-  }
+  });
+});
 
-  // ---------------------------------------------------------------- 3
-  // Malay and Traditional Chinese keep their own strings, in both states
-  {
+// ---------------------------------------------------------------- 3
+test('Malay and Traditional Chinese summary strings in both states', async ({ t }) => {
+  await withSearchChecks(t, async (page, absolute) => {
     for (const [lang, term, re] of [['ms', 'penjaja', /hasil untuk/], ['zh-Hant', '中文分类', /找到.*的相關結果/]]) {
       const p = await page();
       await openSearch(p, `${t.baseURL}${lang}/`);
@@ -149,11 +157,12 @@ export default async function (t) {
         t.check(found[0] === '/zh-Hant/pages/e19a7c/', `zh-Hant's own page leads: ${found.slice(0, 2).join(', ')}`);
       }
     }
-  }
+  });
+});
 
-  // ---------------------------------------------------------------- 4
-  // The language filter. No Escape here: it closes the whole modal.
-  {
+// ---------------------------------------------------------------- 4
+test('language filter dropdown narrows results', async ({ t }) => {
+  await withSearchChecks(t, async (page, absolute) => {
     const p = await page();
     await openSearch(p, `${t.baseURL}ms/`);
     await box(p).check();
@@ -173,11 +182,12 @@ export default async function (t) {
     absolute.push(...found.filter((h) => /^https?:/.test(h)));
     t.check(found.length === 1 && found[0] === '/pages/1bd8ea/',
             `filtering to Malay leaves its own page: ${found.join(', ')}`);
-  }
+  });
+});
 
-  // ---------------------------------------------------------------- 5
-  // 320 and 360 px: the row, and the open filter menu, fit
-  {
+// ---------------------------------------------------------------- 5a
+test('narrow viewports (320, 360, 480 px) row and open filter menu fit', async ({ t }) => {
+  await withSearchChecks(t, async (page) => {
     // the Chinese homes too, and 480 px: wherever the filter shared the
     // label's row (361–640 px), its menu ran 46–100 px off-screen (0.3.0)
     for (const [width, rel] of [[320, ''], [360, ''], [360, 'zh-Hans/'], [360, 'zh-Hant/'], [480, ''], [480, 'ms/']]) {
@@ -196,6 +206,12 @@ export default async function (t) {
               `${width}px /${rel}: exactly one close button (a modal built in JS draws two)`);
       await p.close();
     }
+  });
+});
+
+// ---------------------------------------------------------------- 5b
+test('narrow viewports filter labels wrap under WCAG 1.4.12 text spacing', async ({ t }) => {
+  await withSearchChecks(t, async (page) => {
     // 2026-11-01: each name is "own (page's)", the longest Malay; the labels
     // wrap (Pagefind's `wrap`) rather than end in an ellipsis, also under
     // WCAG 1.4.12 text spacing
@@ -216,11 +232,12 @@ export default async function (t) {
         await p.close();
       }
     }
-  }
+  });
+});
 
-  // ---------------------------------------------------------------- 6
-  // Keyboard: Tab reaches the box, Space toggles it, focus stays on it
-  {
+// ---------------------------------------------------------------- 6
+test('keyboard Tab reaches checkbox and Space toggles it', async ({ t }) => {
+  await withSearchChecks(t, async (page) => {
     const p = await page();
     await openSearch(p, t.baseURL);
     let reached = false;
@@ -240,11 +257,12 @@ export default async function (t) {
       await sleep(500);
       t.check(!(await box(p).isChecked()), 'Space again unticks it');
     }
-  }
+  });
+});
 
-  // ---------------------------------------------------------------- 7
-  // Blocked storage: off, and working
-  {
+// ---------------------------------------------------------------- 7
+test('blocked localStorage leaves search-all off and functional', async ({ t }) => {
+  await withSearchChecks(t, async (page, absolute) => {
     const p = await page();
     await p.addInitScript(() => {
       const bad = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); },
@@ -259,11 +277,12 @@ export default async function (t) {
     const found = await hrefs(p);
     absolute.push(...found.filter((h) => /^https?:/.test(h)));
     t.check(found.includes('/pages/cjk001/'), 'blocked storage: ticking it still searches every language');
-  }
+  });
+});
 
-  // ---------------------------------------------------------------- 8
-  // Print hides the row with the rest of the search chrome
-  {
+// ---------------------------------------------------------------- 8
+test('print hides the search-all checkbox row', async ({ t }) => {
+  await withSearchChecks(t, async (page) => {
     const p = await page();
     await openSearch(p, t.baseURL);
     await box(p).check();
@@ -272,114 +291,107 @@ export default async function (t) {
     const rects = await p.locator('.clogem-search-all').evaluate((el) => el.getClientRects().length);
     t.check(rects === 0, `print draws no checkbox row (${rects} client rects)`);
     await p.emulateMedia({ media: 'screen' });
-  }
+  });
+});
 
-  // ---------------------------------------------------------------- 9
-  // Under a non-root base: a temp build served by `bb serve`
-  {
-    const site = await mkdtemp(path.join(os.tmpdir(), 'clogem-search-all-'));
-    let server = null;
-    try {
-      if (!process.env.CLOGEM_PAGEFIND) {
-        console.log('  skip: the base part needs CLOGEM_PAGEFIND (a real Pagefind index)');
+// ---------------------------------------------------------------- 9
+test('non-root --base /clogem-demo/ build and serve', async ({ t }) => {
+  const site = await mkdtemp(path.join(os.tmpdir(), 'clogem-search-all-'));
+  let server = null;
+  try {
+    if (!process.env.CLOGEM_PAGEFIND) {
+      console.log('  skip: the base part needs CLOGEM_PAGEFIND (a real Pagefind index)');
+    } else {
+      await cp(path.join(repo, 'examples', 'demo-site'), site, {
+        recursive: true, filter: (src) => !src.split(path.sep).includes('dist'),
+      });
+      const built = await run('bb', ['--config', path.join(repo, 'bb.edn'), 'build',
+                                     '--base', '/clogem-demo/', '--no-highlight', '--no-write'],
+                              { cwd: site });
+      if (built.missing) {
+        console.log('  skip: the base part needs bb on PATH');
+      } else if (built.code !== 0) {
+        t.check(false, `bb build --base failed (${built.code}):\n${built.out}`);
       } else {
-        await cp(path.join(repo, 'examples', 'demo-site'), site, {
-          recursive: true, filter: (src) => !src.split(path.sep).includes('dist'),
-        });
-        const built = await run('bb', ['--config', path.join(repo, 'bb.edn'), 'build',
-                                       '--base', '/clogem-demo/', '--no-highlight', '--no-write'],
-                                { cwd: site });
-        if (built.missing) {
-          console.log('  skip: the base part needs bb on PATH');
-        } else if (built.code !== 0) {
-          t.check(false, `bb build --base failed (${built.code}):\n${built.out}`);
+        const port = await freePort();
+        server = spawn('bb', ['--config', path.join(repo, 'bb.edn'), 'serve',
+                              '--dir', path.join(site, 'dist'), '--base', '/clogem-demo/',
+                              '--port', String(port)],
+                       { cwd: site, stdio: ['ignore', 'pipe', 'pipe'] });
+        const origin = `http://127.0.0.1:${port}`;
+        let up = false;
+        for (let i = 0; i < 100 && !up; i++) {
+          await sleep(100);
+          up = await fetch(`${origin}/clogem-demo/`).then((r) => r.ok).catch(() => false);
+        }
+        if (!up) {
+          t.check(false, 'bb serve did not come up in 10 s');
         } else {
-          // the port, as dev-harness.mjs picks one
-          const port = 18900 + Math.floor(Math.random() * 90);
-          server = spawn('bb', ['--config', path.join(repo, 'bb.edn'), 'serve',
-                                '--dir', path.join(site, 'dist'), '--base', '/clogem-demo/',
-                                '--port', String(port)],
-                         { cwd: site, stdio: ['ignore', 'pipe', 'pipe'] });
-          const origin = `http://127.0.0.1:${port}`;
-          let up = false;
-          for (let i = 0; i < 100 && !up; i++) {
-            await sleep(100);
-            up = await fetch(`${origin}/clogem-demo/`).then((r) => r.ok).catch(() => false);
-          }
-          if (!up) {
-            t.check(false, 'bb serve did not come up in 10 s');
-          } else {
-            // a context of its own: t.newPage aborts every origin but the demo's
-            const ctx = await t.browser.newContext();
-            try {
-              const p = await ctx.newPage();
-              await openSearch(p, `${origin}/clogem-demo/`);
-              await box(p).check();
-              await search(p, TERM_CJK);
-              const found = await hrefs(p);
-              t.check(found.includes('/clogem-demo/pages/cjk001/'),
-                      `under /clogem-demo/ the merged href keeps the base: ${found.join(', ')}`);
-              t.check(!found.some((h) => /^https?:/.test(h)),
-                      'and is still site-relative (baseUrl, not the absolute merge path)');
-            } finally { await ctx.close(); }
-          }
+          // a context of its own: t.newPage aborts every origin but the demo's
+          const ctx = await t.browser.newContext();
+          try {
+            const p = await ctx.newPage();
+            await openSearch(p, `${origin}/clogem-demo/`);
+            await box(p).check();
+            await search(p, TERM_CJK);
+            const found = await hrefs(p);
+            t.check(found.includes('/clogem-demo/pages/cjk001/'),
+                    `under /clogem-demo/ the merged href keeps the base: ${found.join(', ')}`);
+            t.check(!found.some((h) => /^https?:/.test(h)),
+                    'and is still site-relative (baseUrl, not the absolute merge path)');
+          } finally { await ctx.close(); }
         }
       }
-    } finally {
-      if (server && server.exitCode === null) {
-        server.kill('SIGTERM');
-        await new Promise((r) => {
-          if (server.exitCode !== null || server.signalCode !== null) return r();
-          server.on('exit', r);
-          setTimeout(r, 5000);
-        });
-      }
-      await rm(site, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
     }
+  } finally {
+    await stopChild(server);
+    await rm(site, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
+});
 
-  // --------------------------------------------------------------- 10
-  // A merged index that fails to load (G.1 item 1): Pagefind 1.5.2 awaits
-  // each merge in turn, so one bad pf_meta failed the whole ticked search.
-  // The page falls back to its own language for this load: the search
-  // finds the reader's own page, the box ends unticked, the term and focus
-  // stay in the input, and the stored choice is kept for later pages.
-  // t.newPage, not page(): these requests fail on purpose.
-  {
-    const cases = [
-      ['one foreign pf_meta answers 404', /\/pagefind\/pagefind\.zh-hans_[^/]*\.pf_meta/, (r) => r.fulfill({ status: 404, body: 'gone' })],
-      ['every foreign pf_meta is aborted', /\/pagefind\/pagefind\.(zh-hans|zh-hant|ms|ta)_[^/]*\.pf_meta/, (r) => r.abort()],
-    ];
-    for (const [label, re, answer] of cases) {
-      const p = await t.newPage();
-      await p.addInitScript(() => { try { localStorage.setItem('clogem-search-all', '1'); } catch (e) { /* ignore */ } });
-      let hit = 0;
-      await p.route(re, (r) => { hit++; return answer(r); });
-      await openSearch(p, t.baseURL);
-      t.check(await box(p).isChecked(), `${label}: with "1" stored it opens ticked`);
-      await field(p).fill('pagefind');
-      await p.waitForFunction(() => document.querySelectorAll('pagefind-results a').length > 0, null, { timeout: 10000 })
-        .catch(() => {});
-      await sleep(500);
-      const found = await hrefs(p);
-      t.check(hit > 0, `${label}: the failing request was made (${hit})`);
-      t.check(found.includes('/pages/e19a7c/'),
-              `${label}: the search still finds the reader's own page: ${(await summary(p).innerText()).trim()} ${found.slice(0, 3).join(', ')}`);
-      t.check(!(await box(p).isChecked()), `${label}: the box ends unticked for this page`);
-      t.check((await p.evaluate(() => localStorage.getItem('clogem-search-all'))) === '1',
-              `${label}: the stored choice is kept`);
-      t.check((await field(p).inputValue()) === 'pagefind', `${label}: the typed term is kept`);
-      t.check(await p.evaluate(() => { const a = document.activeElement;
-        return !!(a && a.tagName === 'INPUT' && a.type !== 'checkbox' && a.closest('pagefind-modal')); }),
-              `${label}: focus stays in the search input`);
-    }
+// --------------------------------------------------------------- 10
+// A merged index that fails to load (G.1 item 1): Pagefind 1.5.2 awaits
+// each merge in turn, so one bad pf_meta failed the whole ticked search.
+// The page falls back to its own language for this load: the search
+// finds the reader's own page, the box ends unticked, the term and focus
+// stay in the input, and the stored choice is kept for later pages.
+// t.newPage, not page(): these requests fail on purpose.
+test('merged index failure fallback (404 and aborted)', async ({ t }) => {
+  const cases = [
+    ['one foreign pf_meta answers 404', /\/pagefind\/pagefind\.zh-hans_[^/]*\.pf_meta/, (r) => r.fulfill({ status: 404, body: 'gone' })],
+    ['every foreign pf_meta is aborted', /\/pagefind\/pagefind\.(zh-hans|zh-hant|ms|ta)_[^/]*\.pf_meta/, (r) => r.abort()],
+  ];
+  for (const [label, re, answer] of cases) {
+    const p = await t.newPage();
+    await p.addInitScript(() => { try { localStorage.setItem('clogem-search-all', '1'); } catch (e) { /* ignore */ } });
+    let hit = 0;
+    await p.route(re, (r) => { hit++; return answer(r); });
+    await openSearch(p, t.baseURL);
+    t.check(await box(p).isChecked(), `${label}: with "1" stored it opens ticked`);
+    await field(p).fill('pagefind');
+    await p.waitForFunction(() => document.querySelectorAll('pagefind-results a').length > 0, null, { timeout: 10000 })
+      .catch(() => {});
+    await sleep(500);
+    const found = await hrefs(p);
+    t.check(hit > 0, `${label}: the failing request was made (${hit})`);
+    t.check(found.includes('/pages/e19a7c/'),
+            `${label}: the search still finds the reader's own page: ${(await summary(p).innerText()).trim()} ${found.slice(0, 3).join(', ')}`);
+    t.check(!(await box(p).isChecked()), `${label}: the box ends unticked for this page`);
+    t.check((await p.evaluate(() => localStorage.getItem('clogem-search-all'))) === '1',
+            `${label}: the stored choice is kept`);
+    t.check((await field(p).inputValue()) === 'pagefind', `${label}: the typed term is kept`);
+    t.check(await p.evaluate(() => { const a = document.activeElement;
+      return !!(a && a.tagName === 'INPUT' && a.type !== 'checkbox' && a.closest('pagefind-modal')); }),
+            `${label}: focus stays in the search input`);
   }
+});
 
-  // --------------------------------------------------------------- 11
-  // The dialog opened, and a term typed, before js/search-all.js runs, with
-  // "1" stored (G.1 item 2): the term and the results survive the swap,
-  // and focus stays in the dialog, on the input.
-  {
+// --------------------------------------------------------------- 11
+// The dialog opened, and a term typed, before js/search-all.js runs, with
+// "1" stored (G.1 item 2): the term and the results survive the swap,
+// and focus stays in the dialog, on the input.
+test('dialog opened and typed before js/search-all.js runs', async ({ t }) => {
+  await withSearchChecks(t, async (page, absolute) => {
     const p = await page();
     await p.addInitScript(() => { try { localStorage.setItem('clogem-search-all', '1'); } catch (e) { /* ignore */ } });
     let release;
@@ -405,9 +417,5 @@ export default async function (t) {
       return !!(a && a.tagName === 'INPUT' && a.type !== 'checkbox' && a.closest('pagefind-modal')); }),
             `released: focus is in the dialog, on the input (${await p.evaluate(() => document.activeElement && document.activeElement.tagName)})`);
     t.check(await p.evaluate(() => !!document.querySelector('pagefind-modal dialog[open]')), 'released: the dialog is still open');
-  }
-
-  // --------------------------------------------------------------- 12
-  t.check(failed.length === 0, `no request under pagefind/ failed: ${failed.slice(0, 3).join(', ')}`);
-  t.check(absolute.length === 0, `no result href left the site: ${absolute.slice(0, 3).join(', ')}`);
-}
+  });
+});

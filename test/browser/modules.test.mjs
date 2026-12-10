@@ -18,6 +18,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { test } from './harness.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ORIGIN = 'http://clogem-e1b.test';
@@ -74,7 +75,7 @@ async function serve(t, dist, opts) {
 // the article the layout tests use: a sidebar, a TOC and both page buttons
 const ARTICLE = `${ORIGIN}/pages/17c887/`;
 
-export default async function (t) {
+test('htmlModules layout, drawer, focus ring, windows, and print', async ({ t }) => {
   const b = await build();
   try {
     if (b.missing) {
@@ -273,4 +274,4 @@ export default async function (t) {
   } finally {
     await rm(b.site, { recursive: true, force: true });
   }
-}
+});

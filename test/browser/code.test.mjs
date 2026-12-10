@@ -19,6 +19,8 @@
 // other one (overflow.test.mjs); here a wide block is also shown to scroll
 // inside its own box.
 
+import { test } from './harness.mjs';
+
 const article = 'pages/eed953/index.html';
 const wide = 'pages/e19a7c/index.html';
 
@@ -96,7 +98,7 @@ function coloured() {
   return n;
 }
 
-export default async function code(t) {
+test('code token, line number, and language label contrast per mode', async ({ t }) => {
   // ---- contrast, per mode
   for (const [label, mode, os] of [['light', 'light'], ['dark', 'dark'], ['read', 'read'],
                                    ['auto under a dark OS', null, 'dark']]) {
@@ -122,7 +124,9 @@ export default async function code(t) {
     await page.goto(t.url(article), { waitUntil: 'load' });
     t.check(await page.evaluate(coloured) === 0, 'with highlight.css blocked, every token is in --codeColor');
   }
+});
 
+test('code copy button, line numbers, no-JS, and 320px scroll', async ({ t }) => {
   // ---- line numbers are drawn, not text
   {
     const page = await inMode(t, 'light');
@@ -180,4 +184,4 @@ export default async function code(t) {
     t.check(inner > outer, `the wide block scrolls inside (${inner} > ${outer})`);
     t.check(docW <= winW, `the page does not (${docW} <= ${winW})`);
   }
-}
+});

@@ -17,13 +17,14 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { findSource, startDev, waitForLine, within } from './dev-harness.mjs';
+import { test } from './harness.mjs';
 
 const permalink = '/pages/643259/';
 // terms whose index chunks the init does not load: they are fetched after
 // the swap, with the hashes the old entry names
 const terms = ['permalink', 'front', 'language', 'directory', 'article', 'conventions'];
 
-export default async function (t) {
+test('search across bb dev background index swap', async ({ t }) => {
   const dev = await startDev(t, []);
   try {
     if (!dev.ready) return;
@@ -116,4 +117,4 @@ export default async function (t) {
   } finally {
     await dev.stop();
   }
-}
+});

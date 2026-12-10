@@ -17,6 +17,7 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
+import { test } from './harness.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const ORIGIN = 'http://clogem-e1a.test';
@@ -108,12 +109,13 @@ function contrast(a, b) {
 }
 const rgb = (s) => s.match(/[\d.]+/g).slice(0, 3).map(Number);
 
-export default async function (t) {
+const rects = (page, sel) => page.evaluate((s) => {
+  const e = document.querySelector(s);
+  return e ? e.getClientRects().length : -1;
+}, sel);
+
+test('blogger card, right bar, mobile overflow, banner contrast, print, and custom.css', async ({ t }) => {
   const zh = t.url('zh-Hans/index.html');
-  const rects = (page, sel) => page.evaluate((s) => {
-    const e = document.querySelector(s);
-    return e ? e.getClientRects().length : -1;
-  }, sel);
 
   // --- item 4: the blogger card in the drawer, at 360 px with JS -----------
   {
@@ -223,7 +225,9 @@ export default async function (t) {
     t.check(n === 1, `the footer shows the custom.css marker once: ${n}`);
     await page.close();
   }
+});
 
+test('body background rotation, reduced motion, and print', async ({ t }) => {
   // --- item 8: the body background, on a temp build -------------------------
   const b = await build();
   try {
@@ -286,13 +290,19 @@ export default async function (t) {
   } finally {
     await rm(b.site, { recursive: true, force: true });
   }
+});
 
+test('text contrast over black and white body background images', async ({ t }) => {
   // --- P4-E1a.1 item 6: text on the page keeps 4.5:1 over the image ---------
   // the footer, the home's pagination and a clear banner's text, over a
   // black and a white 64×64 image in light and dark: each text's colour
   // against the colour its own box paints most (from a screenshot)
   const one = await build(true);
   try {
+    if (one.missing) {
+      console.log(`  skip: bb is not on PATH (${one.out.trim()}); the body background checks need a temp build`);
+      return;
+    }
     t.check(one.code === 0, `the temp build with one :body-bg-img succeeds:\n${one.out}`);
     if (one.code !== 0) return;
     for (const [name, colour] of [['black', [0, 0, 0]], ['white', [255, 255, 255]]]) {
@@ -336,4 +346,4 @@ export default async function (t) {
   } finally {
     await rm(one.site, { recursive: true, force: true });
   }
-}
+});

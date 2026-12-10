@@ -23,6 +23,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { test } from './harness.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..', '..');
@@ -114,18 +115,17 @@ async function stubs(page, expectLoad) {
   return page.evaluate(() => window.__stub || []);
 }
 
-export default async function (t) {
+async function withVariants(t, keys, fn) {
   const builds = {};
   try {
-    for (const [k, a] of Object.entries(variants)) {
-      const b = await build(a);
+    for (const k of keys) {
+      const b = await build(variants[k]);
       builds[k] = b;
       if (b.missing) { console.log(`  skip: cannot run bb (${b.out.trim()})`); return; }
       t.check(b.code === 0, `${k}: bb build exited ${b.code}:\n${b.out}`);
       if (b.code !== 0) return;
     }
     const article = '/pages/643259/';
-
     async function visit(k, origin, opts) {
       const { page, requests } = await open(t, builds[k].dist, origin, opts);
       await page.goto(origin + article, { waitUntil: 'load' });
@@ -134,8 +134,14 @@ export default async function (t) {
       t.check(foreign.length === 0, `${k}: requests left the test: ${foreign.join(', ')}`);
       return { page, s };
     }
+    await fn(visit);
+  } finally {
+    for (const b of Object.values(builds)) await rm(b.site, { recursive: true, force: true });
+  }
+}
 
-    // GA4, consent denied
+test('ga4 and plausible analytics loader, consent, and DNT/GPC gates', async ({ t }) => {
+  await withVariants(t, ['ga4', 'plausible', 'legacy'], async (visit) => {
     {
       const { page, s } = await visit('ga4', HOST);
       t.check(s.length === 1 && s[0].src === 'https://www.googletagmanager.com/gtag/js?id=G-ABC123',
@@ -162,8 +168,6 @@ export default async function (t) {
       t.check(s.length === 0, `ga4: loaded under ${name}: ${JSON.stringify(s)}`);
       t.check(await page.evaluate(() => window.dataLayer === undefined), `ga4: dataLayer set under ${name}`);
     }
-
-    // Plausible, the new script
     {
       const { page, s } = await visit('plausible', HOST);
       t.check(s.length === 1 && s[0].src === 'https://plausible.io/js/pa-XyZ.js', `plausible: ${JSON.stringify(s)}`);
@@ -176,16 +180,17 @@ export default async function (t) {
       const { s } = await visit('plausible', HOST, { init: gpc, expectLoad: false });
       t.check(s.length === 0, `plausible: loaded under GPC: ${JSON.stringify(s)}`);
     }
-
-    // Plausible, the legacy script
     {
       const { s } = await visit('legacy', HOST);
       t.check(s.length === 1 && s[0].src === 'https://plausible.io/js/script.js' &&
               s[0].attrs['data-domain'] === 'clogem-demo.example',
               `plausible legacy: the stub did not see data-domain: ${JSON.stringify(s)}`);
     }
+  });
+});
 
-    // Umami
+test('umami analytics loader default and :respect-dnt false', async ({ t }) => {
+  await withVariants(t, ['umami', 'umamiNoDnt'], async (visit) => {
     {
       const { s } = await visit('umami', HOST);
       t.check(s.length === 1 && s[0].src === 'https://cloud.umami.is/script.js' &&
@@ -201,13 +206,10 @@ export default async function (t) {
       const { s } = await visit('umami', HOST, { init: dnt, expectLoad: false });
       t.check(s.length === 0, `umami: loaded under DNT: ${JSON.stringify(s)}`);
     }
-    // :respect-dnt false: loads under DNT and GPC, and does not ask Umami to
     for (const init of [dnt, gpc]) {
       const { s } = await visit('umamiNoDnt', HOST, { init, expectLoad: true });
       t.check(s.length === 1 && !('data-do-not-track' in s[0].attrs),
               `umami with :respect-dnt false: ${JSON.stringify(s)}`);
     }
-  } finally {
-    for (const b of Object.values(builds)) await rm(b.site, { recursive: true, force: true });
-  }
-}
+  });
+});

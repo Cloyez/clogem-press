@@ -28,6 +28,7 @@ import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { test } from './harness.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const homes = ['', 'zh-Hans/', 'zh-Hant/', 'ms/', 'ta/'];
@@ -208,10 +209,13 @@ async function nonHeading(t, widths) {
 // ---------------------------------------------------------------------------
 // 1. --navbarHeight, anchors below the navbar, smooth scrolling
 
-async function item1(t) {
+async function item1HeightsAndAnchors(t) {
   await heights(t, [1024, 1280, 1440]);
   await anchorsAt(t, [1024, 1280, 1440]);
+  await nonHeading(t, [1280]);
+}
 
+async function item1TocClicks(t) {
   // TOC clicks, where the TOC shows; an entry clicked is marked once
   // scrolling settles, the last ones too, whose heading cannot reach the top
   // (P4-B2b.1 item 9: toc.js marked an earlier entry at the end of the page)
@@ -240,8 +244,9 @@ async function item1(t) {
     t.check(toc >= nav, `${width}px: the stuck TOC's top ${toc} is under the navbar (bottom ${nav})`);
     await page.close();
   }
+}
 
-  await nonHeading(t, [1280]);
+async function item1TocGrowthAndSmooth(t) {
 
   // the end of the page, beyond a click (P4-B2b.1 item 9): a fragment
   // followed mid-page does not win once the reader scrolls on to the end
@@ -384,48 +389,6 @@ async function item1(t) {
     await page.close();
   }
 
-  // focus: Shift+Tab from the last stop back through every stop never leaves
-  // a focused element's top above the navbar's bottom (WCAG 2.2 SC 2.4.11).
-  // P4-B2b.2: Chromium 141 does not scroll a focus already inside the
-  // viewport, so one at y 0–57 stayed under the navbar; js/nav.js moves it
-  // out. Every height, since the stops' positions decide which ones hide
-  for (const [rm, sizes] of [['reduce', [360, 1024, 1280].flatMap((w) => [600, 740, 800, 900].map((h) => [w, h]))],
-                             ['no-preference', [[1280, 800]]]]) {
-    for (const [width, height] of sizes) {
-      const page = await t.newPage({ viewport: { width, height }, reducedMotion: rm });
-      for (const rel of [article, '', 'pages/17c887/']) {
-        await open(page, t, rel);
-        await page.evaluate(() => {
-          const all = [...document.querySelectorAll('a[href], button, summary, input, iframe, [tabindex]:not([tabindex="-1"])')]
-            .filter((e) => e.checkVisibility() && !e.closest('[inert]'));
-          scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
-          all[all.length - 1].focus();
-        });
-        await settle(page);
-        let bad = 0, n = 0;
-        for (let i = 0; i < 200; i++) {
-          await page.keyboard.press('Shift+Tab');
-          if (rm !== 'reduce') await settle(page);
-          const f = await page.evaluate(() => {
-            const e = document.activeElement;
-            const nb = document.querySelector('.clogem-navbar');
-            if (!e || e === document.body || nb.contains(e)) return null;
-            return { what: e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : ''),
-                     top: e.getBoundingClientRect().top, bottom: e.getBoundingClientRect().bottom, nav: nb.getBoundingClientRect().bottom };
-          });
-          if (!f) break;   // the navbar: every stop before it is checked
-          n++;
-          if (f.top < f.nav - 1) {
-            bad++;
-            t.check(false, `${width}×${height} ${rm} /${rel}: Shift+Tab stop ${i + 1} (${f.what}, y ${f.top.toFixed(1)}–${f.bottom.toFixed(1)}) is under the navbar (bottom ${f.nav.toFixed(1)})`);
-          }
-        }
-        t.check(n >= 10 && bad === 0, `${width}×${height} ${rm} /${rel}: ${n} Shift+Tab stops before the navbar, ${bad} under it`);
-      }
-      await page.close();
-    }
-  }
-
   // smooth scrolling, unless reduced motion
   for (const rm of ['no-preference', 'reduce']) {
     const page = await t.newPage({ viewport: { width: 1280, height: 740 }, reducedMotion: rm });
@@ -448,6 +411,47 @@ async function item1(t) {
     t.check(final > 1000, `${rm}: the click scrolled to ${final}`);
     if (rm === 'reduce') t.check(samples[0] === final, `reduce: the first sample ${samples[0]} is already the final ${final}`);
     else t.check(samples.some((y) => y > 0 && y < final), `no-preference: a frame between 0 and ${final} (${samples.slice(0, 8).join(', ')}…)`);
+    await page.close();
+  }
+}
+
+// focus: Shift+Tab from the last stop back through every stop never leaves
+// a focused element's top above the navbar's bottom (WCAG 2.2 SC 2.4.11).
+// P4-B2b.2: Chromium 141 does not scroll a focus already inside the
+// viewport, so one at y 0–57 stayed under the navbar; js/nav.js moves it
+// out. Every height, since the stops' positions decide which ones hide
+async function checkShiftTabClearance(t, rm, sizes, pages = [article, '', 'pages/17c887/']) {
+  for (const [width, height] of sizes) {
+    const page = await t.newPage({ viewport: { width, height }, reducedMotion: rm });
+    for (const rel of pages) {
+      await open(page, t, rel);
+      await page.evaluate(() => {
+        const all = [...document.querySelectorAll('a[href], button, summary, input, iframe, [tabindex]:not([tabindex="-1"])')]
+          .filter((e) => e.checkVisibility() && !e.closest('[inert]'));
+        scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
+        all[all.length - 1].focus();
+      });
+      await settle(page);
+      let bad = 0, n = 0;
+      for (let i = 0; i < 200; i++) {
+        await page.keyboard.press('Shift+Tab');
+        if (rm !== 'reduce') await settle(page);
+        const f = await page.evaluate(() => {
+          const e = document.activeElement;
+          const nb = document.querySelector('.clogem-navbar');
+          if (!e || e === document.body || nb.contains(e)) return null;
+          return { what: e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.split(' ')[0] : ''),
+                   top: e.getBoundingClientRect().top, bottom: e.getBoundingClientRect().bottom, nav: nb.getBoundingClientRect().bottom };
+        });
+        if (!f) break;   // the navbar: every stop before it is checked
+        n++;
+        if (f.top < f.nav - 1) {
+          bad++;
+          t.check(false, `${width}×${height} ${rm} /${rel}: Shift+Tab stop ${i + 1} (${f.what}, y ${f.top.toFixed(1)}–${f.bottom.toFixed(1)}) is under the navbar (bottom ${f.nav.toFixed(1)})`);
+        }
+      }
+      t.check(n >= 10 && bad === 0, `${width}×${height} ${rm} /${rel}: ${n} Shift+Tab stops before the navbar, ${bad} under it`);
+    }
     await page.close();
   }
 }
@@ -1050,7 +1054,7 @@ const focusIn = (page, sel) => page.evaluate((sel) => !!document.activeElement &
 const asides = (page) => page.evaluate(() => ({ n: document.querySelectorAll('aside.clogem-sidebar').length,
                                                 ids: document.querySelectorAll('#clogem-drawer').length }));
 
-async function item4(t) {
+async function item4Closed(t) {
   await heights(t, [320, 360, 768]);
   await anchorsAt(t, [320, 360, 768]);
   await nonHeading(t, [360]);
@@ -1093,6 +1097,9 @@ async function item4(t) {
     }
     await page.close();
   }
+}
+
+async function item4Open(t) {
 
   // open, at 320, with everything in it open: nothing overflows, the
   // drawer fits the viewport and its last link can be focused in it
@@ -1924,20 +1931,57 @@ async function item13(t) {
   }
 }
 
-// each item on its own (P4-B2b.1 item 8): a throw is that item's failure,
-// and the later items still run. CLOGEM_LAYOUT_ITEMS=item1,item13 runs only
-// those
-export default async function layout(t) {
-  const items = [item1, item1Load, item1Focus, item2, item2Resize, item2LongNav, item3, item3RightMenuBar, item4, item5, item6, item6Desktop, item7,
-                 item10, item11, item12, item13];
-  const only = (process.env.CLOGEM_LAYOUT_ITEMS || '').split(',').map((n) => n.trim()).filter(Boolean);
-  for (const n of only) t.check(items.some((i) => i.name === n), `CLOGEM_LAYOUT_ITEMS: no item ${n} (${items.map((i) => i.name).join(', ')})`);
-  for (const item of items) {
-    if (only.length && !only.includes(item.name)) continue;
-    try {
-      await item(t);
-    } catch (e) {
-      t.check(false, `${item.name} threw: ${e && e.stack || e}`);
+// each item is registered as parallel @playwright/test cases (with multi-minute
+// items item1 and item4 sharded into parallel sub-tests): a throw or check
+// failure fails that test alone, and CLOGEM_LAYOUT_ITEMS=item1,item13 runs
+// only those items (an unknown name fails).
+const knownItems = [
+  'item1', 'item1Load', 'item1Focus', 'item2', 'item2Resize', 'item2LongNav',
+  'item3', 'item3RightMenuBar', 'item4', 'item5', 'item6', 'item6Desktop',
+  'item7', 'item10', 'item11', 'item12', 'item13',
+];
+
+const testCases = [
+  ['item1', 'item1: heights, anchors, and non-heading targets', item1HeightsAndAnchors],
+  ['item1', 'item1: TOC clicks and sticky offset', item1TocClicks],
+  ['item1', 'item1: end-of-page, dynamic growth, 6rem navbar, and smooth scroll', item1TocGrowthAndSmooth],
+  ['item1', 'item1: Shift+Tab focus clearance (reduce 360px)', (t) => checkShiftTabClearance(t, 'reduce', [600, 740, 800, 900].map((h) => [360, h]))],
+  ['item1', 'item1: Shift+Tab focus clearance (reduce 1024px)', (t) => checkShiftTabClearance(t, 'reduce', [600, 740, 800, 900].map((h) => [1024, h]))],
+  ['item1', 'item1: Shift+Tab focus clearance (reduce 1280px)', (t) => checkShiftTabClearance(t, 'reduce', [600, 740, 800, 900].map((h) => [1280, h]))],
+  ['item1', 'item1: Shift+Tab focus clearance (smooth 1280x800)', (t) => checkShiftTabClearance(t, 'no-preference', [[1280, 800]])],
+  ['item1Load', 'item1Load', item1Load],
+  ['item1Focus', 'item1Focus', item1Focus],
+  ['item2', 'item2', item2],
+  ['item2Resize', 'item2Resize', item2Resize],
+  ['item2LongNav', 'item2LongNav', item2LongNav],
+  ['item3', 'item3', item3],
+  ['item3RightMenuBar', 'item3RightMenuBar', item3RightMenuBar],
+  ['item4', 'item4: mobile navbar, anchors, and closed drawer', item4Closed],
+  ['item4', 'item4: open drawer fit, reduced motion, and focus ring', item4Open],
+  ['item5', 'item5', item5],
+  ['item6', 'item6', item6],
+  ['item6Desktop', 'item6Desktop', item6Desktop],
+  ['item7', 'item7', item7],
+  ['item10', 'item10', item10],
+  ['item11', 'item11', item11],
+  ['item12', 'item12', item12],
+  ['item13', 'item13', item13],
+];
+
+const only = (process.env.CLOGEM_LAYOUT_ITEMS || '').split(',').map((n) => n.trim()).filter(Boolean);
+const unknown = only.filter((n) => !knownItems.includes(n));
+
+if (unknown.length > 0) {
+  test('CLOGEM_LAYOUT_ITEMS', async ({ t }) => {
+    for (const n of unknown) {
+      t.check(false, `CLOGEM_LAYOUT_ITEMS: no item ${n} (${knownItems.join(', ')})`);
     }
-  }
+  });
+}
+
+for (const [itemName, title, fn] of testCases) {
+  test(title, async ({ t }) => {
+    test.skip(only.length > 0 && !only.includes(itemName), `excluded by CLOGEM_LAYOUT_ITEMS=${process.env.CLOGEM_LAYOUT_ITEMS}`);
+    await fn(t);
+  });
 }

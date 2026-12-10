@@ -13,6 +13,8 @@
 // Expected colours are what the stylesheets being served compute (palette()
 // below), so the test follows the palette rather than restating it.
 
+import { test } from './harness.mjs';
+
 const article = 'pages/643259/index.html';   // en, sidebar, TOC, comments
 
 // {mode → {var → computed value}}: what theme.css computes on <html> in
@@ -82,11 +84,16 @@ async function firstFrame(t, url, { os, stored, storageThrows = false, js = true
   return { bg, mode };
 }
 
-export default async function modes(t) {
+async function loadPalette(t) {
   const url = t.url(article);
   const pal = await palette(t, url);
   const bodyBg = Object.fromEntries(Object.entries(pal).map(([m, v]) => [m, v['--bodyBg']]));
   const mainBg = Object.fromEntries(Object.entries(pal).map(([m, v]) => [m, v['--mainBg']]));
+  return { url, pal, bodyBg, mainBg };
+}
+
+test('first frame, keyboard toggle, mode labels, CSP, and live OS change', async ({ t }) => {
+  const { url, bodyBg } = await loadPalette(t);
 
   // --- the first frame ----------------------------------------------------
   const matrix = [
@@ -295,6 +302,10 @@ export default async function modes(t) {
     t.check(await bg() === bodyBg.light, 'and back');
     await page.close();
   }
+});
+
+test('Pagefind search modal and CSS variables per mode', async ({ t }) => {
+  const { url, pal, mainBg } = await loadPalette(t);
 
   // --- the search modal follows the mode -----------------------------------
   for (const mode of ['dark', 'read', 'light']) {
@@ -349,7 +360,9 @@ export default async function modes(t) {
     t.check(lost.lost.length === 0, `${mode}: Pagefind's :root wins over the theme's ${lost.lost.join(', ')}`);
     await page.close();
   }
+});
 
+test('card and line page styles across pages and modes', async ({ t }) => {
   // --- card and line page styles (P4-B2a item 5) -----------------------------
   // The demo builds with :page-style :card; <html>'s style class is switched
   // in-page. Auto is the no-JS page under a dark OS, where theme-mode-auto
@@ -418,7 +431,9 @@ export default async function modes(t) {
       await page.close();
     }
   }
+});
 
+test('keyboard focus rings across 40 Tab stops', async ({ t }) => {
   // --- focus rings (P4-B2a item 6, D-P4-9) -----------------------------------
   // Every stop of 40 Tabs draws the theme's ring: solid, at least 2px, in
   // the ring colour — the code ring inside a code block. B1 left links,
@@ -481,6 +496,10 @@ export default async function modes(t) {
       await page.close();
     }
   }
+});
+
+test('print styles and overrides/custom.css', async ({ t }) => {
+  const url = t.url(article);
 
   // --- print -------------------------------------------------------------------
   // P4-B2b: at two sizes, each checking the controls that are drawn there —
@@ -580,4 +599,4 @@ export default async function modes(t) {
     t.check(iconBox && iconBox.width > 0 && iconBox.width < 40, `the sprite icons render at text size: ${JSON.stringify(iconBox)}`);
     await page.close();
   }
-}
+});

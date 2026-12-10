@@ -24,6 +24,8 @@
 // The navbar's one-row scan (801–1600 px, every home) is layout.test.mjs
 // item 2's, which runs on the same demo.
 
+import { test } from './harness.mjs';
+
 const homes = ['', 'zh-Hans/', 'zh-Hant/', 'ms/', 'ta/'];
 const article = 'pages/c0nta1/';
 
@@ -273,12 +275,8 @@ async function item4Baseline(t) {
   }
 }
 
-export default async function (t) {
-  for (const item of [item1, item2, item3, item4, item4LongWord, item4Baseline]) {
-    try {
-      await item(t);
-    } catch (e) {
-      t.check(false, `${item.name} threw: ${e && e.stack || e}`);
-    }
-  }
+for (const item of [item1, item2, item3, item4, item4LongWord, item4Baseline]) {
+  test(item.name, async ({ t }) => {
+    await item(t);
+  });
 }
