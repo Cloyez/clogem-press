@@ -1,6 +1,6 @@
 # AGENTS.md — Contributor & Agent Guide for clogem-press
 
-Keep sessions fast, focused, and low-noise. Read only the files relevant to your task—do **not** bulk-read `history/` or unrelated multi-thousand-line files unless tracing a specific regression.
+Keep sessions fast, focused, and low-noise. Read only the files relevant to your task—do **not** bulk-read `history/`, `*.clj.old` archived tests, or unrelated multi-thousand-line files unless tracing a specific regression.
 
 ## Project Invariants (Non-Negotiable)
 
@@ -86,3 +86,7 @@ Run `bb fetch-tool` (or `--tool chroma` / `--tool fswatcher`) once to populate a
 
 - **Assert contracts and behavior, not raw source text**: Prefer testing rendered DOM/HTML semantics, parsed CSS rules (`clogem.css-palette/parse`), Node VM execution behavior, model data, diagnostics, or real browser geometry over `slurp`ing `.css`/`.js` files for exact variable names or regex line counts.
 - **Avoid brittle over-pinning**: Only keep source-level assertions when guarding a hard security, CSP hash, privacy-disclosure (`localStorage` inventory), or zero-dependency invariant that cannot be verified cleanly at runtime.
+- **Progressive test-toolchain roadmap & `.clj.old` archival rule** (see `research/14-testing-and-library-architecture.md` §3):
+  - Top-level `bb.edn` `:deps` MUST stay `{}` forever; test-only libraries (`nubank/matcher-combinators`, `org.clj-commons/hickory`, plus Babashka's built-in `clojure.test.check`) belong strictly under `:tasks -> test -> :extra-deps` (`:extra-paths ["test"]`).
+  - Migrate progressively across **(1) new tests**, **(2) existing tests requiring major edits**, and **(3) high-maintenance brittle legacy tests** (leave stable untouched legacy tests as-is).
+  - **Never delete replaced legacy test code**: when rewriting or replacing an existing test file, archive the original file in place by renaming it with a `.clj.old` suffix (e.g. `foo_test.clj.old`, automatically ignored by Clojure classloading and `bb lint`).

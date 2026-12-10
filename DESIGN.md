@@ -893,3 +893,20 @@ and opens every language's footer with the exact publisher copyright string
 `© 2026 EchoJustus (Jiapeng Ji). clogem-press.` — pinned in `support/support_page.clj` and verified
 by `test/clogem/support_page_test.clj`. Full operational instructions live in
 [`support/README.md`](support/README.md).
+
+### 10.5 Progressive Test-Toolchain Roadmap
+
+While top-level `bb.edn` `:deps {}` remains permanently zero-dependency for site builds and CLI runtime,
+the test suite follows an approved progressive modernization roadmap
+([`research/14-testing-and-library-architecture.md`](research/14-testing-and-library-architecture.md) §3):
+- **Task-scoped test dependencies (`bb.edn` `:tasks -> test -> :extra-deps`):** Isolate
+  `nubank/matcher-combinators` (structural submap matching & readable diffs) and
+  `org.clj-commons/hickory` (HTML-to-data-tree parsing over Babashka's built-in `org.jsoup.Jsoup`)
+  strictly inside the `test` task alongside Babashka's built-in `clojure.test.check` and lightweight
+  in-process `bb test --watch` / `bb nrepl` tasks—adding **0 bytes and 0 network requests** to `bb build`,
+  `bb dev`, `bb doctor`, or `bb release`.
+- **Progressive migration & `.clj.old` archival rule:** Apply the modern test stack incrementally to
+  **(1) newly authored tests**, **(2) existing tests undergoing major feature changes**, and
+  **(3) legacy tests with excessive maintenance cost or brittle regex coupling**. Replaced legacy test
+  files MUST NOT be deleted; archive the original file in place by appending `.old`
+  (`test/clogem/<name>_test.clj.old`, inert to classloaders and `bb lint`).
