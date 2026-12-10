@@ -7,6 +7,7 @@
   `--no-build` is set, binds one static HTTP preview server per site on
   sequential local ports (or OS-assigned ephemeral ports when `--port 0`),
   and prints an aligned directory of local URLs."
+  (:refer-clojure :exclude [run!])
   (:require [babashka.fs :as fs]
             [clojure.string :as str]
             [clogem.config :as config]

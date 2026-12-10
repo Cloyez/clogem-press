@@ -201,7 +201,7 @@
   (boolean (re-find #"\r?\n[ \t>]*\r?\n" (subs s a b))))
 
 (defn- count-run
-  ^long [^String s ^long i ^long len ^char target]
+  ^long [^String s ^long i ^long len target]
   (loop [j i]
     (if (and (< j len) (= target (.charAt s j)))
       (recur (inc j))
@@ -359,7 +359,7 @@
 
 (defn- find-latex-close
   "Find closing `\\)` or `\\]` in `s` from `from`."
-  [^String s ^long from ^long len ^char close-ch allow-blank-lines?]
+  [^String s from len close-ch allow-blank-lines?]
   (loop [j from]
     (when (< (inc j) len)
       (let [c (.charAt s j)]
@@ -375,7 +375,7 @@
   (`delim` is `\\~` or `\\^`). Rejects unescaped whitespace and `delim` runs;
   unescapes `\\ ` to space and `\\<delim>` to `<delim>`. Returns `[inner end-i]`
   or nil."
-  [^String s ^long i ^long len ^char delim]
+  [^String s ^long i ^long len delim]
   (loop [j (inc i) buf (StringBuilder.)]
     (when (< j len)
       (let [c (.charAt s j)]

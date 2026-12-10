@@ -22,6 +22,7 @@
       front-matter keys, and unsupported custom containers.
     - `--dry-run` performs the full scan, giscus marker calculation and audit
       without creating or writing any files."
+  (:refer-clojure :exclude [run!])
   (:require [babashka.fs :as fs]
             [clojure.pprint :as pprint]
             [clojure.string :as str]

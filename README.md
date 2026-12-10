@@ -96,6 +96,25 @@ or set `CLOGEM_PAGEFIND`, `CLOGEM_CHROMA`, `CLOGEM_KATEX`, `CLOGEM_FSWATCHER`, a
 `CLOGEM_TOOLS_DIR` for air-gapped CI. Use `CLOGEM_JOBS=1` for single-threaded builds or
 `CLOGEM_RELEASE_DIR` as the default `bb release` target.
 
+### 4. Running with Traditional JVM Clojure (Optional)
+
+Babashka (`bb` + `bb.edn`) is the recommended default: all runtime libraries are compiled into `bb`
+with instant startup and zero external dependencies (`:deps {}`). If you prefer running on
+traditional JVM Clojure (`clj` 1.11+ / JDK 11+), copy or rename [`deps.edn.example`](deps.edn.example)
+to `deps.edn` (and optionally rename `bb.edn` to `bb.edn.disabled` so you only maintain a single
+active `.edn` configuration file):
+
+```bash
+cp deps.edn.example deps.edn          # optional: mv bb.edn bb.edn.disabled
+clj -M:doctor  --site-dir examples/demo-site
+clj -M:build   --site-dir examples/demo-site
+clj -M:dev     --site-dir examples/demo-site
+clj -M:release --site-dir examples/demo-site --to ../published
+```
+
+*(JVM notes: cold startup takes ~1–2 s vs. milliseconds on Babashka; `clj -M:dev` automatically
+uses the built-in `babashka.fs` polling watcher instead of the Babashka-native `fswatcher` pod.)*
+
 ---
 
 ## Four Site Morphologies
@@ -256,7 +275,8 @@ Run `bb <task> --help` (or `bb --config /path/to/clogem-press/bb.edn <task> --he
 ## Documentation & Architecture Map
 
 - **[`config.example.edn`](config.example.edn)** — Complete `.vimrc`-style annotated `site.edn`
-  schema with defaults and ready-to-uncomment recipes.
+  schema with defaults and ready-to-uncomment recipes (plus optional [`deps.edn.example`](deps.edn.example)
+  for running on traditional JVM Clojure `clj`).
 - **[`docs/plugin-api.md`](docs/plugin-api.md)** — Plugin API v1 reference & author guide (`:ns` /
   `:deps/root` / local `:path` loading, the 4 extension hooks, multi-file/WASM/font bundling, and
   verified SHA-256 asset caching).

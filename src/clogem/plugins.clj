@@ -10,8 +10,7 @@
   `tools`, and `util` (never on `markdown`, `containers`, `assets`, `render`,
   or `theme.layout`), so core pipeline stages can require `clogem.plugins`
   with zero circular dependencies."
-  (:require [babashka.classpath :as cp]
-            [babashka.fs :as fs]
+  (:require [babashka.fs :as fs]
             [babashka.http-client :as http]
             [babashka.process :as p]
             [cheshire.core :as json]
@@ -948,11 +947,42 @@
 (def ^:private added-classpath-dirs
   (atom #{}))
 
+(def ^:private runtime-add-classpath!
+  "Babashka uses `babashka.classpath/add-classpath`; traditional JVM Clojure
+  appends the directory URL to `Compiler/LOADER` (when bound) and the context
+  thread's `DynamicClassLoader` so both `require` and `io/resource` (including
+  across `pmap`/`future` workers) see `:path` plugins."
+  (if (System/getProperty "babashka.version")
+    (do (require 'babashka.classpath)
+        (resolve 'babashka.classpath/add-classpath))
+    (eval
+     '(fn [dir]
+        (let [url (.toURL (.toURI (clojure.java.io/file dir)))
+              th  (Thread/currentThread)
+              cl  (.getContextClassLoader th)
+              ldr (when (.isBound clojure.lang.Compiler/LOADER)
+                    (deref clojure.lang.Compiler/LOADER))
+              dcl (loop [c cl]
+                    (cond
+                      (instance? clojure.lang.DynamicClassLoader c) c
+                      (some? c) (recur (.getParent c))
+                      :else nil))]
+          (when (instance? clojure.lang.DynamicClassLoader ldr)
+            (.addURL ^clojure.lang.DynamicClassLoader ldr url))
+          (if dcl
+            (when-not (identical? dcl ldr)
+              (.addURL ^clojure.lang.DynamicClassLoader dcl url))
+            (let [fresh (if (instance? clojure.lang.DynamicClassLoader ldr)
+                          ldr
+                          (doto (clojure.lang.DynamicClassLoader. cl)
+                            (.addURL url)))]
+              (.setContextClassLoader th fresh))))))))
+
 (defn- add-classpath-once!
   [dir]
   (let [norm (str (fs/normalize (fs/absolutize dir)))]
     (when-not (contains? @added-classpath-dirs norm)
-      (cp/add-classpath norm)
+      (runtime-add-classpath! norm)
       (swap! added-classpath-dirs conj norm))))
 
 (defn- unwrap-symbol
@@ -1059,9 +1089,9 @@
 (defn- resolve-var-from-ns!
   [cfg-file idx ns-sym var-sym hint & [reload?]]
   (try
-    (if reload?
-      (require ns-sym :reload)
-      (require ns-sym))
+    (cond
+      reload?                 (require ns-sym :reload)
+      (nil? (find-ns ns-sym)) (require ns-sym))
     (if-let [v (ns-resolve ns-sym var-sym)]
       v
       (do (diag/error! cfg-file

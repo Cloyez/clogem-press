@@ -6,6 +6,7 @@
   `<out>/sitemap.xml`, verifies `<out>/<key>.txt` exists and matches `:key`,
   checks every URL belongs to `:site :url`'s host, and POSTs batches of up to
   10,000 URLs to the IndexNow endpoint via `java.net.http.HttpClient`."
+  (:refer-clojure :exclude [run!])
   (:require [babashka.fs :as fs]
             [cheshire.core :as json]
             [clojure.data.xml :as xml]

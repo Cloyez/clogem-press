@@ -16,6 +16,7 @@
   This namespace intentionally does not require `clogem.assets`, `clogem.render`,
   `clogem.dev`, `clogem.cli`, or `clogem.theme.*` at load time so any of them
   can depend on `clogem.theme-ops` without a circular dependency."
+  (:refer-clojure :exclude [run!])
   (:require [babashka.fs :as fs]
             [clojure.java.io :as io]
             [clojure.string :as str]

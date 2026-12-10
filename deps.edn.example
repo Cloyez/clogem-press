@@ -1,0 +1,67 @@
+;; Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
+;;
+;; Optional JVM Clojure (`clj` / `clojure`) configuration template for clogem-press.
+;;
+;; Babashka (`bb` + `bb.edn`) is the primary, zero-dependency runtime recommended for
+;; clogem-press: all required libraries are compiled into the `bb` binary and start in
+;; milliseconds.
+;;
+;; Kept with a `.example` suffix so neither `bb` nor `clj` loads two active configuration
+;; files at once. If you prefer running on traditional JVM Clojure (`clj` 1.11+ / JDK 11+):
+;;
+;;   1. Copy or rename `deps.edn.example` -> `deps.edn`
+;;   2. (Optional, recommended) Rename `bb.edn` -> `bb.edn.disabled` if you only intend to
+;;      use `clj`, so you maintain a single active `.edn` configuration file.
+;;
+;; Common invocations (from the clogem-press directory, passing `--site-dir <your-site>`):
+;;
+;;   clj -M:doctor  --site-dir examples/demo-site
+;;   clj -M:build   --site-dir examples/demo-site
+;;   clj -M:dev     --site-dir examples/demo-site
+;;   clj -M:release --site-dir examples/demo-site --to ../published
+;;   clj -M:cli new --site-dir examples/demo-site --post "Hello JVM"
+;;   clj -M:test --pattern markdown-options
+;;
+;; Runtime notes on JVM Clojure vs. Babashka:
+;; - `dev` automatically falls back to the built-in `babashka.fs` polling file watcher
+;;   (the `pod-babashka-fswatcher` native pod is Babashka-specific).
+;; - Local `:path` plugins (`site.edn` `:plugins [{:path "..."}]`) load dynamically via
+;;   `clojure.lang.DynamicClassLoader`; `:ns` plugins resolve from `:deps` / `:extra-deps`.
+
+{:paths ["src" "support"]
+
+ :deps
+ {org.clojure/clojure            {:mvn/version "1.12.0"}
+  babashka/fs                    {:mvn/version "0.5.24"}
+  babashka/process               {:mvn/version "0.6.23"}
+  org.babashka/cli               {:mvn/version "0.8.63"}
+  org.babashka/http-client       {:mvn/version "0.4.22"}
+  cheshire/cheshire              {:mvn/version "5.13.0"}
+  clj-commons/clj-yaml           {:mvn/version "1.0.29"}
+  hiccup/hiccup                  {:mvn/version "2.0.0-RC3"}
+  http-kit/http-kit              {:mvn/version "2.8.0"}
+  io.github.nextjournal/markdown {:mvn/version "0.7.222"}
+  org.clojure/data.xml           {:mvn/version "0.2.0-alpha9"}}
+
+ :aliases
+ {:cli           {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli"]}
+  :build         {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "build"]}
+  :release       {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "release"]}
+  :dev           {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "dev"]}
+  :serve         {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "serve"]}
+  :showcase      {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "showcase"]}
+  :doctor        {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "doctor"]}
+  :clean         {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "clean"]}
+  :fm-fix        {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "fm-fix"]}
+  :new           {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "new"]}
+  :edit-fm       {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "edit-fm"]}
+  :migrate       {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "migrate"]}
+  :theme         {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "theme"]}
+  :indexnow      {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "indexnow"]}
+  :fetch-tool    {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "fetch-tool"]}
+  :support-page  {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "support-page"]}
+  :support-fonts {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "support-fonts"]}
+  :lint          {:jvm-opts ["-Dfile.encoding=UTF-8"] :main-opts ["-m" "clogem.cli" "lint"]}
+  :test          {:jvm-opts    ["-Dfile.encoding=UTF-8"]
+                  :extra-paths ["test"]
+                  :main-opts   ["-m" "clogem.cli" "test"]}}}

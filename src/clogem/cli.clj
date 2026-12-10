@@ -607,3 +607,66 @@
 (doseq [v tasks]
   (when-not (::help? (meta @v))
     (alter-var-root v (fn [f] (with-meta (with-help f v) {::help? true})))))
+
+;; ---------------------------------------------------------------------------
+;; JVM Clojure (`clj -M -m clogem.cli <task> ...`) entry point
+
+(def ^:private task-vars-by-name
+  (into {}
+        (for [v tasks
+              :let [k (str/replace (str (:name (meta v))) #"-cmd$" "")]]
+          [k v])))
+
+(def ^:private daemon-tasks
+  #{"dev" "serve" "showcase"})
+
+(defn- jvm-usage-text []
+  (str "Usage: clj -M:cli <task> [options]   (or clj -M:<task> [options])\n\n"
+       "Tasks:\n  "
+       (str/join ", " (concat (sort (keys task-vars-by-name))
+                              ["lint" "support-page" "support-fonts"]))
+       "\n\nPass `<task> --help` to see options for a specific task.\n"))
+
+(defn -main
+  "Command-line dispatcher for optional traditional JVM Clojure (`deps.edn`)
+  execution. Babashka continues to invoke individual task vars directly via
+  `bb.edn` (`exec`)."
+  [& [task-name & more]]
+  (let [daemon? (contains? daemon-tasks task-name)]
+    (try
+      (cond
+        (or (nil? task-name) (#{"-h" "--help" "help"} task-name))
+        (print (jvm-usage-text))
+
+        (= "lint" task-name)
+        (apply (requiring-resolve 'clogem.lint/-main) more)
+
+        (= "support-page" task-name)
+        (apply (requiring-resolve 'support-page/-main) more)
+
+        (= "support-fonts" task-name)
+        ((requiring-resolve 'support-page/print-font-plan))
+
+        :else
+        (if-let [v (get task-vars-by-name task-name)]
+          (let [cli-opts (:org.babashka/cli (meta v))
+                parsed   (if (some #{"-h" "--help"} more)
+                           {:help true}
+                           (bcli/parse-opts (vec more) cli-opts))]
+            (@v parsed))
+          (throw (ex-info (str "clogem-press: unknown task " (pr-str task-name) ".\n"
+                               (jvm-usage-text))
+                          {:babashka/exit 1}))))
+      (catch clojure.lang.ExceptionInfo e
+        (if-let [code (:babashka/exit (ex-data e))]
+          (do (when-not (str/blank? (ex-message e))
+                (binding [*out* *err*]
+                  (println (ex-message e))))
+              (when-not (System/getProperty "babashka.version")
+                (shutdown-agents))
+              (System/exit (int code)))
+          (throw e)))
+      (finally
+        (when (and (not daemon?)
+                   (not (System/getProperty "babashka.version")))
+          (shutdown-agents))))))

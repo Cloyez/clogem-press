@@ -33,7 +33,6 @@
   shows as an overlay; the next good build clears it. Search is indexed after
   the reload has been sent, in the background (`background-runner`)."
   (:require [babashka.fs :as fs]
-            [babashka.pods :as pods]
             [cheshire.core :as json]
             [clojure.string :as str]
             [clogem.assets :as assets]
@@ -50,6 +49,16 @@
   (:import [java.io File]
            [java.net URLDecoder]
            [java.util.concurrent LinkedBlockingQueue TimeUnit]))
+
+;; `babashka.pods` is required up front at ns-init time under Babashka (never
+;; lazily inside `load-pod!`, which deadlocks once http-kit server threads are
+;; running — Appendix A item 1). Under traditional JVM Clojure (`babashka.version`
+;; absent), `pod-fns` is nil and `load-pod!` falls back cleanly to polling.
+(def ^:private pod-fns
+  (when (System/getProperty "babashka.version")
+    (require 'babashka.pods)
+    {:load-pod   (resolve 'babashka.pods/load-pod)
+     :unload-pod (resolve 'babashka.pods/unload-pod)}))
 
 ;; ---------------------------------------------------------------------------
 ;; Static files
@@ -1496,56 +1505,49 @@
   after one line saying why (offline on the first run, no asset for this
   platform, a hash that does not match): the caller polls."
   [cfg & [stopping?]]
-  (try
-    (let [bin    (tools/ensure-binary! tools/fswatcher cfg)
-          before (pod-pids bin)
-          proc   (atom nil)
-          ;; dev stopping, or the pod's process gone: the caller says so
-          ;; in one line of its own (P4 follow-ups item 4)
-          quiet? (fn []
-                   (boolean
-                    (when (or stopping? @proc)
-                      (soon? #(or (and stopping? (stopping?))
-                                  (some-> ^java.lang.ProcessHandle @proc .isAlive not))
-                             signal-grace-ms))))]
-      ;; `babashka.pods` is required in the ns form on purpose. Resolving it
-      ;; lazily — `(requiring-resolve 'babashka.pods/load-pod)` — deadlocks:
-      ;; by the time `dev!` reaches this point the http-kit server threads are
-      ;; running and `clogem.cli` has itself been pulled in by `requiring-resolve`,
-      ;; and the load never returns. Silently: no watcher, no fallback, no message.
-      ;; Reproduced deterministically and fixed by loading it up front, which costs
-      ;; nothing — it is a babashka built-in (Appendix A item 1).
-      ;;
-      ;; `pod.babashka.fswatcher` still has to be resolved late: it does not exist
-      ;; until load-pod has run.
-      ;; babashka's pod client prints `ERROR: Pod quit unexpectedly` to the
-      ;; `*err*` of this call when the pod's process ends — which the
-      ;; Ctrl-C that stops dev does: dropped then (P4-D.3 item 14), and
-      ;; when the pod dies under a running dev, once for every watch
-      ;; (P4 follow-ups item 4).
-      ;; Only the pod client writes there, and only when something failed,
-      ;; so waiting for the hook's flag (`stop-caused?`) costs nothing.
-      (let [{:pod/keys [id]} (binding [*err* (gated-writer *err* quiet?)]
-                               (pods/load-pod (str bin)))
-            pid (first (remove before (pod-pids bin)))
-            h   (when pid (.orElse (java.lang.ProcessHandle/of pid) nil))]
-        (reset! proc h)
-        {:watch   (requiring-resolve 'pod.babashka.fswatcher/watch)
-         :unwatch (requiring-resolve 'pod.babashka.fswatcher/unwatch)
-         :pod-id  id
-         :alive?  (when h #(.isAlive ^java.lang.ProcessHandle h))}))
-    (catch Throwable e
+  (if-not pod-fns
+    (do
       (when-not (stop-caused? stopping?)
-        (println (str "clogem-press: the fswatcher pod is unavailable, so dev watches by polling: "
-                      (one-line (or (ex-message e) (str e))))))
-      nil)))
+        (println "clogem-press: running on JVM Clojure (no Babashka fswatcher pod), so dev watches by polling."))
+      nil)
+    (try
+      (let [bin    (tools/ensure-binary! tools/fswatcher cfg)
+            before (pod-pids bin)
+            proc   (atom nil)
+            ;; dev stopping, or the pod's process gone: the caller says so
+            ;; in one line of its own (P4 follow-ups item 4)
+            quiet? (fn []
+                     (boolean
+                      (when (or stopping? @proc)
+                        (soon? #(or (and stopping? (stopping?))
+                                    (some-> ^java.lang.ProcessHandle @proc .isAlive not))
+                               signal-grace-ms))))]
+        ;; `pod-fns` resolves `babashka.pods/load-pod` at ns-init time on purpose.
+        ;; Resolving it lazily — `(requiring-resolve 'babashka.pods/load-pod)` —
+        ;; deadlocks once http-kit server threads are running (Appendix A item 1).
+        ;; `pod.babashka.fswatcher` still has to be resolved late: it does not
+        ;; exist until `load-pod` has run.
+        (let [{:pod/keys [id]} (binding [*err* (gated-writer *err* quiet?)]
+                                 ((:load-pod pod-fns) (str bin)))
+              pid (first (remove before (pod-pids bin)))
+              h   (when pid (.orElse (java.lang.ProcessHandle/of pid) nil))]
+          (reset! proc h)
+          {:watch   (requiring-resolve 'pod.babashka.fswatcher/watch)
+           :unwatch (requiring-resolve 'pod.babashka.fswatcher/unwatch)
+           :pod-id  id
+           :alive?  (when h #(.isAlive ^java.lang.ProcessHandle h))}))
+      (catch Throwable e
+        (when-not (stop-caused? stopping?)
+          (println (str "clogem-press: the fswatcher pod is unavailable, so dev watches by polling: "
+                        (one-line (or (ex-message e) (str e))))))
+        nil))))
 
 (defn unload-pod!
   "Stop the pod process `id` names, giving up after a second: at Ctrl-C it
   has had the SIGINT too, and may be gone."
   [id]
-  (when id
-    (deref (future (try (pods/unload-pod id) (catch Throwable _ nil))) 1000 nil)))
+  (when (and id (:unload-pod pod-fns))
+    (deref (future (try ((:unload-pod pod-fns) id) (catch Throwable _ nil))) 1000 nil)))
 
 (defn try-pod-watch!
   "Load the fswatcher pod and probe it. Returns {:pod-id :alive?}
