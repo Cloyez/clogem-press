@@ -30,6 +30,7 @@
             [clogem.sprite :as sprite]
             [clogem.static-pages :as static-pages]
             [clogem.theme-ops :as theme-ops]
+            [clogem.themes :as themes]
             [clogem.util :as u]))
 
 (defn theme-resource-dir
@@ -116,6 +117,8 @@
     "css/search-all.css" (not (config/cross-language? cfg))
     "css/static-pages.css" (not (static-pages/any-entries? cfg))
     "js/static-pages.js"   (not (static-pages/hash-entries? cfg))
+    "css/themes.css"       (not (themes/themes-css? cfg))
+    "js/themes.js"         (not (themes/switcher? cfg))
     false))
 
 (def custom-css
@@ -151,19 +154,23 @@
   "The files built rather than copied (aside from `icons.svg`, resolved in
   `files` before CSS `url(…)` rewriting): the site's additive custom stylesheet
   when it has one (its bytes as they are — its `url(…)`s are the site's,
-  relative to `overrides/`), and `css/highlight.css` when the build highlights
+  relative to `overrides/`), `css/highlight.css` when the build highlights
   (a Chroma session in `:clogem/highlight`, set by `clogem.render/render-site`),
-  shadowed by `<site>/overrides/css/highlight.css` if present."
+  shadowed by `<site>/overrides/css/highlight.css` if present, and any declared
+  `:theme :custom-themes` stylesheets exported under `themes/<id>.css`."
   [cfg v-of]
-  (cond-> {}
-    (custom-css-source cfg)
-    (assoc custom-css (raw-bytes (custom-css-source cfg)))
+  (reduce (fn [acc {:keys [asset-rel source-path]}]
+            (assoc acc asset-rel (raw-bytes source-path)))
+          (cond-> {}
+            (custom-css-source cfg)
+            (assoc custom-css (raw-bytes (custom-css-source cfg)))
 
-    (:clogem/highlight cfg)
-    (assoc highlight-css
-           (rewrite-css-bytes (override-or cfg highlight-css
-                                           #(highlight/stylesheet (:clogem/highlight cfg)))
-                              highlight-css v-of))))
+            (:clogem/highlight cfg)
+            (assoc highlight-css
+                   (rewrite-css-bytes (override-or cfg highlight-css
+                                                   #(highlight/stylesheet (:clogem/highlight cfg)))
+                                      highlight-css v-of)))
+          (themes/custom-css-files cfg)))
 
 (defn files
   "{rel-path → bytes} for every theme file this site ships under

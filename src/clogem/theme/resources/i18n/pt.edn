@@ -89,6 +89,8 @@
  :social/label                "Ligações sociais"
  :footer/powered-by           "Desenvolvido com {{name}}"
  :window/close                "Fechar"
+ :theme/picker-label          "Tema"
+ :theme/picker-button         "Tema: {{theme}}"
  :lang/names                  {:en      "Inglês"
                                :zh-Hant "Chinês tradicional"
                                :zh-Hans "Chinês simplificado"

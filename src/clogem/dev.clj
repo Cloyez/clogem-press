@@ -42,6 +42,7 @@
             [clogem.i18n :as i18n]
             [clogem.search :as search]
             [clogem.static-pages :as static-pages]
+            [clogem.themes :as themes]
             [clogem.tools :as tools]
             [clogem.util :as u]
             [org.httpkit.server :as http])
@@ -836,7 +837,8 @@
 
 (defn watched-paths
   [cfg & [{:keys [reload-code?]}]]
-  (let [{sp-dirs :dirs sp-files :files} (static-pages/watch-targets cfg)]
+  (let [{sp-dirs :dirs sp-files :files} (static-pages/watch-targets cfg)
+        ct-files (themes/watch-files cfg)]
     (->> (concat [(config/content-dir cfg) (config/assets-dir cfg) (config/strings-dir cfg)
                   (fs/path (config/site-dir cfg) "overrides")
                   ;; §11.3 item 15: only when it is on (nil otherwise)
@@ -845,7 +847,8 @@
                   (langs-watch-file cfg)
                   (theme-dir reload-code?)]
                  sp-dirs
-                 sp-files)
+                 sp-files
+                 ct-files)
          (remove nil?)
          (filter fs/exists?)
          vec)))
@@ -887,7 +890,8 @@
         lf      (some-> (langs-watch-file cfg) norm)
         ltarget (when (and lf (fs/sym-link? lf))
                   (try (norm (fs/real-path lf)) (catch Exception _ nil)))
-        {sp-dirs :dirs sp-files :files} (static-pages/watch-targets cfg)]
+        {sp-dirs :dirs sp-files :files} (static-pages/watch-targets cfg)
+        ct-files (themes/watch-files cfg)]
     (merge-specs
      (concat
       (for [p (concat [(config/content-dir cfg) (config/assets-dir cfg) (config/strings-dir cfg)
@@ -900,7 +904,7 @@
       (when target [{:path (norm (fs/parent target)) :recursive? false :only #{target}}])
       (when lf [{:path (norm (fs/parent lf)) :recursive? false :only #{lf}}])
       (when ltarget [{:path (norm (fs/parent ltarget)) :recursive? false :only #{ltarget}}])
-      (for [f sp-files :let [nf (norm f)]]
+      (for [f (concat sp-files ct-files) :let [nf (norm f)]]
         {:path (norm (fs/parent nf)) :recursive? false :only #{nf}})
       (when-let [t (theme-dir reload-code?)] [{:path (norm t) :recursive? true}])))))
 

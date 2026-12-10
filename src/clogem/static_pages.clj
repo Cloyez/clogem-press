@@ -87,6 +87,26 @@
       (and (map? v)
            (every? (fn [[k s]] (and (keyword? k) (string? s))) v))))
 
+(defn- valid-tooltip?
+  "True when `v` is a legal `:tooltip` setting on a `:static-pages` entry:
+  `nil`, `false`, `true`, `:prefix`, a non-blank string, or a localized map."
+  [v]
+  (or (nil? v)
+      (boolean? v)
+      (= :prefix v)
+      (and (string? v) (not (str/blank? v)))
+      (and (map? v)
+           (seq v)
+           (every? (fn [[k s]] (and (keyword? k) (string? s))) v))))
+
+(defn- prefix-tooltip
+  "Clean public route prefix string for `pfx` under `cfg` (e.g. `\"#/\"`,
+  `\"#/cv/\"`, or `\"/academic~/\"` / `\"/blog/academic~/\"`)."
+  [cfg {:keys [mode prefix]}]
+  (case mode
+    :hash    prefix
+    :subpath (str (config/base-path cfg) prefix)))
+
 ;; ---------------------------------------------------------------------------
 ;; Prefix normalization & reserved-segment discovery
 
@@ -424,6 +444,10 @@
                    _          (when (and (some? aria) (not (localized-value? aria)))
                                 (add-err! (str ":aria-label is " (pr-str aria)
                                                ", but it must be a string or a language map.")))
+                   tt         (:tooltip item)
+                   _          (when-not (valid-tooltip? tt)
+                                (add-err! (str ":tooltip is " (pr-str tt)
+                                               ", but it must be nil, true, false, :prefix, a non-blank string, or a language map.")))
                    pos        (if (some? (:position item))
                                 (:position item)
                                 (if (some? lbl) :navbar :none))
@@ -465,13 +489,19 @@
                   :used-ids      (cond-> used-ids (and explicit? (string? raw-id)) (conj id-lc))
                   :hash-prefixes hash-prefixes
                   :subpaths      subpaths}
-                 (let [norm-entry (merge {:id            entry-id
-                                          :index         idx
-                                          :rewrite-paths rw
-                                          :label         lbl
-                                          :aria-label    aria
-                                          :position      pos
-                                          :new-tab       new-tab}
+                 (let [norm-tt    (cond
+                                    (or (nil? tt) (false? tt)) nil
+                                    (or (true? tt) (= :prefix tt)) (prefix-tooltip cfg pfx)
+                                    (string? tt) (str/trim tt)
+                                    :else tt)
+                       norm-entry (merge (cond-> {:id            entry-id
+                                                  :index         idx
+                                                  :rewrite-paths rw
+                                                  :label         lbl
+                                                  :aria-label    aria
+                                                  :position      pos
+                                                  :new-tab       new-tab}
+                                           (some? norm-tt) (assoc :tooltip norm-tt))
                                          pfx
                                          src)]
                    {:entries       (conj entries norm-entry)
@@ -564,6 +594,20 @@
   [ctx {:keys [aria-label]}]
   (when (some? aria-label)
     (u/blank->nil (str/trim (str (i18n/resolve-str ctx aria-label))))))
+
+(defn entry-tooltip
+  "Resolve `entry`'s `:tooltip` in `ctx` (`{:cfg :lang}`), or nil when
+  disabled (`nil` / `false`) or blank."
+  [{:keys [cfg] :as ctx} {:keys [tooltip] :as entry}]
+  (cond
+    (or (nil? tooltip) (false? tooltip))
+    nil
+
+    (or (true? tooltip) (= :prefix tooltip))
+    (prefix-tooltip cfg entry)
+
+    :else
+    (u/blank->nil (str/trim (str (i18n/resolve-str ctx tooltip))))))
 
 (defn hash-mount-descriptors
   "Data descriptors for `js/static-pages.js` (`data-mounts` JSON array) in `ctx`."

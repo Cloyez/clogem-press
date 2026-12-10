@@ -608,6 +608,8 @@
                            :static-dir :ok}
    [:theme]               {:default-mode :ok :page-style :ok :sidebar-open :ok :sidebar-depth :ok
                            :per-page :ok :fonts :ok
+                           ;; Multi-theme preset & custom-themes system (`clogem.themes`)
+                           :preset :ok :presets :ok :custom-themes :ok
                            ;; Phase 4 Task E1b (check-html-modules!)
                            :html-modules :ok
                            ;; Phase 4 Task E1 (`check-identity!`)
@@ -622,6 +624,9 @@
                            ;; Release 0.3.0: vdoing's prevLinks / nextLinks
                            :prev-links :ok :next-links :ok}
    [:theme :fonts]        {:tamil :ok}
+   ;; Multi-theme custom themes (`check-items!`); `:label` and `:desc` may be
+   ;; strings or per-language user maps and are not walked
+   [:theme :custom-themes :*] {:id :ok :label :ok :desc :ok :swatch :ok :surface :ok :css :ok}
    ;; Phase 4 Task E1: `:name`, `:slogan`, `:title` and `:copyright-info`
    ;; may be per-language user maps, and are not walked; `:icons` is a
    ;; vector, walked item by item (`check-items!`)
@@ -666,10 +671,10 @@
    ;; `:text` and `:aria-label` (release 0.3.0, vdoing's `ariaLabel`) are
    ;; per-language user maps and are not walked
    [:nav :*]              {:text :ok :link :ok :items :ok :aria-label :ok}
-   ;; one `:static-pages` item (`check-items!`); `:label` and `:aria-label`
-   ;; may be strings or per-language user maps and are not walked
+   ;; one `:static-pages` item (`check-items!`); `:label`, `:aria-label` and
+   ;; `:tooltip` may be strings or per-language user maps and are not walked
    [:static-pages :*]     {:id :ok :dir :ok :file :ok :prefix :ok :rewrite-paths :ok
-                           :label :ok :aria-label :ok :position :ok :new-tab :ok}})
+                           :label :ok :aria-label :ok :tooltip :ok :position :ok :new-tab :ok}})
 
 (def author-keys
   "The keys of `:site :author`'s named shape, as `i18n/resolve-author` reads
@@ -840,6 +845,7 @@
     (= :nav (first path))         "nav item"
     (= :static-pages (first path)) "static-pages item"
     (= [:theme :social :icons] (vec (take 3 path))) "social link"
+    (= [:theme :custom-themes] (vec (take 2 path))) "custom theme"
     (= [:langs :locales] (vec (take 2 path))) "locale"
     :else (str/join " " (map #(if (keyword? %) (name %) (str %)) path))))
 
@@ -927,6 +933,7 @@
      (= [:nav] path)          (check-items! m path [:nav :*] :items)
      (= [:static-pages] path) (check-items! m path [:static-pages :*] nil)
      (= [:theme :social :icons] path) (check-items! m path [:theme :social :icons :*] nil)
+     (= [:theme :custom-themes] path) (check-items! m path [:theme :custom-themes :*] nil)
      (= [:site :author] path) (check-author! m path)
      (map? m)
      (if-let [known (entry-for path)]

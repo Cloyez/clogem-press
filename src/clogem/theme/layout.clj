@@ -24,6 +24,7 @@
             [clogem.search :as search]
             [clogem.seo :as seo]
             [clogem.static-pages :as static-pages]
+            [clogem.themes :as themes]
             [clogem.theme.icons :as icons]
             [clogem.theme.identity :as identity]
             ;; htmlModules slots; `clogem.theme.modules` never requires this
@@ -407,20 +408,26 @@
 (defn- nav-item
   "One `:nav` item. Its `:aria-label` (vdoing's `ariaLabel`; a string or a
   per-language map, like `:text`) names a dropdown's `<summary>` — the
-  control vdoing's DropdownLink.vue labels — or a link."
-  [ctx {:keys [text link items aria-label]}]
-  (let [label (i18n/resolve-str ctx text)
-        aria  (some-> aria-label (->> (i18n/resolve-str ctx)) str u/blank->nil)
-        dd?   (seq items)
-        a     (if link
-                [:a (cond-> {:href (nav-href ctx link)} (and aria (not dd?)) (assoc :aria-label aria)) label]
-                [:span label])]
-    (if dd?
-      [:li.clogem-navbar__item.has-items
-       [:details [:summary (when aria {:aria-label aria})
-                  a (icons/icon ctx :chevron-down {:class "clogem-navbar__caret"})]
-        (into [:ul.clogem-navbar__menu] (map #(nav-item ctx %) items))]]
-      [:li.clogem-navbar__item a])))
+  control vdoing's DropdownLink.vue labels — or a link. Nested subgroups
+  inside a dropdown (`depth > 0`) emit `<details open>` so opening a top-level
+  menu immediately displays its structured sections."
+  ([ctx item] (nav-item ctx item 0))
+  ([ctx {:keys [text link items aria-label]} depth]
+   (let [label (i18n/resolve-str ctx text)
+         aria  (some-> aria-label (->> (i18n/resolve-str ctx)) str u/blank->nil)
+         dd?   (seq items)
+         a     (if link
+                 [:a (cond-> {:href (nav-href ctx link)} (and aria (not dd?)) (assoc :aria-label aria)) label]
+                 [:span label])]
+     (if dd?
+       (let [sum  [:summary (when aria {:aria-label aria})
+                   a (icons/icon ctx :chevron-down {:class "clogem-navbar__caret"})]
+             menu (into [:ul.clogem-navbar__menu] (map #(nav-item ctx % (inc depth)) items))]
+         [:li.clogem-navbar__item.has-items
+          (if (pos? depth)
+            [:details {:open ""} sum menu]
+            [:details sum menu])])
+       [:li.clogem-navbar__item a]))))
 
 (defn search-ui-strings
   "The page's `search/ui-translations`, precomputed per language by
@@ -542,15 +549,18 @@
 
 (defn static-jump-link
   "One `:static-pages` jump anchor for `entry`, or nil when `:label` is
-  absent or blank in the page's language."
+  absent or blank in the page's language. Attaches `:data-tooltip` when the
+  entry configures an optional hover tooltip (`:tooltip :prefix` or text)."
   [{:keys [cfg] :as ctx} entry & [extra-class]]
   (when-let [label (static-pages/entry-label ctx entry)]
-    (let [aria (static-pages/entry-aria-label ctx entry)]
+    (let [aria    (static-pages/entry-aria-label ctx entry)
+          tooltip (static-pages/entry-tooltip ctx entry)]
       [:a (cond-> {:class (str "clogem-nav-link clogem-static-jump"
                                (when extra-class (str " " extra-class)))
                    :href (static-pages/public-href cfg entry)
                    :data-static-id (:id entry)}
             aria (assoc :aria-label aria)
+            tooltip (assoc :data-tooltip tooltip)
             (:new-tab entry) (assoc :target "_blank" :rel "noopener")
             (= :hash (:mode entry)) (assoc :data-static-hash (:prefix entry)))
        [:span.clogem-static-jump__label label]
@@ -1187,6 +1197,59 @@
   (when-let [attrs (analytics-attrs cfg)]
     [:script (merge {:src (asset-href ctx "js/analytics.js") :defer true} attrs)]))
 
+(defn- theme-swatch-svg
+  "Dual-tone 16×16 SVG swatch dot for a theme descriptor, using presentation
+  `fill` attributes so zero inline `style=` is emitted and strict `style-src
+  'self'` CSP policies pass."
+  [{:keys [swatch surface]}]
+  [:svg.clogem-theme-picker__dot {:viewBox "0 0 16 16" :aria-hidden "true"}
+   [:circle.clogem-theme-picker__surface {:cx "8" :cy "8" :r "7" :fill surface}]
+   [:path.clogem-theme-picker__swatch {:d "M8 1a7 7 0 0 1 0 14z" :fill swatch}]
+   [:circle.clogem-theme-picker__ring {:cx "8" :cy "8" :r "6.5" :fill "none"}]])
+
+(defn theme-picker
+  "Fixed bottom-left theme preset indicator and upward-opening popover menu,
+  emitted only when `(themes/switcher? cfg)` is true (`>= 2` selectable
+  themes). Degrades cleanly to `?theme=<id>` links when JavaScript is disabled."
+  [{:keys [cfg] :as ctx}]
+  (when (themes/switcher? cfg)
+    (let [active-id (themes/active-preset cfg)
+          options   (themes/selectable cfg)
+          active    (or (some #(when (= active-id (:id %)) %) options)
+                        (first options))
+          act-lbl   (themes/theme-label ctx active)
+          btn-tmpl  (i18n/tr ctx :theme/picker-button)
+          btn-aria  (i18n/tr ctx :theme/picker-button {:theme act-lbl})
+          grp-label (i18n/tr ctx :theme/picker-label)]
+      [:div.clogem-theme-picker
+       (merge (pagefind ctx :data-pagefind-ignore)
+              {:data-default-theme active-id
+               :data-label btn-tmpl})
+       [:details.clogem-theme-picker__details
+        [:summary.clogem-theme-picker__trigger {:aria-label btn-aria
+                                                :title btn-aria}
+         (theme-swatch-svg active)
+         [:span.clogem-theme-picker__current act-lbl]
+         (icons/icon ctx :chevron-down {:class "clogem-theme-picker__caret"})]
+        (into [:div.clogem-theme-picker__menu {:role "group" :aria-label grp-label}]
+              (for [{:keys [id swatch surface] :as opt} options
+                    :let [lbl  (themes/theme-label ctx opt)
+                          desc (themes/theme-desc ctx opt)
+                          cur? (= id active-id)]]
+                [:a (cond-> {:class (str "clogem-theme-picker__option"
+                                         (when cur? " is-active"))
+                             :href (str "?theme=" id)
+                             :data-clogem-theme id
+                             :data-theme-label lbl
+                             :data-theme-swatch swatch
+                             :data-theme-surface surface}
+                      cur? (assoc :aria-current "true"))
+                 (theme-swatch-svg opt)
+                 [:span.clogem-theme-picker__text
+                  [:span.clogem-theme-picker__name lbl]
+                  (when desc
+                    [:span.clogem-theme-picker__desc desc])]]))]])))
+
 (defn back-to-top
   "Back-to-top button emitted last in `<body>` on every navbar page unless
   `:theme :back-to-top` is false. Rendered `hidden` and revealed by
@@ -1237,12 +1300,16 @@
   (let [loc (config/locale cfg lang)]
     ;; D-P4-2: the mode and style classes live on <html>, where the head
     ;; script can set them before <body> exists; data-default-mode is what
-    ;; it falls back to
-    [:html {:lang (config/html-lang cfg lang)
-            :dir  (name (or (:dir loc) :ltr))
-            :class (str "theme-mode-" (name (default-mode cfg))
-                        " theme-style-" (name (page-style cfg)))
-            :data-default-mode (name (default-mode cfg))}
+    ;; it falls back to. `data-theme` is emitted only when a non-default
+    ;; preset, multi-preset picker, or custom theme is active so default
+    ;; builds stay byte-identical.
+    [:html (cond-> {:lang (config/html-lang cfg lang)
+                    :dir  (name (or (:dir loc) :ltr))
+                    :class (str "theme-mode-" (name (default-mode cfg))
+                                " theme-style-" (name (page-style cfg)))
+                    :data-default-mode (name (default-mode cfg))}
+             (themes/themes-css? cfg)
+             (assoc :data-theme (themes/active-preset cfg)))
      [:head
       [:meta {:charset "utf-8"}]
       [:meta {:name "viewport" :content "width=device-width, initial-scale=1"}]
@@ -1276,6 +1343,12 @@
       ;; Self-hosted Tamil `@font-face` stylesheet; `:system` sites link no font CSS or font bytes
       (when (= :self-hosted (get-in cfg [:theme :fonts :tamil]))
         [:link {:rel "stylesheet" :href (asset-href ctx "fonts/tamil.css")}])
+      ;; Multi-theme preset overrides (`css/themes.css`) and user custom-theme
+      ;; stylesheets (`themes/<id>.css`), linked before `overrides/custom.css`
+      (when (themes/themes-css? cfg)
+        (cons [:link {:rel "stylesheet" :href (asset-href ctx "css/themes.css")}]
+              (for [{:keys [asset-rel]} (themes/custom-css-files cfg)]
+                [:link {:rel "stylesheet" :href (asset-href ctx asset-rel)}])))
       ;; Pagefind Component UI assets; omitted completely under `:search {:provider :none}`
       (when (search/enabled? cfg)
         (list
@@ -1300,6 +1373,9 @@
       [:script {:src (asset-href ctx "js/mode.js") :defer true}]
       ;; Mobile navigation drawer, dropdown dismissal, and sidebar collapse
       [:script {:src (asset-href ctx "js/nav.js") :defer true}]
+      ;; Interactive theme preset picker (`?theme=<id>` URL query persistence)
+      (when (themes/switcher? cfg)
+        [:script {:src (asset-href ctx "js/themes.js") :defer true}])
       ;; :static-pages: full-viewport hash router (#/ or #/cv/) when configured
       (when (static-pages/hash-entries? cfg)
         [:script {:src (asset-href ctx "js/static-pages.js") :defer true}])
@@ -1322,6 +1398,9 @@
          (conj (identity/body-bg ctx))
          ;; Floating bottom-left / bottom-right htmlModules windows (`:window-lb`, `:window-rb`)
          (into (modules/windows ctx))
+         ;; Bottom-left theme preset indicator & popover (`:theme :presets`), when >= 2 themes
+         (cond-> (themes/switcher? cfg)
+           (conj (theme-picker ctx)))
          ;; every page built here has the navbar; outside it, which is the
          ;; containing block of anything fixed inside it
          (conj (back-to-top ctx))

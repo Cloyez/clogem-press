@@ -177,10 +177,24 @@ a:hover { color: var(--textLightenColor); text-decoration: underline; }
 .clogem-navbar__item details > summary::-webkit-details-marker { display: none; }
 .clogem-navbar__caret { margin-left: 0.2em; font-size: 0.8em; color: var(--textColorSubtle); }
 .clogem-navbar__item details[open] > summary > .clogem-navbar__caret { transform: rotate(180deg); }
-.clogem-navbar__menu { list-style: none; position: absolute; top: 100%; left: 0; min-width: 10rem; margin: 0;
-  padding: 0.4rem 0.8rem; background: var(--mainBg); border: 1px solid var(--borderColor); border-radius: 6px; z-index: 20; }
-.clogem-navbar__menu .clogem-navbar__menu { position: static; min-width: 0; margin: 0.15rem 0 0.25rem 0.5rem;
-  padding: 0.1rem 0 0.1rem 0.65rem; border: 0; border-inline-start: 2px solid var(--borderColor); border-radius: 0; background: none; }
+.clogem-navbar__menu { list-style: none; position: absolute; top: calc(100% + 0.35rem); left: 0; min-width: 12rem; margin: 0;
+  padding: 0.4rem; background: var(--mainBg); border: 1px solid var(--borderColor); border-radius: 10px;
+  box-shadow: 0 10px 26px -6px var(--shadowColor), 0 2px 6px var(--shadowColor); z-index: 20; }
+.clogem-navbar__menu a { display: block; padding: 0.32rem 0.6rem; border-radius: 6px; color: var(--textColor); line-height: 1.45; white-space: nowrap; }
+.clogem-navbar__menu a:hover { background: var(--customBlockBg); color: var(--accent); text-decoration: none; }
+.clogem-navbar__menu > .has-items + .has-items,
+.clogem-navbar__menu > li + .has-items,
+.clogem-navbar__menu > .has-items + li { margin-top: 0.3rem; padding-top: 0.3rem; border-top: 1px solid var(--borderColor); }
+.clogem-navbar__menu details > summary { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem;
+  padding: 0.22rem 0.6rem 0.14rem; font-size: 0.76rem; font-weight: 600; letter-spacing: 0.03em; color: var(--textColorSubtle); border-radius: 5px; }
+.clogem-navbar__menu details > summary > a { padding: 0; border-radius: 0; color: inherit; }
+.clogem-navbar__menu details > summary > a:hover { background: none; color: var(--accent); }
+.clogem-navbar__menu .clogem-navbar__menu { position: static; min-width: 0; margin: 0.1rem 0 0.2rem;
+  padding: 0 0 0 0.35rem; border: 0; border-radius: 0; box-shadow: none; background: none; }
+.clogem-navbar__menu .clogem-navbar__menu a { position: relative; padding-inline-start: 1.05rem; }
+.clogem-navbar__menu .clogem-navbar__menu a::before { content: ""; position: absolute; inset-inline-start: 0.42rem; top: 50%;
+  width: 4px; height: 4px; border-radius: 50%; background: var(--borderColor); transform: translateY(-50%); }
+.clogem-navbar__menu .clogem-navbar__menu a:hover::before { background: var(--accent); }
 
 /* Colour-mode disclosure menu */
 .clogem-mode { position: relative; }
@@ -213,7 +227,7 @@ a:hover { color: var(--textLightenColor); text-decoration: underline; }
 }
 .clogem-mode__menu button:hover { background: var(--customBlockBg); }
 .clogem-mode__menu button[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
-.clogem-navbar__menu li { padding: 0.2rem 0; }
+.clogem-navbar__menu li { padding: 0.08rem 0; }
 
 /* Site UI language switcher */
 .clogem-langs { position: relative; display: flex; align-items: center; gap: 0.5rem; min-width: 0; }
@@ -233,6 +247,9 @@ a:hover { color: var(--textLightenColor); text-decoration: underline; }
     flex-direction: column; flex-wrap: nowrap; min-width: 10rem; padding: 0.4rem 0.8rem;
     background: var(--mainBg); border: 1px solid var(--borderColor); border-radius: 6px;
     width: max-content; max-width: 22rem; }
+  .clogem-navbar__menu details::details-content { display: block; }
+  .clogem-navbar__menu details > summary { cursor: default; }
+  .clogem-navbar__menu details > summary > .clogem-navbar__caret { display: none; }
 }
 @media (max-width: 64rem) {
   pagefind-modal-trigger :is(.pf-trigger-text, .pf-trigger-shortcut) { display: none !important; }
@@ -249,15 +266,26 @@ a:hover { color: var(--textLightenColor); text-decoration: underline; }
   padding: 1.5rem 1.25rem 4rem;
 }
 @media (max-width: 50rem) {
-  .clogem-shell { grid-template-columns: minmax(0, 1fr); }
+  .clogem-shell,
+  .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
+  }
+  .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) > :is(.clogem-sidebar, .clogem-main) {
+    grid-column: auto;
+    grid-row: auto;
+  }
   .clogem-sidebar { order: 2; }
+  .clogem-shell > :is(.clogem-rail, .clogem-toc),
+  .clogem-shell > .clogem-rail > .clogem-toc { display: none; }
 }
 /* <= 50rem without scripting: static wrapping navbar */
 @media (max-width: 50rem) {
   :root { --jumpOffset: 0.75rem; }
   .clogem-navbar { position: static; flex-wrap: wrap; gap: 0.25rem 1rem; padding: 0.5rem 1.25rem; }
   .clogem-navbar__brand { max-width: 100%; }
-  .clogem-navbar__menu { position: static; }
+  .clogem-navbar__menu { position: static; min-width: 0; padding: 0.15rem 0 0.25rem 0.5rem; border: 0; border-radius: 0; box-shadow: none; background: none; }
+  .clogem-navbar__menu a { white-space: normal; }
   .clogem-langs { flex-direction: column; align-items: flex-start; }
   .clogem-langs ul { flex-direction: column; }
 }
@@ -546,8 +574,24 @@ img { max-width: 100%; height: auto; }
   .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail) .clogem-article-langs--inline { display: none; }
 }
 @media not all and (min-width: 80rem) {
-  .clogem-shell:not(.clogem-shell--single) > :is(.clogem-rail, .clogem-toc),
-  .clogem-shell:not(.clogem-shell--single) > .clogem-rail > .clogem-toc { display: none; }
+  .clogem-shell:not(.clogem-shell--single, .clogem-shell--toc) > .clogem-rail,
+  .clogem-shell:not(.clogem-shell--single) .clogem-article-langs--rail,
+  .clogem-shell.clogem-shell--toc.is-sidebar-collapsed:not(.clogem-shell--single) > :is(.clogem-rail, .clogem-toc),
+  .clogem-shell.clogem-shell--toc.is-sidebar-collapsed:not(.clogem-shell--single) > .clogem-rail > .clogem-toc { display: none; }
+  .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) {
+    grid-template-rows: auto 1fr;
+    row-gap: 1.25rem;
+  }
+  .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) > .clogem-sidebar {
+    grid-column: 1; grid-row: 1;
+  }
+  .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) > .clogem-main {
+    grid-column: 2; grid-row: 1 / span 2;
+  }
+  .clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed) > :is(.clogem-rail, .clogem-toc) {
+    grid-column: 1; grid-row: 2;
+    top: calc(var(--navbarMeasured, var(--navbarHeight)) + 1.15rem);
+  }
 }
 @media (min-width: 80rem) {
   .clogem-shell:where(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) {
@@ -578,53 +622,96 @@ img { max-width: 100%; height: auto; }
   .clogem-shell:is(.clogem-shell--toc, .clogem-shell--rail).is-sidebar-collapsed:not(.clogem-shell--single) { grid-template-columns: minmax(0, 1fr) minmax(11rem, 14rem); }
 }
 
-/* Widescreen symmetric 3-track article grid & balanced shells (>= 90rem / 100rem / 112rem) */
+/* Widescreen symmetric 3-track article grid & balanced shells (>= 90rem .. 136rem) */
 @media (min-width: 90rem) {
   .clogem-shell:not(.clogem-shell--single, .clogem-shell--home, .is-sidebar-collapsed),
   .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail),
   .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) {
-    max-width: 82rem; gap: 1.75rem;
-    grid-template-columns: 16.5rem minmax(0, 1fr) 16.5rem;
+    max-width: 82.5rem; gap: 1.5rem;
+    grid-template-columns: 14rem minmax(0, 1fr) 14rem;
   }
   .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail) > .clogem-main,
   .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) > .clogem-main { grid-column: 2; }
   .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail) > :is(.clogem-rail, .clogem-toc),
   .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) > :is(.clogem-rail, .clogem-toc) { grid-column: 3; }
-  .clogem-shell.is-sidebar-collapsed:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 72rem; }
+  .clogem-shell.is-sidebar-collapsed:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 76rem; }
   .clogem-shell--home {
-    max-width: 78rem; gap: 1.75rem;
-    grid-template-columns: 3.5rem minmax(0, 1fr) 16.5rem;
+    max-width: 82.5rem; gap: 1.5rem;
+    grid-template-columns: 2rem minmax(0, 1fr) 16rem;
   }
   .clogem-shell--home > .clogem-main { grid-column: 2; }
   .clogem-shell--home > .clogem-home-right { grid-column: 3; }
-  .clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 68rem; }
+  .clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 78rem; }
+}
+@media (min-width: 96rem) {
+  .clogem-shell:not(.clogem-shell--single, .clogem-shell--home, .is-sidebar-collapsed),
+  .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail),
+  .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) {
+    max-width: 88.5rem; gap: 1.6rem;
+    grid-template-columns: 14.5rem minmax(0, 1fr) 14.5rem;
+  }
+  .clogem-shell.is-sidebar-collapsed:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 82rem; }
+  .clogem-shell--home {
+    max-width: 88.5rem; gap: 1.6rem;
+    grid-template-columns: 2.25rem minmax(0, 1fr) 16.25rem;
+  }
+  .clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 84rem; }
 }
 @media (min-width: 100rem) {
   .clogem-shell:not(.clogem-shell--single, .clogem-shell--home, .is-sidebar-collapsed),
   .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail),
   .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) {
-    max-width: 90rem; gap: 2rem;
-    grid-template-columns: 18rem minmax(0, 1fr) 18rem;
+    max-width: 92.5rem; gap: 1.75rem;
+    grid-template-columns: 15rem minmax(0, 1fr) 15rem;
   }
+  .clogem-shell.is-sidebar-collapsed:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 86rem; }
   .clogem-shell--home {
-    max-width: 86rem; gap: 2rem;
-    grid-template-columns: 5rem minmax(0, 1fr) 17rem;
+    max-width: 92.5rem; gap: 1.75rem;
+    grid-template-columns: 2.5rem minmax(0, 1fr) 16.5rem;
   }
-  .clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 74rem; }
+  .clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 88rem; }
 }
 @media (min-width: 112rem) {
   .clogem-shell:not(.clogem-shell--single, .clogem-shell--home, .is-sidebar-collapsed),
   .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail),
   .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) {
-    max-width: 102rem; gap: 2.25rem;
-    grid-template-columns: 18.5rem minmax(0, 1fr) 18.5rem;
+    max-width: 104.5rem; gap: 2rem;
+    grid-template-columns: 15.5rem minmax(0, 1fr) 15.5rem;
   }
-  .clogem-shell.is-sidebar-collapsed:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 76rem; }
+  .clogem-shell.is-sidebar-collapsed:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 94rem; }
   .clogem-shell--home {
-    max-width: 92rem; gap: 2rem;
-    grid-template-columns: 6rem minmax(0, 1fr) 17.5rem;
+    max-width: 104.5rem; gap: 2rem;
+    grid-template-columns: 3rem minmax(0, 1fr) 17rem;
   }
-  .clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 78rem; }
+  .clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 98rem; }
+}
+@media (min-width: 120rem) {
+  .clogem-shell:not(.clogem-shell--single, .clogem-shell--home, .is-sidebar-collapsed),
+  .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail),
+  .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) {
+    max-width: 112rem; gap: 2rem;
+    grid-template-columns: 16rem minmax(0, 1fr) 16rem;
+  }
+  .clogem-shell.is-sidebar-collapsed:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 98rem; }
+  .clogem-shell--home {
+    max-width: 110rem; gap: 2rem;
+    grid-template-columns: 3.5rem minmax(0, 1fr) 17.5rem;
+  }
+  .clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 104rem; }
+}
+@media (min-width: 136rem) {
+  .clogem-shell:not(.clogem-shell--single, .clogem-shell--home, .is-sidebar-collapsed),
+  .clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail),
+  .clogem-shell.is-sidebar-collapsed:is(.clogem-shell--toc, .clogem-shell--rail):not(.clogem-shell--single) {
+    max-width: 126rem; gap: 2.25rem;
+    grid-template-columns: 16.5rem minmax(0, 1fr) 16.5rem;
+  }
+  .clogem-shell.is-sidebar-collapsed:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 108rem; }
+  .clogem-shell--home {
+    max-width: 122rem; gap: 2.25rem;
+    grid-template-columns: 4rem minmax(0, 1fr) 18rem;
+  }
+  .clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail) { max-width: 114rem; }
 }
 
 .clogem-rail {
@@ -636,7 +723,7 @@ img { max-width: 100%; height: auto; }
 .clogem-toc { position: sticky; top: calc(var(--navbarMeasured, var(--navbarHeight)) + 1rem); align-self: start; font-size: 0.85rem;
   border-left: 1px solid var(--borderColor); padding-left: 0.75rem;
   max-height: calc(100vh - var(--navbarMeasured, var(--navbarHeight)) - 6.2rem); overflow-y: auto; }
-.clogem-rail > .clogem-toc { position: static; flex: 1 1 auto; min-height: 0; max-height: none; width: 100%; }
+.clogem-rail > .clogem-toc { position: static; flex: 1 1 auto; min-height: 0; max-height: none; width: 100%; overflow-y: auto; }
 .clogem-toc ul { list-style: none; margin: 0; padding: 0; }
 .clogem-toc li { padding: 0.15rem 0; }
 .clogem-toc li.level-3 { padding-left: 0.9rem; }

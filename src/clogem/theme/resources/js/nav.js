@@ -100,9 +100,9 @@
     });
   }
 
-  // the dropdowns outside the drawer layout
+  // the top-level dropdowns outside the drawer layout (never nested subgroup <details open>)
   function dropdowns() {
-    return [].slice.call(document.querySelectorAll(".clogem-navbar__item details[open], .clogem-langs__toggle[open]"));
+    return [].slice.call(document.querySelectorAll(".clogem-navbar__nav > ul > .clogem-navbar__item > details[open], .clogem-langs__toggle[open]"));
   }
   function box(d) { return d.classList.contains("clogem-langs__toggle") ? d.parentNode : d; }
 

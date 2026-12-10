@@ -167,7 +167,22 @@
  ;; Smooth scrolling has no key: in-page jumps are always smooth, unless the
  ;; reader's system asks for reduced motion (vdoing's `smoothScroll` is
  ;; ignored, with a warning to remove it).
- :theme {:default-mode :auto          ; :auto | :light | :dark | :read; anything else
+ :theme {:preset       :default       ; :default | :porcelain | :bento | :washi |
+                                      ; :gazette | :atelier | :monograph | custom :id.
+                                      ; All 7 built-in presets support all 4 colour
+                                      ; modes (:auto, :light, :dark, :read)
+         :presets      nil            ; nil (picker off, default), :all, or a vector of
+                                      ; 2+ theme ids (e.g. [:default :porcelain :bento])
+                                      ; to render the bottom-left theme indicator & picker
+                                      ; with zero-storage `?theme=<id>` URL previewing
+         :custom-themes []            ; switchable user themes scoped to [data-theme="<id>"]:
+                                      ; [{:id     :nord-ink
+                                      ;   :css    "themes/nord-ink.css"
+                                      ;   :swatch "#5e81ac"
+                                      ;   :label  {:en "Nord Ink" :zh-Hans "北极墨色"}
+                                      ;   :desc   {:en "Cool Arctic slate & frost accents"
+                                      ;            :zh-Hans "冷冽北极灰蓝配色"}}]
+         :default-mode :auto          ; :auto | :light | :dark | :read; anything else
                                       ; is a config error (giscus starts :read as light)
          :page-style   :card          ; :card | :line — vdoing's pageStyle. :card: the main
                                       ; column, sidebar and home boxes are cards with a
@@ -322,10 +337,16 @@
  ;; when its text alone would not.
  :nav [{:text {:en "Home" :zh-Hans "首页"} :link "/"}]
 
- ;; Standalone static HTML pages / sub-sites mounted at a URL prefix and
- ;; optionally linked in the navbar or blogger card:
- ;; :static-pages [{:id "cv" :dir "static-pages/cv" :prefix "/cv/"
- ;;                 :rewrite-paths true :label {:en "CV" :zh-Hans "简历"}
+ ;; Standalone static HTML pages / sub-sites mounted at a URL prefix ("cv~/",
+ ;; "cv/", "academic~/") or root hash route ("#/") and optionally linked in the
+ ;; navbar or blogger card. Keep :label clean visible button text only (never
+ ;; put route suffixes like "(#/)" or "(cv~/)" inside :label); use optional
+ ;; :tooltip (nil/false off, :prefix / true to show the mounted route prefix in
+ ;; a hover pill tooltip, or a string / per-language map) for route hints:
+ ;; :static-pages [{:id "cv" :dir "static-pages/cv" :prefix "cv~/"
+ ;;                 :rewrite-paths true
+ ;;                 :label {:en "Online CV" :zh-Hans "在线简历"}
+ ;;                 :tooltip :prefix
  ;;                 :position :navbar :new-tab false}]
  :static-pages []
 

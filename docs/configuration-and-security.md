@@ -78,31 +78,53 @@ Use `:static-pages` in `site.edn` to mount standalone HTML documents (such as a 
   :dir           "static-pages/cv-dist"      ; :dir (directory) or :file (single .html), relative to site dir
   :prefix        "cv~/"                      ; any non-conflicting subpath prefix (or "#/" for root hash mount)
   :rewrite-paths true                        ; rewrite root-relative /assets/... paths to match mount prefix & :site :base
-  :label         {:en "CV" :zh-Hant "履歷" :zh-Hans "简历"}
+  :label         {:en "Online CV" :zh-Hant "線上履歷" :zh-Hans "在线简历"} ; clean button text only — never embed "(cv~/)" in :label
+  :tooltip       :prefix                     ; nil/false (off), :prefix/true (hover route pill), or string / lang map
   :position      :both}                      ; optional jump buttons (:navbar, :blogger, :both, or :none)
 
  {;; Root hash mount: reachable via <base>#/ (e.g. https://example.com/#/)
-  :id            "portfolio-hash"
-  :file          "static-pages/portfolio.html"
+  :id            "academic-hash"
+  :file          "static-pages/academic.html"
   :prefix        "#/"
   :rewrite-paths true
-  :label         {:en "Portfolio" :zh-Hans "作品集"}
+  :label         {:en "Academic Profile" :zh-Hans "学术主页"}
+  :tooltip       {:en "Route: #/" :zh-Hans "路由：#/"}
   :position      :blogger}]
 ```
 
 ### Mounting Modes & Guarantees
 
-- **Subpath prefix (`:prefix "cv/"` or `"cv~/"`):** Copies the external directory tree or single HTML file (as `<prefix>/index.html`) into the built output directory. `bb doctor` and `bb build` check mounted paths for collisions against generated article permalinks, index routes, `assets/`, `clogem/`, and `pagefind/` before writing a single byte.
+- **Subpath prefix (`:prefix "cv/"`, `"cv~/"`, or `"academic~/"`):** Copies the external directory tree or single HTML file (as `<prefix>/index.html`) into the built output directory. `bb doctor` and `bb build` check mounted paths for collisions against generated article permalinks, index routes, `assets/`, `clogem/`, and `pagefind/` before writing a single byte.
 - **Root hash prefix (`:prefix "#/"`):** Mounts an external hash-routed view at the site root (`#/` and `#/<subroute>`) without colliding with regular in-page `#heading-slug` anchor jumps (`#section-1` continues to scroll normally; `#/` activates the mounted view).
 - **Root-relative asset rewriting (`:rewrite-paths true`):** Third-party bundlers frequently emit root-relative references (`src="/assets/app.js"`, `href="/favicon.svg"`, CSS `url(/fonts/x.woff2)`). Enabling `:rewrite-paths true` rewrites those references at build time to include `:site :base` and the mount `:prefix`, so an unchanged third-party export works identically under `http://localhost:1888/`, a subpath `cv~/`, and a GitHub Pages project base `/my-repo/`.
-- **Navigation entry points (`:label`, `:position`):** Setting `:position` to `:navbar`, `:blogger`, or `:both` injects localized jump links into the top navbar and/or the homepage/drawer blogger card.
+- **Clean labels & optional route tooltips (`:label`, `:tooltip`, `:position`):** Setting `:position` to `:navbar`, `:blogger`, or `:both` injects localized jump links into the top navbar and/or the homepage/drawer blogger card. Keep `:label` strictly to clean visible button text (never put route suffixes like `(#/)` or `(cv~/)` inside `:label`!). Instead, set optional `:tooltip` to `:prefix` (or `true`) to display the mounted route prefix (such as `#/` or `/cv~/`) in a hover pill tooltip, pass a custom string or per-language map (`{:en "Route: #/" :zh-Hans "路由：#/"}`), or leave `nil`/`false` *(default)* to show no tooltip.
 - **Full lifecycle support:** Mounted static pages are live-served and watched in `bb dev`, previewed in `bb serve`, staged and stripped of internal markers in `bb release --to <dir>`, and packaged cleanly in GitHub Actions Pages deployments.
 
 ---
 
-## 3. Theme Modes, Layout & `vuepress-theme-vdoing` Chrome
+## 3. Theme Presets, Colour Modes, Layout & `vuepress-theme-vdoing` Chrome
 
-### 3.1 Colour Modes & Page Styles
+### 3.1 Built-In Theme Presets, Interactive Switcher & Custom Themes
+
+`clogem-press` ships **7 built-in theme presets** (`:default`, `:porcelain`, `:bento`, `:washi`, `:gazette`, `:atelier`, and `:monograph`), all supporting all 4 WCAG-AA colour modes (`auto`, `light`, `dark`, `read`), plus first-class switchable user custom themes:
+
+```clojure
+:theme
+{:preset        :porcelain   ; active default theme (:default | :porcelain | :bento | :washi | :gazette | :atelier | :monograph | custom :id)
+ :presets       [:default :porcelain :bento :washi :gazette :atelier :monograph :nord-ink]
+                             ; optional: when 2+ themes are listed (or :all), renders the bottom-left theme indicator & picker!
+ :custom-themes [{:id     :nord-ink
+                  :css    "themes/nord-ink.css"
+                  :swatch "#5e81ac"
+                  :label  {:en "Nord Ink" :zh-Hans "北极墨色"}
+                  :desc   {:en "Cool Arctic slate & frost accents" :zh-Hans "冷冽北极灰蓝配色"}}]}
+```
+
+- **7 built-in presets:** `:default` (*Default* / 默认经典, emerald `vdoing`), `:porcelain` (*Porcelain* / 素瓷纯白, zero-shadow `#ffffff` & `#124f8f` academic blue), `:bento` (*Elevated Bento* / 悬浮秩序, `#f1f5f9` slate canvas & `18px` floating islands), `:washi` (*Charcoal & Washi* / 撞色和纸, `#292b2f` honeycomb topbar & `#f2f1ed` Japanese wave-paper SVG canvas), `:gazette` (*Broadsheet Gazette* / 报刊印艺, `#faf8f4` / `#14110d` newsprint & `#b53816` terracotta ink), `:atelier` (*Scholarly Atelier* / 温润学府, `#fafaf7` alabaster & `#2b4a8b` Oxford navy), and `:monograph` (*Classic Monograph* / 经典学术, old-style book serif with `oldstyle-nums` & full-width `<hr>` rules).
+- **Zero-storage `?theme=<id>` switcher:** When `:presets` lists 2+ themes (or `:all`), `clogem-press` renders a bottom-left theme indicator & popover picker. Previewing or switching themes uses `?theme=<id>` URL query parameters propagated across same-origin internal links in-session — requiring **zero extra `localStorage` keys or cookies** and preserving the single inline `<head>` script CSP hash (`§5.1`).
+- **Authoring `:custom-themes`:** Scope rules in `themes/<id>.css` to `[data-theme="<id>"]` (across `.theme-mode-light`, `.theme-mode-read`, `.theme-mode-dark`, and `@media (prefers-color-scheme: dark)` `.theme-mode-auto`). For the complete CSS custom property reference and starter template, see [`../doc/content/01.Guide/50.custom-themes.md`](../doc/content/01.Guide/50.custom-themes.md) ([简体中文版](../doc/content/01.Guide/50.custom-themes.zh-Hans.md)).
+
+### 3.2 Colour Modes & Page Styles
 
 - **Four WCAG-AA colour modes (`:theme :default-mode`):** `:auto` *(Follow system, default)*, `:light`, `:dark`, and `:read` *(sepia surface with dark code blocks)*. Chosen mode is persisted in `localStorage['clogem-mode']`. Every surface meets **≥ 4.5:1** contrast for body text, muted text, and accent links, and **≥ 3:1** for `:focus-visible` keyboard rings; prose links are underlined. Printing forces the light palette and hides navigation chrome.
 - **Styling classes on `<html>`:** Mode and page-style classes live on `<html>`: `.theme-mode-light`, `.theme-mode-dark`, `.theme-mode-read`, and `.theme-style-card` / `.theme-style-line`.
@@ -112,7 +134,7 @@ Use `:static-pages` in `site.edn` to mount standalone HTML documents (such as a 
   - `:line` — flat `1px solid var(--borderColor)` boxes with no shadow on a uniform canvas.
 - **Content background patterns (`:theme :content-bg-style`):** `nil` *(default)*, `1` grid, `2` horizontal lines, `3` vertical lines, `4` / `5` diagonals, `6` dots (`--linesColor`, contrast-checked).
 
-### 3.2 Responsive Widescreen Layout, Navbar & Navigation Controls
+### 3.3 Responsive Widescreen Layout, Navbar & Navigation Controls
 
 - **Widescreen-centered columns:**
   - **> 50rem (800 px):** Sticky single-row navbar (`--navbarHeight: 3.6rem`), with `sidebar | article` layout; from **80rem (1280 px)**, the right-hand rail (`.clogem-article-langs` + scroll-spy TOC) joins in a centered three-column shell (`calc(var(--maxWidth) + 18rem)`). Single-column pages without a sidebar show the right-hand TOC from **64rem**.
@@ -126,7 +148,7 @@ Use `:static-pages` in `site.edn` to mount standalone HTML documents (such as a 
   - `:theme :logo` (`"/assets/logo.svg"` or `https://...`) and `:theme :repo` (`"owner/name"` or `https://...`, labelled via `:repo-label` or forge auto-detection).
   - `:theme :page-button` (`true` default; fixed edge chevrons ≥ 84rem), `:prev-links` / `:next-links` (`true` default; overridden by front matter `prev:` / `next:` boolean, permalink, or `.md` path), and `:back-to-top` (`true` default; shown after 100 px scroll).
 
-### 3.3 Blog Identity, Article Parity, Highlighting & Search
+### 3.4 Blog Identity, Article Parity, Highlighting & Search
 
 - **Blog identity (`css/identity.css`, linked only when used):**
   - `:theme :blogger {:avatar :name :slogan}` — profile card atop the homepage right bar and mobile drawer.
@@ -144,12 +166,13 @@ Use `:static-pages` in `site.edn` to mount standalone HTML documents (such as a 
 
 ---
 
-## 4. Customization Ladder: `overrides/`, `:html-modules` & `:static-dir`
+## 4. Customization Ladder: `:custom-themes`, `overrides/`, `:html-modules` & `:static-dir`
 
-### 4.1 Additive CSS & Theme Ejection (`overrides/` & `bb theme`)
+### 4.1 Switchable Custom Themes, Additive CSS & Theme Ejection
 
-1. **Additive stylesheet (`overrides/custom.css`):** Place custom CSS tokens or rules in `overrides/custom.css`. It ships as `dist/clogem/overrides/custom.css?v=<sha256-8>`, is linked **after** all theme and Pagefind stylesheets, and hot-swaps in `bb dev` without a page reload.
-2. **Asset & template ejection (`bb theme`):**
+1. **Switchable user themes (`:theme :custom-themes` + `themes/<id>.css`):** Author named stylesheets scoped to `[data-theme="<id>"]` so readers can preview or switch between visual themes via `:preset`, `:presets`, or `?theme=<id>` (see [`../doc/content/01.Guide/50.custom-themes.md`](../doc/content/01.Guide/50.custom-themes.md)).
+2. **Global additive stylesheet (`overrides/custom.css`):** Place site-wide CSS tokens or rules that should apply across *all* presets in `overrides/custom.css`. It ships as `dist/clogem/overrides/custom.css?v=<sha256-8>`, is linked **after** all built-in, preset, custom-theme, and Pagefind stylesheets, and hot-swaps in `bb dev` without a page reload.
+3. **Asset & template ejection (`bb theme`):**
    - `bb theme list` — lists all ejectable CSS, JS, font, `icons.svg`, and Hiccup template targets (`layout`, `page`, `home`, `indexes`, `catalogue`, `identity`, `modules`, `parity`, `icons`).
    - `bb theme eject <target>` — copies the built-in file into `overrides/`, where it shadows the built-in at build time and reloads automatically in `bb dev`.
    - `bb theme status` — compares ejected files in `overrides/` against the generator's current built-in versions.

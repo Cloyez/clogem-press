@@ -478,7 +478,8 @@
         collapsing (filter #(some (fn [sel] (str/includes? sel "is-sidebar-collapsed")) (:selectors %)) rules)]
     (is (seq collapsing))
     (is (every? #(some #{"not all and (max-width: 50rem)" "(min-width: 80rem)"
-                         "(min-width: 90rem)" "(min-width: 100rem)" "(min-width: 112rem)"} (:media %)) collapsing)
+                         "(min-width: 90rem)" "(min-width: 96rem)" "(min-width: 100rem)"
+                         "(min-width: 112rem)" "(min-width: 120rem)" "(min-width: 136rem)"} (:media %)) collapsing)
         (pr-str (map :selectors collapsing)))
     (is (some #(= ["(max-width: 50rem)"] (:media %))
               (filter #(some #{".clogem-sidebar-toggle"} (:selectors %)) rules))
@@ -690,30 +691,74 @@
                            [p v])))
         art-sel ".clogem-shell:not(.clogem-shell--single, .clogem-shell--home, .is-sidebar-collapsed)"
         single-rail-sel ".clogem-shell--single:is(.clogem-shell--toc, .clogem-shell--rail)"
+        collapsed-no-rail-sel ".clogem-shell.is-sidebar-collapsed:not(.clogem-shell--toc, .clogem-shell--rail)"
         pure-single-sel ".clogem-shell--single:not(.clogem-shell--toc, .clogem-shell--rail)"]
-    (testing "symmetric 3-track article grid keeps <main> dead-center at 90rem, 100rem, and 112rem"
+    (testing "symmetric 3-track article grid keeps <main> dead-center and spacious across 90rem..136rem"
       (doseq [sel [art-sel single-rail-sel]]
-        (is (= {"max-width" "82rem" "gap" "1.75rem" "grid-template-columns" "16.5rem minmax(0, 1fr) 16.5rem"}
+        (is (= {"max-width" "82.5rem" "gap" "1.5rem" "grid-template-columns" "14rem minmax(0, 1fr) 14rem"}
                (of "(min-width: 90rem)" sel)) sel)
-        (is (= {"max-width" "90rem" "gap" "2rem" "grid-template-columns" "18rem minmax(0, 1fr) 18rem"}
+        (is (= {"max-width" "88.5rem" "gap" "1.6rem" "grid-template-columns" "14.5rem minmax(0, 1fr) 14.5rem"}
+               (of "(min-width: 96rem)" sel)) sel)
+        (is (= {"max-width" "92.5rem" "gap" "1.75rem" "grid-template-columns" "15rem minmax(0, 1fr) 15rem"}
                (of "(min-width: 100rem)" sel)) sel)
-        (is (= {"max-width" "102rem" "gap" "2.25rem" "grid-template-columns" "18.5rem minmax(0, 1fr) 18.5rem"}
-               (of "(min-width: 112rem)" sel)) sel))
+        (is (= {"max-width" "104.5rem" "gap" "2rem" "grid-template-columns" "15.5rem minmax(0, 1fr) 15.5rem"}
+               (of "(min-width: 112rem)" sel)) sel)
+        (is (= {"max-width" "112rem" "gap" "2rem" "grid-template-columns" "16rem minmax(0, 1fr) 16rem"}
+               (of "(min-width: 120rem)" sel)) sel)
+        (is (= {"max-width" "126rem" "gap" "2.25rem" "grid-template-columns" "16.5rem minmax(0, 1fr) 16.5rem"}
+               (of "(min-width: 136rem)" sel)) sel))
       (is (= "2" ((of "(min-width: 90rem)" (str single-rail-sel " > .clogem-main")) "grid-column")))
       (is (= "3" ((of "(min-width: 90rem)" (str single-rail-sel " > :is(.clogem-rail, .clogem-toc)")) "grid-column"))))
+    (testing "collapsed sidebar without TOC/rail widens across widescreen breakpoints"
+      (doseq [[mq mw] [["(min-width: 90rem)"  "76rem"]
+                       ["(min-width: 96rem)"  "82rem"]
+                       ["(min-width: 100rem)" "86rem"]
+                       ["(min-width: 112rem)" "94rem"]
+                       ["(min-width: 120rem)" "98rem"]
+                       ["(min-width: 136rem)" "108rem"]]]
+        (is (= mw ((of mq collapsed-no-rail-sel) "max-width")) mq)))
     (testing "homepage with right sidebar widens and balances around viewport center"
-      (is (= {"max-width" "78rem" "gap" "1.75rem" "grid-template-columns" "3.5rem minmax(0, 1fr) 16.5rem"}
+      (is (= {"max-width" "82.5rem" "gap" "1.5rem" "grid-template-columns" "2rem minmax(0, 1fr) 16rem"}
              (of "(min-width: 90rem)" ".clogem-shell--home")))
-      (is (= {"max-width" "86rem" "gap" "2rem" "grid-template-columns" "5rem minmax(0, 1fr) 17rem"}
+      (is (= {"max-width" "88.5rem" "gap" "1.6rem" "grid-template-columns" "2.25rem minmax(0, 1fr) 16.25rem"}
+             (of "(min-width: 96rem)" ".clogem-shell--home")))
+      (is (= {"max-width" "92.5rem" "gap" "1.75rem" "grid-template-columns" "2.5rem minmax(0, 1fr) 16.5rem"}
              (of "(min-width: 100rem)" ".clogem-shell--home")))
-      (is (= {"max-width" "92rem" "gap" "2rem" "grid-template-columns" "6rem minmax(0, 1fr) 17.5rem"}
+      (is (= {"max-width" "104.5rem" "gap" "2rem" "grid-template-columns" "3rem minmax(0, 1fr) 17rem"}
              (of "(min-width: 112rem)" ".clogem-shell--home")))
+      (is (= {"max-width" "110rem" "gap" "2rem" "grid-template-columns" "3.5rem minmax(0, 1fr) 17.5rem"}
+             (of "(min-width: 120rem)" ".clogem-shell--home")))
+      (is (= {"max-width" "122rem" "gap" "2.25rem" "grid-template-columns" "4rem minmax(0, 1fr) 18rem"}
+             (of "(min-width: 136rem)" ".clogem-shell--home")))
       (is (= "2" ((of "(min-width: 90rem)" ".clogem-shell--home > .clogem-main") "grid-column")))
       (is (= "3" ((of "(min-width: 90rem)" ".clogem-shell--home > .clogem-home-right") "grid-column"))))
     (testing "pure single-column pages widen cleanly across widescreen breakpoints"
-      (is (= "68rem" ((of "(min-width: 90rem)" pure-single-sel) "max-width")))
-      (is (= "74rem" ((of "(min-width: 100rem)" pure-single-sel) "max-width")))
-      (is (= "78rem" ((of "(min-width: 112rem)" pure-single-sel) "max-width"))))
+      (doseq [[mq mw] [["(min-width: 90rem)"  "78rem"]
+                       ["(min-width: 96rem)"  "84rem"]
+                       ["(min-width: 100rem)" "88rem"]
+                       ["(min-width: 112rem)" "98rem"]
+                       ["(min-width: 120rem)" "104rem"]
+                       ["(min-width: 136rem)" "114rem"]]]
+        (is (= mw ((of mq pure-single-sel) "max-width")) mq)))
+    (testing "2-column (50rem < width < 80rem) stacks sticky TOC beneath .clogem-sidebar on the left"
+      (let [mq2 ["not all and (min-width: 80rem)" "not all and (max-width: 50rem)"]
+            of-mq (fn [q sel]
+                    (into {} (for [r rules
+                                   :when (and (= q (:media r)) (some #{sel} (:selectors r)))
+                                   [p v] (:decls r)]
+                               [p v])))
+            shell2 ".clogem-shell.clogem-shell--toc:not(.clogem-shell--single, .is-sidebar-collapsed)"]
+        (is (= "none" ((of-mq ["not all and (min-width: 80rem)"]
+                              ".clogem-shell:not(.clogem-shell--single) .clogem-article-langs--rail") "display")))
+        (is (= {"grid-template-rows" "auto 1fr" "row-gap" "1.25rem"} (of-mq mq2 shell2)))
+        (is (= {"grid-column" "1" "grid-row" "1"} (of-mq mq2 (str shell2 " > .clogem-sidebar"))))
+        (is (= {"grid-column" "2" "grid-row" "1 / span 2"} (of-mq mq2 (str shell2 " > .clogem-main"))))
+        (is (= {"grid-column" "1"
+                "grid-row" "2"
+                "top" "calc(var(--navbarMeasured, var(--navbarHeight)) + 1.15rem)"}
+               (of-mq mq2 (str shell2 " > :is(.clogem-rail, .clogem-toc)"))))
+        (is (= "none" ((of-mq ["(max-width: 50rem)"] ".clogem-shell > :is(.clogem-rail, .clogem-toc)") "display")))
+        (is (= "auto" ((cp/rule rules ".clogem-rail > .clogem-toc") "overflow-y")))))
     (testing "contrast, fixed allowlist, and gzip budget remain intact"
       (is (= [] (cp/failures css)))
       (let [fixed (mapcat :selectors (filter #(some (fn [[p v]] (and (= "position" p) (= "fixed" v))) (:decls %)) rules))]

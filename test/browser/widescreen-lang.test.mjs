@@ -1,18 +1,19 @@
 // Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
 //
-// Widescreen viewport centering (1440, 1600, 1920) & decoupled Site UI
+// Widescreen viewport centering (1440, 1536, 1600, 1920) & decoupled Site UI
 // Language vs. Article Content Language E2E verification:
 //
-//   1. At 1920×1080 (and 1600×900, 1440×900):
+//   1. At 1920×1080 (and 1600×900, 1536×864, 1440×900):
 //      - Article WITH TOC (`pages/c0nta1/`, `pages/643259/`): `<main>` center
-//        equals `innerWidth / 2` within <= 2px, and at 1920px `main.width >= 880`.
+//        equals `innerWidth / 2` within <= 2px, `<main>` width >= 840 at 1536px
+//        and >= 1140 at 1920px.
 //      - Article WITHOUT TOC (`pages/cjk001/`, `pages/284c67/`): `<main>` center
 //        ALSO equals `innerWidth / 2` within <= 2px (no +160px right shift).
-//      - Home WITH right sidebar (`zh-Hans/`): widened (`main.width >= 850` at
-//        1920px) and visually balanced around screen center.
+//      - Home WITH right sidebar (`zh-Hans/`): widened (`main.width >= 1000` at
+//        1536px and `>= 1250` at 1920px) and visually balanced around screen center.
 //      - Pure single-column pages (`''`, `categories/guide/`, `pages/559f0f/`):
-//        centered within <= 1px of 960px and widened (`>= 1100px` at 1920px).
-//      - `.clogem-page-button` at 1344, 1408, 1440, 1600, 1920 never overlaps
+//        centered within <= 1px and widened (`>= 1280px` at 1536px, `>= 1550px` at 1920px).
+//      - `.clogem-page-button` at 1344, 1408, 1440, 1536, 1600, 1920 never overlaps
 //        `.clogem-sidebar`, `.clogem-main`, `.clogem-rail`, or `.clogem-toc`.
 //   2. Decoupled Article Language Switcher (`.clogem-article-langs`):
 //      - Outside `<article>` and outside `.clogem-breadcrumbs`: in `.clogem-rail`
@@ -43,7 +44,7 @@ async function open(page, t, rel) {
 }
 
 async function checkWidescreenGeometry(t) {
-  for (const [width, height] of [[1440, 900], [1600, 900], [1920, 1080]]) {
+  for (const [width, height] of [[1440, 900], [1536, 864], [1600, 900], [1920, 1080]]) {
     const page = await t.newPage({ viewport: { width, height }, reducedMotion: 'reduce' });
     const half = width / 2;
 
@@ -63,8 +64,11 @@ async function checkWidescreenGeometry(t) {
       t.check(Math.abs(g.center - half) <= 2,
               `${width}×${height} /${rel}: <main> center is ${g.center.toFixed(1)} px, want ${half} ± 2`);
       t.check(g.overflow <= 0, `${width}×${height} /${rel}: overflow ${g.overflow}`);
+      if (width === 1536) {
+        t.check(g.width >= 840, `1536×864 /${rel}: <main> width is ${g.width.toFixed(1)} px, want >= 840`);
+      }
       if (width === 1920) {
-        t.check(g.width >= 880, `1920×1080 /${rel}: <main> width is ${g.width.toFixed(1)} px, want >= 880`);
+        t.check(g.width >= 1140, `1920×1080 /${rel}: <main> width is ${g.width.toFixed(1)} px, want >= 1140`);
       }
     }
 
@@ -96,9 +100,13 @@ async function checkWidescreenGeometry(t) {
             `${width}×${height} /zh-Hans/: home shell center ${homeRight.shellCenter.toFixed(1)} vs ${half}`);
     t.check(homeRight.mainLeft < half && homeRight.mainRight > half,
             `${width}×${height} /zh-Hans/: <main> (${homeRight.mainLeft.toFixed(0)}–${homeRight.mainRight.toFixed(0)}) spans across viewport center ${half}`);
+    if (width === 1536) {
+      t.check(homeRight.mainW >= 1000,
+              `1536×864 /zh-Hans/: home <main> width is ${homeRight.mainW.toFixed(1)} px, want >= 1000`);
+    }
     if (width === 1920) {
-      t.check(homeRight.mainW >= 850,
-              `1920×1080 /zh-Hans/: home <main> width is ${homeRight.mainW.toFixed(1)} px, want >= 850`);
+      t.check(homeRight.mainW >= 1250,
+              `1920×1080 /zh-Hans/: home <main> width is ${homeRight.mainW.toFixed(1)} px, want >= 1250`);
     }
 
     // Pure single-column pages ('', categories/guide/, pages/559f0f/)
@@ -110,20 +118,24 @@ async function checkWidescreenGeometry(t) {
       });
       t.check(Math.abs(s.center - half) <= 1,
               `${width}×${height} /${rel}: single-col <main> center ${s.center.toFixed(1)} vs ${half}`);
+      if (width === 1536) {
+        t.check(s.width >= 1280,
+                `1536×864 /${rel}: single-col <main> width is ${s.width.toFixed(1)} px, want >= 1280`);
+      }
       if (width === 1920) {
-        t.check(s.width >= 1100,
-                `1920×1080 /${rel}: single-col <main> width is ${s.width.toFixed(1)} px, want >= 1100`);
+        t.check(s.width >= 1550,
+                `1920×1080 /${rel}: single-col <main> width is ${s.width.toFixed(1)} px, want >= 1550`);
       }
     }
 
     await page.close();
   }
 
-  // Page button clearance across 1344, 1408, 1440, 1600, 1920
+  // Page button clearance across 1344, 1408, 1440, 1536, 1600, 1920
   const page = await t.newPage({ viewport: { width: 1920, height: 1080 }, reducedMotion: 'reduce' });
   for (const rel of ['pages/c0nta1/', 'pages/643259/']) {
     await open(page, t, rel);
-    for (const width of [1344, 1408, 1440, 1600, 1920]) {
+    for (const width of [1344, 1408, 1440, 1536, 1600, 1920]) {
       await page.setViewportSize({ width, height: 900 });
       const overlaps = await page.evaluate(() => {
         const rect = (e) => e.getBoundingClientRect();

@@ -342,7 +342,7 @@
     (is (= [] errors))
     (is (= [] warnings))
     (testing "3-level nested :nav dropdown markup renders nested .clogem-navbar__menu lists"
-      (is (re-find #"(?s)<li class=\"clogem-navbar__item has-items\"><details><summary><span>Docs</span>.*?<ul class=\"clogem-navbar__menu\"><li class=\"clogem-navbar__item has-items\"><details><summary><span>Guide Group</span>.*?<ul class=\"clogem-navbar__menu\"><li class=\"clogem-navbar__item\"><a href=\"/pages/hy0001/\">Getting Started</a></li>"
+      (is (re-find #"(?s)<li class=\"clogem-navbar__item has-items\"><details><summary><span>Docs</span>.*?<ul class=\"clogem-navbar__menu\"><li class=\"clogem-navbar__item has-items\"><details[^>]*><summary><span>Guide Group</span>.*?<ul class=\"clogem-navbar__menu\"><li class=\"clogem-navbar__item\"><a href=\"/pages/hy0001/\">Getting Started</a></li>"
                    home)))
     (testing "sticky post leads the homepage list once, ahead of newer unpinned posts"
       (is (str/includes? home "clogem-sticky"))

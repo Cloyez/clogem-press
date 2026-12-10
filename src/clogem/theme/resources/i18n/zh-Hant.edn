@@ -105,6 +105,10 @@
  ;; Phase 4 Task E1b: the htmlModules windows' close button.
  :window/close                "關閉"
 
+ ;; 多主題風格切換器（`:theme :presets`）。
+ :theme/picker-label          "主題風格"
+ :theme/picker-button         "主題風格：{{theme}}"
+
  ;; 語言列表（2026-11-01）：其他語言寫作它自己的 :label，後接括號裡本檔案給它的
  ;; 名稱，例如 "English (英文)"（見 en.edn）。
  :lang/names                  {:en      "英文"

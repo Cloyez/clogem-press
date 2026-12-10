@@ -6,7 +6,13 @@
 ;; which is what makes `git mv` URL-safe.
 {:version 1,
  :permalinks
- {"/pages/guide-catalogue/"
+ {"/pages/7a3e50/"
+  {:key "/01.Guide|50|custom-themes",
+   :langs ["en" "zh-Hans"],
+   :paths
+   ["01.Guide/50.custom-themes.md"
+    "01.Guide/50.custom-themes.zh-Hans.md"]},
+  "/pages/guide-catalogue/"
   {:key "/00.Catalogue|10|guide",
    :langs ["en"],
    :paths ["00.Catalogue/10.guide.md"]},

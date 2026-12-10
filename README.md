@@ -31,9 +31,10 @@ JSON, and Atom/sitemap XML all run directly on Babashka built-ins.
   **Pagefind** (per-language WASM full-text indexes with CJK segmentation and optional
   cross-language search) and **Chroma** (build-time dual-palette syntax highlighting with
   CSS-counter line numbers) are fetched once and cached outside your site.
-- **Accessible, widescreen-centered theme & one-command publishing** — 4 WCAG-AA colour modes
-  (`auto`, `light`, `dark`, `read`), `:card` and `:line` page styles, symmetric widescreen
-  layout with mobile drawer, and safe atomic local/CI publishing (`bb release`).
+- **7 visual theme presets, custom themes & one-command publishing** — 7 built-in presets
+  (`:default`, `:porcelain`, `:bento`, `:washi`, `:gazette`, `:atelier`, `:monograph`) across
+  4 WCAG-AA colour modes (`auto`, `light`, `dark`, `read`), zero-storage `?theme=<id>` live
+  switching, first-class `:custom-themes`, and safe atomic publishing (`bb release`).
 
 ---
 
@@ -110,6 +111,42 @@ from your directory structure, `content/index.md` front matter, and `site.edn` t
 
 ---
 
+## Themes & Visual Presets
+
+Every `clogem-press` site ships **7 built-in theme presets**, each supporting all 4 WCAG-AA colour
+modes (`auto`, `light`, `dark`, `read`):
+
+| Preset (`:preset`) | Theme Name | Visual Style & Comfort Highlights | Inspiration |
+| --- | --- | --- | --- |
+| `:default` | **Default** (默认经典) | Classic `vdoing` emerald accents (`#1a7350`), clean `:card` / `:line` page styles, balanced 3-column hierarchy | [`vuepress-theme-vdoing`](https://github.com/xugaoyi/vuepress-theme-vdoing) |
+| `:porcelain` | **Porcelain** (素瓷纯白) | Pure `#ffffff` canvas, zero shadows, crisp `1px #e2e4e8` hairlines, `#124f8f` academic blue, soft ice-blue `h2` rule | [Hyunsik Yoo](https://hsyoo32.github.io/#about) |
+| `:bento` | **Elevated Bento** (悬浮秩序) | Cool `#f1f5f9` slate canvas, borderless `18px` `#ffffff` floating islands, ambient shadows, `-2px` hover lift, `#2563eb` pills | [Junha Hyung](https://junhahyung.github.io/) |
+| `:washi` | **Charcoal & Washi** (撞色和纸) | Dark `#292b2f` honeycomb topbar (`#d1ae15` gold active bar) over `#f2f1ed` Japanese wave-paper SVG canvas & frosted panels | [Yasushi Kawase (`yambi.jp`)](https://yambi.jp/#/) |
+| `:gazette` | **Broadsheet Gazette** (报刊印艺) | Warm `#faf8f4` / `#14110d` newsprint, `#b53816` terracotta ink, serif prose + uppercase mono metadata, `0px` hairline grid | [Samyadeep Basu](https://samyadeepbasu.github.io/) |
+| `:atelier` | **Scholarly Atelier** (温润学府) | Warm `#fafaf7` alabaster, `#2b4a8b` Oxford navy, display serif headings with `28×2px` navy lead-in bar, `14px` stone-bordered cards | [Senuri Wijenayake](https://www.senuriwijenayake.com/) |
+| `:monograph` | **Classic Monograph** (经典学术) | Pure `#ffffff` university monograph, old-style book serif (`oldstyle-nums` & `small-caps`), `#2874a6` cerulean links, full-width `<hr>` rules | [Roman Garnett](https://www.cse.wustl.edu/~garnett/) |
+
+Pick one fixed `:preset`, list 2+ presets in `:presets` (or `:presets :all`) to enable the
+**bottom-left interactive theme picker** with zero-storage `?theme=<id>` URL previewing, or
+register your own `[data-theme="<id>"]` stylesheets under `:custom-themes`:
+
+```clojure
+:theme
+{:preset        :porcelain
+ :presets       [:default :porcelain :bento :washi :gazette :atelier :monograph :nord-ink]
+ :custom-themes [{:id     :nord-ink
+                  :css    "themes/nord-ink.css"
+                  :swatch "#5e81ac"
+                  :label  {:en "Nord Ink" :zh-Hans "北极墨色"}
+                  :desc   {:en "Cool Arctic slate & frost accents" :zh-Hans "冷冽北极灰蓝配色"}}]}
+```
+
+> **Authoring your own theme:** Read the full step-by-step **Theme Presets & Custom Theme Manual** in
+> [`doc/content/01.Guide/50.custom-themes.md`](doc/content/01.Guide/50.custom-themes.md)
+> (简体中文版：[`doc/content/01.Guide/50.custom-themes.zh-Hans.md`](doc/content/01.Guide/50.custom-themes.zh-Hans.md)).
+
+---
+
 ## Core Authoring Conventions
 
 ```text
@@ -118,7 +155,8 @@ my-site/
 ├── langs.edn                                      optional active language subset & order: [:en :zh-Hant :zh-Hans]
 ├── permalinks.edn                                 auto-maintained permalink ledger & retired URL tombstones
 ├── assets/                                        copied/fingerprinted site media (/assets/...)
-├── overrides/                                     optional custom.css or `bb theme eject` overrides
+├── themes/                                        optional switchable custom theme stylesheets (:custom-themes)
+├── overrides/                                     optional global custom.css or `bb theme eject` overrides
 └── content/
     ├── index.md                                   homepage (localized via index.zh-Hant.md, etc.)
     ├── 01.Guide/10.Basics/10.intro.md             numbered KB article (default language)
@@ -185,8 +223,12 @@ Run `bb <task> --help` (or `bb --config /path/to/clogem-press/bb.edn <task> --he
 
 - **[`config.example.edn`](config.example.edn)** — Complete annotated `site.edn` schema with every
   default value explained inline.
+- **[`doc/content/01.Guide/50.custom-themes.md`](doc/content/01.Guide/50.custom-themes.md)**
+  ([简体中文](doc/content/01.Guide/50.custom-themes.zh-Hans.md)) — End-to-end manual for the 7
+  built-in theme presets, zero-storage `?theme=<id>` switcher, CSS custom properties, and authoring
+  `:custom-themes`.
 - **[`docs/configuration-and-security.md`](docs/configuration-and-security.md)** — Deep reference
-  for `langs.edn`, decoupled language switching, `:static-pages` CV mounting, theme modes,
+  for `langs.edn`, decoupled language switching, `:static-pages` CV mounting, theme presets & modes,
   `:html-modules`, `:static-dir`, CSP SHA-256 hashes, analytics guards, and privacy/PDPA notes.
 - **[`DESIGN.md`](DESIGN.md)** — Present-tense system architecture, pipeline stages, filename
   grammar, URL/SEO invariants, and active design contracts.

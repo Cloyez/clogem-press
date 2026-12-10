@@ -18,6 +18,7 @@
             [clogem.scan :as scan]
             [clogem.search :as search]
             [clogem.static-pages :as static-pages]
+            [clogem.themes :as themes]
             [clogem.tools :as tools]
             [clogem.util :as u]))
 
@@ -95,6 +96,7 @@
     (let [m (assoc (model/build-model cfg loaded ledger)
                    :site-files (pages/site-files cfg))]
       (static-pages/check! cfg m)
+      (themes/check! cfg)
       m)))
 
 (defn- fill-plan

@@ -116,6 +116,8 @@
  ;; Phase 4 Task E1b: the htmlModules windows' close button.
  ;; Awaiting native review (CHANGELOG, 0.3.0, "Needs native review (E1b)").
  :window/close                "Tutup"
+ :theme/picker-label          "Tema"
+ :theme/picker-button         "Tema: {{theme}}"
 
  ;; The language lists (2026-11-01; see en.edn). Awaiting native review
  ;; (CHANGELOG, Unreleased, "Needs native review").

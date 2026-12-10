@@ -1,0 +1,1505 @@
+/* Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
+ *
+ * Configurable multi-theme presets (`css/themes.css`) and fixed bottom-left
+ * theme preset picker (`.clogem-theme-picker`). Shipped only when `:theme`
+ * activates a non-default `:preset`, `>= 2` `:presets`, or `:custom-themes`.
+ *
+ * Every preset defines full WCAG AA (>= 4.5:1) palettes across light, read,
+ * dark, and no-JS system-dark (`.theme-mode-auto`) states, plus structural
+ * unboxing and typographic rules tailored to its visual reference. */
+
+/* ==========================================================================
+   1. PORCELAIN (`[data-theme="porcelain"]`)
+   Pure Crisp Minimalism — unified #ffffff canvas, zero luminance jump on
+   outer containers, restrained 1px hairlines, whisper-tint card hover,
+   pastel ice-blue h2 rule, borderless passive tag pills.
+   ========================================================================== */
+
+html[data-theme="porcelain"],
+html[data-theme="porcelain"].theme-mode-light {
+  --bodyBg: #ffffff;
+  --mainBg: #ffffff;
+  --sidebarBg: #ffffff;
+  --blurBg: rgba(255, 255, 255, 0.92);
+  --customBlockBg: #f4f7fa;
+  --textColor: #1f2933;
+  --textLightenColor: #0d3b6e;
+  --textColorSubtle: #576371;
+  --borderColor: #e2e4e8;
+  --accent: #124f8f;
+  --codeBg: #f6f8fa;
+  --codeColor: #1f2933;
+  --codeLineNumber: #576371;
+  --codeHlBg: #eaf2fb;
+  --shadowColor: rgba(15, 23, 42, 0.06);
+  --linesColor: rgba(18, 79, 143, 0.035);
+  --porcelainH2Rule: #dceafe;
+  --porcelainLinkLine: #bfd7f5;
+  --porcelainQuoteBar: #93c5fd;
+  --porcelainHoverBg: #f4f7fa;
+  color-scheme: light;
+}
+
+html[data-theme="porcelain"].theme-mode-read {
+  --bodyBg: #faf8f2;
+  --mainBg: #faf8f2;
+  --sidebarBg: #faf8f2;
+  --blurBg: rgba(250, 248, 242, 0.94);
+  --customBlockBg: #f0ece1;
+  --textColor: #27241d;
+  --textLightenColor: #0d3b6e;
+  --textColorSubtle: #5c564b;
+  --borderColor: #ded7c8;
+  --accent: #124f8f;
+  --codeBg: #f2eee4;
+  --codeColor: #24211b;
+  --codeLineNumber: #5c564b;
+  --codeHlBg: #e5ecf5;
+  --porcelainH2Rule: #cfddec;
+  --porcelainLinkLine: #adc5e2;
+  --porcelainQuoteBar: #7daee8;
+  --porcelainHoverBg: #f0ece1;
+  color-scheme: light;
+}
+
+html[data-theme="porcelain"].theme-mode-dark {
+  --bodyBg: #0f141a;
+  --mainBg: #0f141a;
+  --sidebarBg: #0f141a;
+  --blurBg: rgba(15, 20, 26, 0.92);
+  --customBlockBg: #17202b;
+  --textColor: #e2e8f0;
+  --textLightenColor: #93c5fd;
+  --textColorSubtle: #94a3b8;
+  --borderColor: #1e293b;
+  --accent: #60a5fa;
+  --codeBg: #141c26;
+  --codeColor: #e2e8f0;
+  --codeLineNumber: #94a3b8;
+  --codeHlBg: #1a2940;
+  --shadowColor: rgba(0, 0, 0, 0.45);
+  --linesColor: rgba(148, 163, 184, 0.04);
+  --porcelainH2Rule: #1e3a5f;
+  --porcelainLinkLine: #2a4a75;
+  --porcelainQuoteBar: #3b82f6;
+  --porcelainHoverBg: #17202b;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="porcelain"].theme-mode-auto {
+    --bodyBg: #0f141a;
+    --mainBg: #0f141a;
+    --sidebarBg: #0f141a;
+    --blurBg: rgba(15, 20, 26, 0.92);
+    --customBlockBg: #17202b;
+    --textColor: #e2e8f0;
+    --textLightenColor: #93c5fd;
+    --textColorSubtle: #94a3b8;
+    --borderColor: #1e293b;
+    --accent: #60a5fa;
+    --codeBg: #141c26;
+    --codeColor: #e2e8f0;
+    --codeLineNumber: #94a3b8;
+    --codeHlBg: #1a2940;
+    --shadowColor: rgba(0, 0, 0, 0.45);
+    --linesColor: rgba(148, 163, 184, 0.04);
+    --porcelainH2Rule: #1e3a5f;
+    --porcelainLinkLine: #2a4a75;
+    --porcelainQuoteBar: #3b82f6;
+    --porcelainHoverBg: #17202b;
+    color-scheme: dark;
+  }
+}
+
+html[data-theme="porcelain"] {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Unbox outer shells into one serene zero-shadow porcelain plane */
+html[data-theme="porcelain"] :is(.clogem-main, .clogem-sidebar, .clogem-toc,
+                                 .clogem-home-right > section, .clogem-main--posts > .clogem-content) {
+  background: var(--mainBg);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+@media not all and (max-width: 50rem) {
+  html[data-theme="porcelain"] .clogem-shell > .clogem-sidebar {
+    border-inline-end: 1px solid var(--borderColor);
+    padding-inline-end: 1.25rem;
+  }
+}
+
+html[data-theme="porcelain"] .clogem-home-right > section + section {
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--borderColor);
+}
+
+/* Zero box-shadows across cards and chrome; whisper-tint hover without vertical jump */
+html[data-theme="porcelain"] :is(.clogem-navbar, .clogem-back-to-top) {
+  box-shadow: none;
+}
+html[data-theme="porcelain"] .clogem-back-to-top {
+  border: 1px solid var(--borderColor);
+}
+
+html[data-theme="porcelain"] :is(.clogem-post-card, .clogem-catalogue__card,
+                                 .clogem-feature, .card-list .card-item, .card-img-list .card-item) {
+  background: var(--mainBg);
+  border: 1px solid var(--borderColor);
+  border-radius: 10px;
+  box-shadow: none;
+  transform: none;
+  transition: background-color 0.16s ease, border-color 0.16s ease;
+}
+
+html[data-theme="porcelain"] :is(.clogem-post-card:hover, .clogem-catalogue__card:hover,
+                                 .clogem-feature:has(h3 a):hover, .card-list .card-item:hover) {
+  background: var(--porcelainHoverBg);
+  border-color: var(--porcelainLinkLine);
+  box-shadow: none;
+  transform: none;
+}
+
+/* 2.5:1 heading vertical breathing room + soft pastel ice-blue h2 rule */
+html[data-theme="porcelain"] .clogem-content h2 {
+  margin-top: 2.15em;
+  margin-bottom: 0.75em;
+  padding-bottom: 0.32em;
+  border-bottom: 2px solid var(--porcelainH2Rule);
+  letter-spacing: -0.012em;
+}
+html[data-theme="porcelain"] .clogem-content h3 {
+  margin-top: 1.75em;
+  margin-bottom: 0.55em;
+}
+
+/* Whisper-tinted prose underlines shifting to crisp cobalt on hover */
+html[data-theme="porcelain"] :is(.clogem-content a:not(.header-anchor):not(.card-item),
+                                 .clogem-catalogue__desc a, .clogem-post-card__excerpt a) {
+  text-decoration-color: var(--porcelainLinkLine);
+  text-underline-offset: 0.2em;
+  transition: color 0.14s ease, text-decoration-color 0.14s ease;
+}
+html[data-theme="porcelain"] :is(.clogem-content a:not(.header-anchor):not(.card-item),
+                                 .clogem-catalogue__desc a, .clogem-post-card__excerpt a):hover {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
+/* Borderless passive ice-tinted tag capsules & crisp static-jump pills */
+html[data-theme="porcelain"] .clogem-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.62rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--customBlockBg);
+  color: var(--textColorSubtle);
+  font-size: 0.8rem;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+html[data-theme="porcelain"] .clogem-tag::before {
+  color: inherit;
+  opacity: 0.75;
+  margin-inline-end: 0.1rem;
+}
+html[data-theme="porcelain"] .clogem-tag:hover {
+  background: var(--accent);
+  color: var(--mainBg);
+  text-decoration: none;
+}
+
+html[data-theme="porcelain"] .clogem-static-jump {
+  background: var(--customBlockBg);
+  border: 1px solid var(--borderColor);
+  border-radius: 999px;
+}
+html[data-theme="porcelain"] .clogem-static-jump:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--mainBg);
+}
+
+/* Ultra-restrained transparent blockquote */
+html[data-theme="porcelain"] blockquote {
+  background: transparent;
+  border: 0;
+  border-inline-start: 2px solid var(--porcelainQuoteBar);
+  padding: 0.15rem 0 0.15rem 1rem;
+  color: var(--textColorSubtle);
+  font-style: italic;
+}
+
+
+/* ==========================================================================
+   2. ELEVATED BENTO (`[data-theme="bento"]`)
+   Spatial Order — #f1f5f9 Slate-100 canvas, pure #ffffff 18px floating
+   borderless islands defined by dual-layer ambient shadows, frosted topbar,
+   airy 1.75 prose line-height, royal-blue pill chips, rounded 12px callouts.
+   ========================================================================== */
+
+html[data-theme="bento"],
+html[data-theme="bento"].theme-mode-light {
+  --bodyBg: #f1f5f9;
+  --mainBg: #ffffff;
+  --sidebarBg: #ffffff;
+  --blurBg: rgba(255, 255, 255, 0.9);
+  --customBlockBg: #f8fafc;
+  --textColor: #1e293b;
+  --textLightenColor: #1d4ed8;
+  --textColorSubtle: #475569;
+  --borderColor: #e2e8f0;
+  --accent: #2563eb;
+  --codeBg: #f8fafc;
+  --codeColor: #1e293b;
+  --codeLineNumber: #475569;
+  --codeHlBg: #eff6ff;
+  --shadowColor: rgba(15, 23, 42, 0.08);
+  --linesColor: rgba(37, 99, 235, 0.04);
+  --bentoCardShadow: 0 1px 4px rgba(15, 23, 42, 0.05), 0 8px 24px rgba(15, 23, 42, 0.06);
+  --bentoHoverShadow: 0 4px 12px rgba(37, 99, 235, 0.09), 0 16px 32px rgba(15, 23, 42, 0.08);
+  --bentoRowDivider: #f1f5f9;
+  --bentoPillBg: #eff6ff;
+  --bentoPillBorder: #bfdbfe;
+  --bentoPillText: #1d4ed8;
+  color-scheme: light;
+}
+
+html[data-theme="bento"].theme-mode-read {
+  --bodyBg: #ebe5d8;
+  --mainBg: #f8f5ed;
+  --sidebarBg: #f8f5ed;
+  --blurBg: rgba(248, 245, 237, 0.92);
+  --customBlockBg: #f1ece0;
+  --textColor: #26231d;
+  --textLightenColor: #1e40af;
+  --textColorSubtle: #575248;
+  --borderColor: #ddd6c7;
+  --accent: #1d4ed8;
+  --codeBg: #efeae0;
+  --codeColor: #26231d;
+  --codeLineNumber: #575248;
+  --codeHlBg: #e5ebf7;
+  --bentoCardShadow: 0 1px 4px rgba(38, 35, 29, 0.06), 0 8px 22px rgba(38, 35, 29, 0.07);
+  --bentoHoverShadow: 0 4px 12px rgba(29, 78, 216, 0.1), 0 16px 30px rgba(38, 35, 29, 0.09);
+  --bentoRowDivider: #e6dfd1;
+  --bentoPillBg: #e7eefb;
+  --bentoPillBorder: #b9cef5;
+  --bentoPillText: #1e40af;
+  color-scheme: light;
+}
+
+html[data-theme="bento"].theme-mode-dark {
+  --bodyBg: #0b1120;
+  --mainBg: #131c2e;
+  --sidebarBg: #131c2e;
+  --blurBg: rgba(19, 28, 46, 0.9);
+  --customBlockBg: #19243a;
+  --textColor: #e2e8f0;
+  --textLightenColor: #93c5fd;
+  --textColorSubtle: #94a3b8;
+  --borderColor: #23304a;
+  --accent: #60a5fa;
+  --codeBg: #0f172a;
+  --codeColor: #e2e8f0;
+  --codeLineNumber: #94a3b8;
+  --codeHlBg: #1e293b;
+  --shadowColor: rgba(0, 0, 0, 0.45);
+  --linesColor: rgba(148, 163, 184, 0.04);
+  --bentoCardShadow: 0 2px 6px rgba(0, 0, 0, 0.32), 0 10px 28px rgba(0, 0, 0, 0.42);
+  --bentoHoverShadow: 0 6px 16px rgba(37, 99, 235, 0.18), 0 18px 36px rgba(0, 0, 0, 0.52);
+  --bentoRowDivider: #1c2840;
+  --bentoPillBg: #172554;
+  --bentoPillBorder: #1e3a8a;
+  --bentoPillText: #93c5fd;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="bento"].theme-mode-auto {
+    --bodyBg: #0b1120;
+    --mainBg: #131c2e;
+    --sidebarBg: #131c2e;
+    --blurBg: rgba(19, 28, 46, 0.9);
+    --customBlockBg: #19243a;
+    --textColor: #e2e8f0;
+    --textLightenColor: #93c5fd;
+    --textColorSubtle: #94a3b8;
+    --borderColor: #23304a;
+    --accent: #60a5fa;
+    --codeBg: #0f172a;
+    --codeColor: #e2e8f0;
+    --codeLineNumber: #94a3b8;
+    --codeHlBg: #1e293b;
+    --shadowColor: rgba(0, 0, 0, 0.45);
+    --linesColor: rgba(148, 163, 184, 0.04);
+    --bentoCardShadow: 0 2px 6px rgba(0, 0, 0, 0.32), 0 10px 28px rgba(0, 0, 0, 0.42);
+    --bentoHoverShadow: 0 6px 16px rgba(37, 99, 235, 0.18), 0 18px 36px rgba(0, 0, 0, 0.52);
+    --bentoRowDivider: #1c2840;
+    --bentoPillBg: #172554;
+    --bentoPillBorder: #1e3a8a;
+    --bentoPillText: #93c5fd;
+    color-scheme: dark;
+  }
+}
+
+/* Keep bento's figure-ground slate canvas even under theme-style-line */
+html[data-theme="bento"].theme-style-line { --bodyBg: #f1f5f9; }
+html[data-theme="bento"].theme-mode-read.theme-style-line { --bodyBg: #ebe5d8; }
+html[data-theme="bento"].theme-mode-dark.theme-style-line { --bodyBg: #0b1120; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="bento"].theme-mode-auto.theme-style-line { --bodyBg: #0b1120; }
+}
+
+html[data-theme="bento"] {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+html[data-theme="bento"] body {
+  line-height: 1.75;
+}
+
+html[data-theme="bento"] .clogem-navbar {
+  background: var(--blurBg);
+  -webkit-backdrop-filter: saturate(180%) blur(12px);
+  backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 1px solid var(--borderColor);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.05);
+}
+
+/* Macro 18px floating bento islands with borderless outer edges */
+html[data-theme="bento"] :is(.clogem-main:not(.clogem-main--posts), .clogem-sidebar,
+                             .clogem-home-right > section, .clogem-main--posts > .clogem-content,
+                             .clogem-post-card, .clogem-catalogue__card, .clogem-feature,
+                             .clogem-article-langs--rail, .card-list .card-item, .card-img-list .card-item) {
+  background: var(--mainBg);
+  border: 1px solid transparent;
+  border-radius: 18px;
+  box-shadow: var(--bentoCardShadow);
+}
+
+html[data-theme="bento"] :is(.clogem-main:not(.clogem-main--posts), .clogem-main--posts > .clogem-content) {
+  padding: 1.6rem 1.85rem;
+}
+@media (max-width: 50rem) {
+  html[data-theme="bento"] :is(.clogem-main:not(.clogem-main--posts), .clogem-main--posts > .clogem-content) {
+    padding: 1.15rem 1.2rem;
+    border-radius: 14px;
+  }
+}
+
+html[data-theme="bento"] .clogem-post-card {
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.1rem;
+}
+
+/* Ultra-light internal row dividers inside floating islands */
+html[data-theme="bento"] .clogem-list li {
+  border-bottom-color: var(--bentoRowDivider);
+  padding: 0.42rem 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html[data-theme="bento"] :is(.clogem-post-card, .clogem-feature, .clogem-catalogue__card,
+                               .card-list .card-item, .card-img-list .card-item) {
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+  html[data-theme="bento"] :is(.clogem-post-card:hover, .clogem-feature:has(h3 a):hover,
+                               .clogem-catalogue__card:hover, .card-list .card-item:hover,
+                               .card-img-list .card-item:hover) {
+    transform: translateY(-2px);
+    box-shadow: var(--bentoHoverShadow);
+  }
+}
+
+html[data-theme="bento"] :is(h1, h2, h3, .clogem-post-card__title, .clogem-hero__title) {
+  letter-spacing: -0.02em;
+}
+html[data-theme="bento"] :is(.clogem-content h2, .clogem-home-right h2) {
+  padding-bottom: 0.35em;
+  border-bottom: 2px solid var(--borderColor);
+}
+
+/* Royal-blue pill capsules on tags, filter bars, and static-jump buttons */
+html[data-theme="bento"] :is(.clogem-tag, .clogem-static-jump) {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.14rem 0.68rem;
+  background: var(--bentoPillBg);
+  border: 1px solid var(--bentoPillBorder);
+  border-radius: 999px;
+  color: var(--bentoPillText);
+  font-size: 0.8rem;
+  font-weight: 500;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+html[data-theme="bento"] .clogem-tag::before {
+  color: inherit;
+  opacity: 0.7;
+  margin-inline-end: 0.08rem;
+}
+html[data-theme="bento"] :is(.clogem-tag:hover, .clogem-static-jump:hover) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #ffffff;
+  text-decoration: none;
+}
+
+/* Rounded 12px inset callouts and code blocks */
+html[data-theme="bento"] :is(blockquote, .custom-block) {
+  background: var(--customBlockBg);
+  border: 1px solid var(--borderColor);
+  border-inline-start: 3.5px solid var(--accent);
+  border-radius: 12px;
+  padding: 0.75rem 1.1rem;
+}
+html[data-theme="bento"] pre.clogem-code {
+  border-radius: 12px;
+  border: 1px solid var(--borderColor);
+}
+
+
+/* ==========================================================================
+   3. CHARCOAL & WASHI (`[data-theme="washi"]`)
+   Contrasting Charcoal Topbar & Embossed Washi Wave-Paper — dark #2b2d30
+   inline-SVG honeycomb topbar with candlelight ivory #fdffef text & warm
+   gold #d1ae15 inset bar, embossed sine-wave washi paper canvas, 76%
+   translucent vellum cards, slate-indigo letterpress headings & groove <hr>.
+   ========================================================================== */
+
+html[data-theme="washi"],
+html[data-theme="washi"].theme-mode-light {
+  --bodyBg: #f0efe9;
+  --mainBg: rgba(255, 255, 255, 0.76);
+  --sidebarBg: rgba(255, 255, 255, 0.76);
+  --blurBg: rgba(255, 255, 255, 0.9);
+  --customBlockBg: rgba(238, 236, 228, 0.88);
+  --textColor: #262930;
+  --textLightenColor: #134199;
+  --textColorSubtle: #555966;
+  --borderColor: #d6d4cb;
+  --accent: #1a56c4;
+  --codeBg: #f5f4ef;
+  --codeColor: #242730;
+  --codeLineNumber: #555966;
+  --codeHlBg: #eae7d6;
+  --shadowColor: rgba(0, 0, 0, 0.13);
+  --linesColor: rgba(43, 45, 48, 0.04);
+  --washiTopbarBg: #2b2d30;
+  --washiPopoverBg: #fbfaf7;
+  --washiHeadingColor: #484d66;
+  --washiHeadingShadow: -1px 1px 0 rgba(255, 255, 255, 0.85);
+  --washiVisitedLink: #6633aa;
+  --washiCardShadow: 0 2px 6px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.07);
+  --washiHrTop: rgba(0, 0, 0, 0.12);
+  --washiHrBottom: rgba(255, 255, 255, 0.7);
+  --washiTopbarPattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='42' viewBox='0 0 24 42'%3E%3Cpath d='M12 0v7L0 14v14l12 7v7m0-42l12 7v14l-12 7m0 0l12 7v7M0 28l12-7' fill='none' stroke='%23ffffff' stroke-opacity='0.055' stroke-width='1'/%3E%3C/svg%3E");
+  --washiPaperPattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='12' viewBox='0 0 32 12'%3E%3Cpath d='M0 3Q8 0 16 3T32 3M0 9Q8 6 16 9T32 9' fill='none' stroke='%23ffffff' stroke-opacity='0.65' stroke-width='1'/%3E%3Cpath d='M0 4Q8 1 16 4T32 4M0 10Q8 7 16 10T32 10' fill='none' stroke='%23000000' stroke-opacity='0.045' stroke-width='1'/%3E%3C/svg%3E");
+  color-scheme: light;
+}
+
+html[data-theme="washi"].theme-mode-read {
+  --bodyBg: #e9e3d4;
+  --mainBg: rgba(250, 247, 239, 0.8);
+  --sidebarBg: rgba(250, 247, 239, 0.8);
+  --blurBg: rgba(250, 247, 239, 0.92);
+  --customBlockBg: #e5decb;
+  --textColor: #2c2821;
+  --textLightenColor: #103782;
+  --textColorSubtle: #595348;
+  --borderColor: #d2c9b6;
+  --accent: #1649a8;
+  --codeBg: #efeae0;
+  --codeColor: #2c2821;
+  --codeLineNumber: #595348;
+  --codeHlBg: #e4ddca;
+  --washiTopbarBg: #282724;
+  --washiPopoverBg: #f8f5ec;
+  --washiHeadingColor: #46475c;
+  --washiHeadingShadow: -1px 1px 0 rgba(255, 255, 255, 0.7);
+  --washiVisitedLink: #5c2d99;
+  --washiCardShadow: 0 2px 6px rgba(32, 26, 18, 0.13), 0 1px 2px rgba(32, 26, 18, 0.07);
+  --washiHrTop: rgba(0, 0, 0, 0.13);
+  --washiHrBottom: rgba(255, 255, 255, 0.6);
+  color-scheme: light;
+}
+
+html[data-theme="washi"].theme-mode-dark {
+  --bodyBg: #17181c;
+  --mainBg: rgba(34, 36, 42, 0.88);
+  --sidebarBg: rgba(34, 36, 42, 0.88);
+  --blurBg: rgba(34, 36, 42, 0.94);
+  --customBlockBg: #282b33;
+  --textColor: #e4e6eb;
+  --textLightenColor: #aecbfa;
+  --textColorSubtle: #a0a6b5;
+  --borderColor: #323640;
+  --accent: #8ab4f8;
+  --codeBg: #1e2026;
+  --codeColor: #e4e6eb;
+  --codeLineNumber: #a0a6b5;
+  --codeHlBg: #262c3a;
+  --shadowColor: rgba(0, 0, 0, 0.45);
+  --linesColor: rgba(255, 255, 255, 0.04);
+  --washiTopbarBg: #111215;
+  --washiPopoverBg: #22242a;
+  --washiHeadingColor: #c8cde0;
+  --washiHeadingShadow: none;
+  --washiVisitedLink: #c4b5fd;
+  --washiCardShadow: 0 2px 8px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.28);
+  --washiHrTop: rgba(0, 0, 0, 0.55);
+  --washiHrBottom: rgba(255, 255, 255, 0.08);
+  --washiPaperPattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='12' viewBox='0 0 32 12'%3E%3Cpath d='M0 3Q8 0 16 3T32 3M0 9Q8 6 16 9T32 9' fill='none' stroke='%23ffffff' stroke-opacity='0.035' stroke-width='1'/%3E%3Cpath d='M0 4Q8 1 16 4T32 4M0 10Q8 7 16 10T32 10' fill='none' stroke='%23000000' stroke-opacity='0.28' stroke-width='1'/%3E%3C/svg%3E");
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="washi"].theme-mode-auto {
+    --bodyBg: #17181c;
+    --mainBg: rgba(34, 36, 42, 0.88);
+    --sidebarBg: rgba(34, 36, 42, 0.88);
+    --blurBg: rgba(34, 36, 42, 0.94);
+    --customBlockBg: #282b33;
+    --textColor: #e4e6eb;
+    --textLightenColor: #aecbfa;
+    --textColorSubtle: #a0a6b5;
+    --borderColor: #323640;
+    --accent: #8ab4f8;
+    --codeBg: #1e2026;
+    --codeColor: #e4e6eb;
+    --codeLineNumber: #a0a6b5;
+    --codeHlBg: #262c3a;
+    --shadowColor: rgba(0, 0, 0, 0.45);
+    --linesColor: rgba(255, 255, 255, 0.04);
+    --washiTopbarBg: #111215;
+    --washiPopoverBg: #22242a;
+    --washiHeadingColor: #c8cde0;
+    --washiHeadingShadow: none;
+    --washiVisitedLink: #c4b5fd;
+    --washiCardShadow: 0 2px 8px rgba(0, 0, 0, 0.42), 0 1px 2px rgba(0, 0, 0, 0.28);
+    --washiHrTop: rgba(0, 0, 0, 0.55);
+    --washiHrBottom: rgba(255, 255, 255, 0.08);
+    --washiPaperPattern: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='32' height='12' viewBox='0 0 32 12'%3E%3Cpath d='M0 3Q8 0 16 3T32 3M0 9Q8 6 16 9T32 9' fill='none' stroke='%23ffffff' stroke-opacity='0.035' stroke-width='1'/%3E%3Cpath d='M0 4Q8 1 16 4T32 4M0 10Q8 7 16 10T32 10' fill='none' stroke='%23000000' stroke-opacity='0.28' stroke-width='1'/%3E%3C/svg%3E");
+    color-scheme: dark;
+  }
+}
+
+/* Pin opaque --bodyBg under .theme-style-line so translucent --mainBg never washes out the paper grain */
+html[data-theme="washi"].theme-style-line { --bodyBg: #f0efe9; }
+html[data-theme="washi"].theme-mode-read.theme-style-line { --bodyBg: #e9e3d4; }
+html[data-theme="washi"].theme-mode-dark.theme-style-line { --bodyBg: #17181c; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="washi"].theme-mode-auto.theme-style-line { --bodyBg: #17181c; }
+}
+
+/* Embossed sine-wave Japanese washi paper canvas */
+html[data-theme="washi"] {
+  background-color: var(--bodyBg);
+  background-image: var(--washiPaperPattern);
+}
+
+/* Signature dark charcoal honeycomb topbar with candlelight ivory #fdffef text */
+html[data-theme="washi"] .clogem-navbar {
+  background-color: var(--washiTopbarBg);
+  background-image: var(--washiTopbarPattern);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.28);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html[data-theme="washi"] :is(.clogem-navbar__brand,
+                             .clogem-navbar__toggle > summary,
+                             .clogem-navbar > .clogem-mode > .clogem-mode__button,
+                             .clogem-navbar .clogem-langs__toggle > summary,
+                             .clogem-navbar__nav > ul > .clogem-navbar__item > a,
+                             .clogem-navbar__nav > ul > .clogem-navbar__item > details > summary,
+                             .clogem-navbar__nav > ul > .clogem-navbar__item > details > summary > a) {
+  color: #fdffef;
+}
+
+html[data-theme="washi"] :is(.clogem-navbar__nav > ul > .clogem-navbar__item > details > summary > .clogem-navbar__caret,
+                             .clogem-navbar .clogem-langs__toggle > summary .clogem-navbar__caret) {
+  color: rgba(253, 255, 239, 0.72);
+}
+
+html[data-theme="washi"] .clogem-navbar > .clogem-mode > .clogem-mode__button:hover {
+  border-color: rgba(253, 255, 239, 0.32);
+  background: rgba(253, 255, 239, 0.08);
+}
+
+html[data-theme="washi"] .clogem-navbar pagefind-modal-trigger .pf-trigger-btn {
+  background: rgba(253, 255, 239, 0.1);
+  border-color: rgba(253, 255, 239, 0.22);
+  color: #fdffef;
+}
+
+html[data-theme="washi"] .clogem-navbar .clogem-static-jump {
+  background: rgba(253, 255, 239, 0.1);
+  border-color: rgba(253, 255, 239, 0.24);
+  color: #fdffef;
+}
+html[data-theme="washi"] .clogem-navbar .clogem-static-jump:hover {
+  background: rgba(209, 174, 21, 0.22);
+  border-color: #d1ae15;
+  color: #ffffff;
+}
+
+/* Warm gold #d1ae15 bottom inset bar on desktop topbar links */
+@media not all and (max-width: 50rem) {
+  html[data-theme="washi"] .clogem-navbar__nav > ul > .clogem-navbar__item > a:not(.clogem-static-jump),
+  html[data-theme="washi"] .clogem-navbar__nav > ul > .clogem-navbar__item > details > summary {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--navbarHeight);
+    padding: 0 0.2rem;
+  }
+  html[data-theme="washi"] .clogem-navbar__nav > ul > .clogem-navbar__item > a:not(.clogem-static-jump):hover,
+  html[data-theme="washi"] .clogem-navbar__nav > ul > .clogem-navbar__item > details[open] > summary,
+  html[data-theme="washi"] .clogem-navbar__nav > ul > .clogem-navbar__item > details > summary:hover {
+    color: #ffffff;
+    text-decoration: none;
+    box-shadow: inset 0 -2px 0 #d1ae15;
+  }
+}
+
+/* Keep dropdown popovers and mobile drawer on readable opaque vellum surface */
+html[data-theme="washi"] :is(.clogem-navbar__menu, .clogem-mode__menu),
+html[data-theme="washi"] .clogem-langs ul {
+  background: var(--washiPopoverBg);
+  color: var(--textColor);
+}
+
+@media (scripting: enabled) and (max-width: 50rem) {
+  html[data-theme="washi"] .clogem-navbar__toggle[open] ~ .clogem-navbar__drawer {
+    background: var(--washiPopoverBg);
+    color: var(--textColor);
+  }
+  html[data-theme="washi"] .clogem-navbar__toggle[open] ~ .clogem-navbar__drawer
+    :is(.clogem-navbar__nav > ul > .clogem-navbar__item > a,
+        .clogem-navbar__nav > ul > .clogem-navbar__item > details > summary,
+        .clogem-navbar__nav > ul > .clogem-navbar__item > details > summary > a,
+        .clogem-langs__toggle > summary) {
+    color: var(--textColor);
+  }
+  html[data-theme="washi"] .clogem-navbar__toggle[open] ~ .clogem-navbar__drawer .clogem-static-jump {
+    background: var(--customBlockBg);
+    border-color: var(--borderColor);
+    color: var(--textColor);
+  }
+}
+
+/* Translucent vellum panels (76% alpha) letting 24% of the embossed wave-paper breathe through */
+html[data-theme="washi"] :is(.clogem-main:not(.clogem-main--posts), .clogem-sidebar,
+                             .clogem-home-right > section, .clogem-main--posts > .clogem-content,
+                             .clogem-post-card, .clogem-article-langs--rail,
+                             .clogem-catalogue__card, .clogem-feature) {
+  background: var(--mainBg);
+  border: 0;
+  border-radius: 5px;
+  box-shadow: var(--washiCardShadow);
+}
+
+/* Slate-indigo letterpress headings & visited prose links + 2-tone engraved <hr> */
+html[data-theme="washi"] :is(.clogem-article h1, .clogem-content h1, .clogem-content h2,
+                             .clogem-content h3, .clogem-home-right h2, .clogem-post-card__title) {
+  color: var(--washiHeadingColor);
+  text-shadow: var(--washiHeadingShadow);
+}
+
+html[data-theme="washi"] .clogem-content a:not(.header-anchor):not(.card-item):visited {
+  color: var(--washiVisitedLink);
+}
+
+html[data-theme="washi"] hr {
+  border: 0;
+  border-bottom: 1px solid var(--washiHrTop);
+  box-shadow: 0 1px 0 var(--washiHrBottom);
+  margin: 1.75rem 0;
+}
+
+
+/* ==========================================================================
+   4. BROADSHEET GAZETTE (`[data-theme="gazette"]`)
+   Editorial Newsprint Broadsheet — unified #faf8f4 cream newsprint, 100%
+   unboxed layout divided solely by 1px warm pencil hairlines, 0px sharp
+   corners, literary serif 62ch prose + tracked uppercase monospace chrome,
+   ink-underlined prose links turning terracotta #b53816 on hover.
+   ========================================================================== */
+
+html[data-theme="gazette"],
+html[data-theme="gazette"].theme-mode-light {
+  --bodyBg: #faf8f4;
+  --mainBg: #faf8f4;
+  --sidebarBg: #faf8f4;
+  --blurBg: rgba(250, 248, 244, 0.94);
+  --customBlockBg: #f2ede4;
+  --textColor: #1a1a1a;
+  --textLightenColor: #8f290d;
+  --textColorSubtle: #66615b;
+  --borderColor: #e0d9cc;
+  --accent: #b53816;
+  --codeBg: #f2ede4;
+  --codeColor: #1a1a1a;
+  --codeLineNumber: #66615b;
+  --codeHlBg: #ebe2d2;
+  --shadowColor: rgba(26, 26, 26, 0.08);
+  --linesColor: rgba(181, 56, 22, 0.035);
+  --gazetteLinkRule: #c7bdb0;
+  color-scheme: light;
+}
+
+html[data-theme="gazette"].theme-mode-read {
+  --bodyBg: #f3eee4;
+  --mainBg: #f3eee4;
+  --sidebarBg: #f3eee4;
+  --blurBg: rgba(243, 238, 228, 0.94);
+  --customBlockBg: #eae3d5;
+  --textColor: #1f1c18;
+  --textLightenColor: #82250b;
+  --textColorSubtle: #5e5850;
+  --borderColor: #d8cfc0;
+  --accent: #a63212;
+  --codeBg: #eae3d5;
+  --codeColor: #1f1c18;
+  --codeLineNumber: #5e5850;
+  --codeHlBg: #e1d8c6;
+  --gazetteLinkRule: #bcb1a0;
+  color-scheme: light;
+}
+
+html[data-theme="gazette"].theme-mode-dark {
+  --bodyBg: #14110d;
+  --mainBg: #14110d;
+  --sidebarBg: #14110d;
+  --blurBg: rgba(20, 17, 13, 0.94);
+  --customBlockBg: #1c1814;
+  --textColor: #f0ece4;
+  --textLightenColor: #ff8c66;
+  --textColorSubtle: #b8b2a6;
+  --borderColor: #2e2920;
+  --accent: #ff6b3d;
+  --codeBg: #1c1814;
+  --codeColor: #f0ece4;
+  --codeLineNumber: #b8b2a6;
+  --codeHlBg: #29221a;
+  --shadowColor: rgba(0, 0, 0, 0.5);
+  --linesColor: rgba(240, 236, 228, 0.04);
+  --gazetteLinkRule: #5c5346;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="gazette"].theme-mode-auto {
+    --bodyBg: #14110d;
+    --mainBg: #14110d;
+    --sidebarBg: #14110d;
+    --blurBg: rgba(20, 17, 13, 0.94);
+    --customBlockBg: #1c1814;
+    --textColor: #f0ece4;
+    --textLightenColor: #ff8c66;
+    --textColorSubtle: #b8b2a6;
+    --borderColor: #2e2920;
+    --accent: #ff6b3d;
+    --codeBg: #1c1814;
+    --codeColor: #f0ece4;
+    --codeLineNumber: #b8b2a6;
+    --codeHlBg: #29221a;
+    --shadowColor: rgba(0, 0, 0, 0.5);
+    --linesColor: rgba(240, 236, 228, 0.04);
+    --gazetteLinkRule: #5c5346;
+    color-scheme: dark;
+  }
+}
+
+html[data-theme="gazette"] {
+  font-family: "Fraunces", "Iowan Old Style", "Palatino Linotype", Palatino, Georgia,
+               "Noto Serif CJK SC", "Source Han Serif SC", serif;
+}
+
+/* Complete broadsheet unboxing: zero card islands, 0px corners, 0 shadows */
+html[data-theme="gazette"] :is(.clogem-main, .clogem-sidebar, .clogem-toc,
+                               .clogem-home-right > section, .clogem-main--posts > .clogem-content,
+                               .clogem-post-card, .clogem-article-langs) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-theme="gazette"] :is(.clogem-navbar, .clogem-navbar__menu, .clogem-mode__menu,
+                               .clogem-langs ul, .clogem-catalogue__card, .clogem-feature,
+                               .card-list .card-item, .card-img-list .card-item,
+                               pre.clogem-code, :not(pre) > code, .custom-block,
+                               .clogem-bar li, .clogem-tag, .clogem-static-jump,
+                               .clogem-mode__button, .clogem-back-to-top,
+                               .clogem-hero__action) {
+  border-radius: 0 !important;
+  box-shadow: none;
+}
+
+html[data-theme="gazette"] .clogem-back-to-top {
+  border: 1px solid var(--borderColor);
+  background: var(--mainBg);
+}
+
+/* Horizontal warm pencil hairline rules dividing broadsheet sections & rows */
+@media not all and (max-width: 50rem) {
+  html[data-theme="gazette"] .clogem-shell > .clogem-sidebar {
+    border-inline-end: 1px solid var(--borderColor);
+    padding-inline-end: 1.25rem;
+  }
+}
+
+html[data-theme="gazette"] .clogem-post-card {
+  padding: 1.2rem 0;
+  margin: 0;
+  border-bottom: 1px solid var(--borderColor);
+}
+html[data-theme="gazette"] .clogem-post-card:first-child {
+  border-top: 1px solid var(--borderColor);
+}
+
+html[data-theme="gazette"] .clogem-home-right > section {
+  padding: 0.75rem 0;
+  border-top: 1px solid var(--borderColor);
+}
+
+html[data-theme="gazette"] :is(.clogem-catalogue__card, .clogem-feature, .card-list .card-item) {
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--borderColor);
+  padding: 1rem 0.25rem;
+}
+
+/* Technical uppercase tracked monospace on navigation, metadata, dates & tags */
+html[data-theme="gazette"] :is(.clogem-navbar__nav > ul > .clogem-navbar__item > a,
+                               .clogem-navbar__nav > ul > .clogem-navbar__item > details > summary,
+                               .clogem-langs__toggle > summary,
+                               .clogem-meta, .clogem-breadcrumbs ol, .clogem-tag,
+                               .clogem-row time, .clogem-home-right h2,
+                               .clogem-article-langs__head, .clogem-pagination,
+                               .clogem-static-jump) {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 0.74rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Comfortable 62ch editorial prose measure + optical display headings */
+html[data-theme="gazette"] .clogem-content > :is(p, ul, ol, blockquote) {
+  max-width: 62ch;
+}
+
+html[data-theme="gazette"] .clogem-content h2 {
+  font-weight: 600;
+  font-style: italic;
+  padding-bottom: 0.28em;
+  border-bottom: 1px solid var(--borderColor);
+  margin-top: 2em;
+}
+
+/* Editorial ink-underlined prose links turning terracotta on hover */
+html[data-theme="gazette"] :is(.clogem-content a:not(.header-anchor):not(.card-item),
+                               .clogem-catalogue__desc a, .clogem-post-card__excerpt a) {
+  color: var(--textColor);
+  text-decoration: underline;
+  text-decoration-color: var(--gazetteLinkRule);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+  transition: color 0.14s ease, text-decoration-color 0.14s ease;
+}
+html[data-theme="gazette"] :is(.clogem-content a:not(.header-anchor):not(.card-item),
+                               .clogem-catalogue__desc a, .clogem-post-card__excerpt a):hover {
+  color: var(--accent);
+  text-decoration-color: var(--accent);
+}
+
+/* Editorial pull-quote blockquotes */
+html[data-theme="gazette"] blockquote {
+  background: transparent;
+  border: 0;
+  border-inline-start: 2px solid var(--accent);
+  padding: 0.15rem 0 0.15rem 1.15rem;
+  color: var(--textColor);
+  font-style: italic;
+  font-size: 1.06em;
+}
+
+
+/* ==========================================================================
+   5. SCHOLARLY ATELIER (`[data-theme="atelier"]`)
+   Warm Modern HCI Faculty Hybrid — warm #fafaf7 alabaster canvas with
+   selective card restraint (unboxed outer main/sidebar, flat 14px stone-
+   bordered #ffffff showcase cards that elevate only on hover), Fraunces 600
+   headings prefixed by a 28px × 2px Oxford-navy bar + Inter tabular-nums.
+   ========================================================================== */
+
+html[data-theme="atelier"],
+html[data-theme="atelier"].theme-mode-light {
+  --bodyBg: #fafaf7;
+  --mainBg: #ffffff;
+  --sidebarBg: #ffffff;
+  --blurBg: rgba(250, 250, 247, 0.88);
+  --customBlockBg: #f3f2ec;
+  --textColor: #15171c;
+  --textLightenColor: #1e3566;
+  --textColorSubtle: #5b6270;
+  --borderColor: #e7e5df;
+  --accent: #2b4a8b;
+  --codeBg: #f4f3ee;
+  --codeColor: #15171c;
+  --codeLineNumber: #5b6270;
+  --codeHlBg: #e8eef9;
+  --shadowColor: rgba(15, 17, 28, 0.07);
+  --linesColor: rgba(43, 74, 139, 0.035);
+  --atelierHoverBorder: #d5d1c7;
+  --atelierHoverShadow: 0 2px 4px rgba(15, 17, 28, 0.04), 0 10px 24px rgba(15, 17, 28, 0.06);
+  --atelierNavHoverBg: #eaf0fb;
+  color-scheme: light;
+}
+
+html[data-theme="atelier"].theme-mode-read {
+  --bodyBg: #f2eee3;
+  --mainBg: #f9f6ee;
+  --sidebarBg: #f9f6ee;
+  --blurBg: rgba(242, 238, 227, 0.9);
+  --customBlockBg: #ebe6d9;
+  --textColor: #1e1c18;
+  --textLightenColor: #1a2e59;
+  --textColorSubtle: #59554c;
+  --borderColor: #dcd6c7;
+  --accent: #243f78;
+  --codeBg: #ece7da;
+  --codeColor: #1e1c18;
+  --codeLineNumber: #59554c;
+  --codeHlBg: #e0e7f5;
+  --atelierHoverBorder: #c9c1b0;
+  --atelierHoverShadow: 0 2px 4px rgba(30, 28, 24, 0.05), 0 10px 24px rgba(30, 28, 24, 0.07);
+  --atelierNavHoverBg: #e3eaf7;
+  color-scheme: light;
+}
+
+html[data-theme="atelier"].theme-mode-dark {
+  --bodyBg: #13151a;
+  --mainBg: #1a1d24;
+  --sidebarBg: #1a1d24;
+  --blurBg: rgba(19, 21, 26, 0.9);
+  --customBlockBg: #21252e;
+  --textColor: #eaecf0;
+  --textLightenColor: #b4cbff;
+  --textColorSubtle: #9ea5b4;
+  --borderColor: #2a2e39;
+  --accent: #93b4ff;
+  --codeBg: #171a21;
+  --codeColor: #eaecf0;
+  --codeLineNumber: #9ea5b4;
+  --codeHlBg: #222c42;
+  --shadowColor: rgba(0, 0, 0, 0.45);
+  --linesColor: rgba(147, 180, 255, 0.04);
+  --atelierHoverBorder: #3b4254;
+  --atelierHoverShadow: 0 4px 10px rgba(0, 0, 0, 0.32), 0 12px 28px rgba(0, 0, 0, 0.42);
+  --atelierNavHoverBg: rgba(147, 180, 255, 0.14);
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="atelier"].theme-mode-auto {
+    --bodyBg: #13151a;
+    --mainBg: #1a1d24;
+    --sidebarBg: #1a1d24;
+    --blurBg: rgba(19, 21, 26, 0.9);
+    --customBlockBg: #21252e;
+    --textColor: #eaecf0;
+    --textLightenColor: #b4cbff;
+    --textColorSubtle: #9ea5b4;
+    --borderColor: #2a2e39;
+    --accent: #93b4ff;
+    --codeBg: #171a21;
+    --codeColor: #eaecf0;
+    --codeLineNumber: #9ea5b4;
+    --codeHlBg: #222c42;
+    --shadowColor: rgba(0, 0, 0, 0.45);
+    --linesColor: rgba(147, 180, 255, 0.04);
+    --atelierHoverBorder: #3b4254;
+    --atelierHoverShadow: 0 4px 10px rgba(0, 0, 0, 0.32), 0 12px 28px rgba(0, 0, 0, 0.42);
+    --atelierNavHoverBg: rgba(147, 180, 255, 0.14);
+    color-scheme: dark;
+  }
+}
+
+html[data-theme="atelier"].theme-style-line { --bodyBg: #fafaf7; }
+html[data-theme="atelier"].theme-mode-read.theme-style-line { --bodyBg: #f2eee3; }
+html[data-theme="atelier"].theme-mode-dark.theme-style-line { --bodyBg: #13151a; }
+@media (prefers-color-scheme: dark) {
+  html[data-theme="atelier"].theme-mode-auto.theme-style-line { --bodyBg: #13151a; }
+}
+
+html[data-theme="atelier"] {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+/* Frosted alabaster topbar with soft Oxford-blue 8px hover pills */
+html[data-theme="atelier"] .clogem-navbar {
+  background: var(--blurBg);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+}
+
+@media not all and (max-width: 50rem) {
+  html[data-theme="atelier"] .clogem-navbar__nav > ul > .clogem-navbar__item > a:not(.clogem-static-jump),
+  html[data-theme="atelier"] .clogem-navbar__nav > ul > .clogem-navbar__item > details > summary {
+    padding: 0.28rem 0.58rem;
+    border-radius: 8px;
+    transition: background-color 0.14s ease, color 0.14s ease;
+  }
+  html[data-theme="atelier"] .clogem-navbar__nav > ul > .clogem-navbar__item > a:not(.clogem-static-jump):hover,
+  html[data-theme="atelier"] .clogem-navbar__nav > ul > .clogem-navbar__item > details > summary:hover {
+    background: var(--atelierNavHoverBg);
+    color: var(--accent);
+    text-decoration: none;
+  }
+}
+
+/* Selective card restraint: unbox outer shells onto warm alabaster */
+html[data-theme="atelier"] :is(.clogem-main, .clogem-sidebar,
+                               .clogem-home-right > section, .clogem-main--posts > .clogem-content) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Flat 14px stone-bordered showcase cards elevating gently only on hover */
+html[data-theme="atelier"] :is(.clogem-post-card, .clogem-feature, .clogem-catalogue__card,
+                               .card-list .card-item, .card-img-list .card-item) {
+  background: var(--mainBg);
+  border: 1px solid var(--borderColor);
+  border-radius: 14px;
+  box-shadow: none;
+  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+}
+html[data-theme="atelier"] :is(.clogem-post-card:hover, .clogem-feature:has(h3 a):hover,
+                               .clogem-catalogue__card:hover, .card-list .card-item:hover,
+                               .card-img-list .card-item:hover) {
+  border-color: var(--atelierHoverBorder);
+  box-shadow: var(--atelierHoverShadow);
+}
+
+/* Dual-voice typography: semi-bold serif headings + tabular-nums metadata */
+html[data-theme="atelier"] :is(h1, h2, .clogem-hero__title, .clogem-post-card__title) {
+  font-family: "Fraunces", Georgia, "Noto Serif CJK SC", "Source Han Serif SC", serif;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+html[data-theme="atelier"] :is(.clogem-meta, .clogem-row time, .clogem-pagination,
+                               .clogem-bar__count, .clogem-page-edit__updated) {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Signature 28px × 2px Oxford Navy lead-in accent bar above section titles */
+html[data-theme="atelier"] :is(.clogem-content h2, .clogem-home-right h2) {
+  position: relative;
+}
+html[data-theme="atelier"] :is(.clogem-content h2, .clogem-home-right h2)::before {
+  content: "";
+  display: block;
+  width: 28px;
+  height: 2px;
+  background: var(--accent);
+  margin-bottom: 0.42rem;
+  border-radius: 1px;
+}
+
+
+/* ==========================================================================
+   6. CLASSIC MONOGRAPH (`[data-theme="monograph"]`)
+   University Monograph / LaTeX — pure #ffffff unboxed book paper, 0px corners
+   & zero chrome blur, Crimson Text / Palatino book serif with OpenType
+   oldstyle-nums, tracked small-caps metadata, flush full-width LaTeX \section
+   rules under h1/h2, 42em Bringhurst prose measure & indented blockquotes.
+   ========================================================================== */
+
+html[data-theme="monograph"],
+html[data-theme="monograph"].theme-mode-light {
+  --bodyBg: #ffffff;
+  --mainBg: #ffffff;
+  --sidebarBg: #ffffff;
+  --blurBg: #ffffff;
+  --customBlockBg: #f7f7f5;
+  --textColor: #111111;
+  --textLightenColor: #1b4f72;
+  --textColorSubtle: #525252;
+  --borderColor: #d4d4d4;
+  --accent: #246b99;
+  --codeBg: #f7f7f5;
+  --codeColor: #111111;
+  --codeLineNumber: #525252;
+  --codeHlBg: #eaeff5;
+  --shadowColor: rgba(0, 0, 0, 0.08);
+  --linesColor: rgba(0, 0, 0, 0.03);
+  --monographTopRule: #333333;
+  --monographSectionRule: #a3a3a3;
+  --monographQuoteRule: #94a3b8;
+  color-scheme: light;
+}
+
+html[data-theme="monograph"].theme-mode-read {
+  --bodyBg: #f7f3e8;
+  --mainBg: #f7f3e8;
+  --sidebarBg: #f7f3e8;
+  --blurBg: #f7f3e8;
+  --customBlockBg: #efe9da;
+  --textColor: #1c1914;
+  --textLightenColor: #154360;
+  --textColorSubtle: #575248;
+  --borderColor: #cfc8b6;
+  --accent: #1f618d;
+  --codeBg: #efe9da;
+  --codeColor: #1c1914;
+  --codeLineNumber: #575248;
+  --codeHlBg: #e1e8f0;
+  --monographTopRule: #4a443a;
+  --monographSectionRule: #a89f8d;
+  --monographQuoteRule: #8d99a8;
+  color-scheme: light;
+}
+
+html[data-theme="monograph"].theme-mode-dark {
+  --bodyBg: #121314;
+  --mainBg: #121314;
+  --sidebarBg: #121314;
+  --blurBg: #121314;
+  --customBlockBg: #1b1d1f;
+  --textColor: #e5e5e5;
+  --textLightenColor: #90cdf4;
+  --textColorSubtle: #a3a3a3;
+  --borderColor: #33363a;
+  --accent: #63b3ed;
+  --codeBg: #181a1c;
+  --codeColor: #e5e5e5;
+  --codeLineNumber: #a3a3a3;
+  --codeHlBg: #1e2a38;
+  --shadowColor: rgba(0, 0, 0, 0.5);
+  --linesColor: rgba(255, 255, 255, 0.035);
+  --monographTopRule: #525252;
+  --monographSectionRule: #404040;
+  --monographQuoteRule: #64748b;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  html[data-theme="monograph"].theme-mode-auto {
+    --bodyBg: #121314;
+    --mainBg: #121314;
+    --sidebarBg: #121314;
+    --blurBg: #121314;
+    --customBlockBg: #1b1d1f;
+    --textColor: #e5e5e5;
+    --textLightenColor: #90cdf4;
+    --textColorSubtle: #a3a3a3;
+    --borderColor: #33363a;
+    --accent: #63b3ed;
+    --codeBg: #181a1c;
+    --codeColor: #e5e5e5;
+    --codeLineNumber: #a3a3a3;
+    --codeHlBg: #1e2a38;
+    --shadowColor: rgba(0, 0, 0, 0.5);
+    --linesColor: rgba(255, 255, 255, 0.035);
+    --monographTopRule: #525252;
+    --monographSectionRule: #404040;
+    --monographQuoteRule: #64748b;
+    color-scheme: dark;
+  }
+}
+
+/* Book serif with OpenType oldstyle numerals across prose, headings & lists */
+html[data-theme="monograph"] {
+  font-family: "Crimson Text", "ETBembo", "Palatino Linotype", Palatino, Georgia,
+               "Times New Roman", "Noto Serif CJK SC", "Source Han Serif SC", serif;
+}
+
+html[data-theme="monograph"] :is(.clogem-content, .clogem-meta, .clogem-list,
+                                 .clogem-post-card, .clogem-catalogue__list) {
+  font-variant-numeric: oldstyle-nums;
+  font-feature-settings: "onum" 1;
+}
+
+html[data-theme="monograph"] :is(code, pre, kbd, samp) {
+  font-variant-numeric: normal;
+  font-feature-settings: normal;
+}
+
+/* Quiet opaque header with crisp 1px ink bottom rule & zero glass blur */
+html[data-theme="monograph"] .clogem-navbar {
+  background: var(--mainBg);
+  border-bottom: 1px solid var(--monographTopRule);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* Complete monograph unboxing: zero cards, 0px corners, zero shadows */
+html[data-theme="monograph"] :is(.clogem-main, .clogem-sidebar, .clogem-toc,
+                                 .clogem-home-right > section, .clogem-main--posts > .clogem-content,
+                                 .clogem-post-card, .clogem-catalogue__card, .clogem-feature,
+                                 .clogem-article-langs, .card-list .card-item, .card-img-list .card-item) {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-theme="monograph"] :is(pre.clogem-code, :not(pre) > code, .custom-block,
+                                 .clogem-navbar__menu, .clogem-mode__menu, .clogem-langs ul,
+                                 .clogem-static-jump, .clogem-back-to-top) {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+html[data-theme="monograph"] .clogem-back-to-top {
+  border: 1px solid var(--borderColor);
+  background: var(--mainBg);
+}
+
+html[data-theme="monograph"] .clogem-post-card {
+  padding: 1rem 0;
+  margin: 0;
+  border-bottom: 1px solid var(--borderColor);
+}
+
+/* LaTeX \section full-width rule directly under headings */
+html[data-theme="monograph"] :is(.clogem-article h1, .clogem-content h1,
+                                 .clogem-content h2, .clogem-home-right h2) {
+  font-weight: 600;
+  padding-bottom: 0.2em;
+  border-bottom: 1px solid var(--monographSectionRule);
+}
+
+/* True scholarly small-caps metadata, tags, breadcrumbs & TOC headings */
+html[data-theme="monograph"] :is(.clogem-meta, .clogem-tag, .clogem-breadcrumbs ol,
+                                 abbr, .clogem-article-langs__head, .clogem-home-right h2) {
+  font-variant-caps: all-small-caps;
+  letter-spacing: 0.05em;
+}
+html[data-theme="monograph"] .clogem-tag {
+  border: 0;
+  background: transparent;
+  padding: 0;
+}
+
+/* 42em Bringhurst prose measure & classic indented monograph blockquotes */
+html[data-theme="monograph"] .clogem-content {
+  max-width: 42em;
+}
+html[data-theme="monograph"] .clogem-content p {
+  margin-block: 1.15em;
+}
+
+html[data-theme="monograph"] blockquote {
+  margin-inline: 1.75rem;
+  padding: 0.1rem 0 0.1rem 1rem;
+  border: 0;
+  border-inline-start: 1.5px solid var(--monographQuoteRule);
+  background: transparent;
+  color: var(--textColorSubtle);
+  font-style: italic;
+}
+
+
+/* ==========================================================================
+   7. BOTTOM-LEFT THEME PRESET INDICATOR & POPOVER PICKER
+   ========================================================================== */
+
+.clogem-theme-picker {
+  position: fixed;
+  inset-block-end: 1.25rem;
+  inset-inline-start: 1.25rem;
+  z-index: 35;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-variant-caps: normal;
+  font-variant-numeric: normal;
+  line-height: 1.35;
+}
+
+@media not all and (max-width: 60rem) {
+  body:has(.clogem-window--lb:not([hidden])) .clogem-theme-picker {
+    inset-inline-start: 13.25rem;
+  }
+}
+
+.clogem-theme-picker__details {
+  position: relative;
+}
+
+.clogem-theme-picker__trigger {
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.36rem 0.72rem 0.36rem 0.48rem;
+  background: var(--blurBg);
+  color: var(--textColor);
+  border: 1px solid var(--borderColor);
+  border-radius: 999px;
+  box-shadow: 0 4px 14px var(--shadowColor);
+  -webkit-backdrop-filter: saturate(160%) blur(10px);
+  backdrop-filter: saturate(160%) blur(10px);
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.clogem-theme-picker__trigger::-webkit-details-marker {
+  display: none;
+}
+.clogem-theme-picker__trigger:hover {
+  border-color: var(--accent);
+}
+
+.clogem-theme-picker__dot {
+  width: 0.95rem;
+  height: 0.95rem;
+  flex: none;
+  border-radius: 50%;
+  display: block;
+}
+.clogem-theme-picker__ring {
+  stroke: rgba(127, 127, 127, 0.38);
+  stroke-width: 1;
+}
+
+.clogem-theme-picker__current {
+  max-width: 9.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.clogem-theme-picker__caret {
+  font-size: 0.78em;
+  color: var(--textColorSubtle);
+  transition: transform 0.16s ease;
+}
+.clogem-theme-picker__details[open] > .clogem-theme-picker__trigger .clogem-theme-picker__caret {
+  transform: rotate(180deg);
+}
+
+.clogem-theme-picker__menu {
+  position: absolute;
+  inset-block-end: calc(100% + 0.5rem);
+  inset-inline-start: 0;
+  width: min(17.5rem, calc(100vw - 2.5rem));
+  max-height: min(24rem, calc(100vh - 5.5rem));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.42rem;
+  background: var(--blurBg);
+  border: 1px solid var(--borderColor);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px -6px var(--shadowColor), 0 2px 8px var(--shadowColor);
+  -webkit-backdrop-filter: saturate(180%) blur(14px);
+  backdrop-filter: saturate(180%) blur(14px);
+}
+
+.clogem-theme-picker__option {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.44rem 0.56rem;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--textColor);
+  text-decoration: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+.clogem-theme-picker__option:hover {
+  background: var(--customBlockBg);
+  color: var(--textColor);
+  text-decoration: none;
+}
+.clogem-theme-picker__option.is-active {
+  background: var(--customBlockBg);
+  border-color: var(--accent);
+}
+
+.clogem-theme-picker__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.clogem-theme-picker__name {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--textColor);
+  line-height: 1.28;
+}
+.clogem-theme-picker__option.is-active .clogem-theme-picker__name {
+  color: var(--accent);
+}
+.clogem-theme-picker__desc {
+  font-size: 0.72rem;
+  color: var(--textColorSubtle);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 50rem) {
+  .clogem-theme-picker {
+    inset-block-end: 1rem;
+    inset-inline-start: 0.85rem;
+  }
+  .clogem-theme-picker__current {
+    max-width: 7rem;
+  }
+}
+
+html.clogem-static-open .clogem-theme-picker {
+  display: none !important;
+}
+
+
+/* ==========================================================================
+   8. PRINT RESET FOR ALL PRESETS & PICKER
+   ========================================================================== */
+
+@media print {
+  html[data-theme][class],
+  html[data-theme][class].theme-style-line,
+  html[data-theme].theme-mode-dark.theme-style-line,
+  html[data-theme].theme-mode-read.theme-style-line,
+  html[data-theme].theme-mode-auto.theme-style-line {
+    --bodyBg: #ffffff;
+    --mainBg: #ffffff;
+    --sidebarBg: #ffffff;
+    --blurBg: #ffffff;
+    --customBlockBg: #f1f3f5;
+    --textColor: #1f2328;
+    --textLightenColor: #145c40;
+    --textColorSubtle: #57606a;
+    --borderColor: #dfe2e6;
+    --accent: #1a7350;
+    --codeBg: #f6f8fa;
+    --codeColor: #24292f;
+    --codeLineNumber: #57606a;
+    --codeHlBg: #fffbdd;
+    --errorBg: #fef2f2;
+    --errorBorder: #fecaca;
+    --errorText: #b91c1c;
+    background-image: none;
+    color-scheme: light;
+  }
+  .clogem-theme-picker {
+    display: none !important;
+  }
+}

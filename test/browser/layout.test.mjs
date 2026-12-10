@@ -850,23 +850,50 @@ const box = (sel) => {
   const e = document.querySelector(sel);
   if (!e) return null;
   const r = e.getBoundingClientRect();
-  return { left: r.left, right: r.right, top: r.top + scrollY, width: r.width, display: getComputedStyle(e).display };
+  return { left: r.left, right: r.right, top: r.top + scrollY, bottom: r.bottom + scrollY, width: r.width, display: getComputedStyle(e).display, shown: e.checkVisibility() };
 };
 
 async function item3(t) {
-  // two columns at 900 and 1024: the sidebar left of main, the same top
-  for (const width of [900, 1024]) {
+  // two columns at 900, 1024, and 1279: the sidebar left of main (same top),
+  // TOC stacked beneath the sidebar on the left and sticking below the navbar once sidebar scrolls out
+  for (const width of [900, 1024, 1279]) {
     const page = await t.newPage({ viewport: { width, height: 740 } });
     for (const rel of [article, 'pages/cjk001/']) {
       await open(page, t, rel);
       const r = await page.evaluate(([box]) => {
         const f = new Function('return ' + box)();
-        return { sb: f('aside.clogem-sidebar'), main: f('main'), toc: f('.clogem-toc'), overflow: document.documentElement.scrollWidth - innerWidth };
+        return {
+          sb: f('aside.clogem-sidebar'),
+          main: f('main'),
+          toc: f('.clogem-toc'),
+          railLangs: f('.clogem-article-langs--rail'),
+          inlineLangs: f('.clogem-article-langs--inline'),
+          overflow: document.documentElement.scrollWidth - innerWidth
+        };
       }, [box.toString()]);
       t.check(r.sb && r.sb.right <= r.main.left && Math.abs(r.sb.top - r.main.top) <= 1,
               `${width}px /${rel}: the sidebar (${r.sb && r.sb.left}–${r.sb && r.sb.right}, y ${r.sb && r.sb.top}) is left of main (${r.main.left}, y ${r.main.top})`);
       t.check(r.overflow <= 0, `${width}px /${rel}: overflow ${r.overflow}`);
-      if (r.toc) t.check(r.toc.display === 'none', `${width}px /${rel}: below 80rem the TOC is display: none (${r.toc.display})`);
+      if (r.toc) {
+        t.check(r.toc.display !== 'none' && r.toc.shown && r.toc.left < r.main.left && r.toc.top >= r.sb.bottom,
+                `${width}px /${rel}: below 80rem the TOC sits visible in the left column beneath .clogem-sidebar (toc left=${r.toc.left}, top=${r.toc.top}, sb.bottom=${r.sb.bottom}, main.left=${r.main.left})`);
+        if (r.railLangs) {
+          t.check(r.railLangs.display === 'none' && r.inlineLangs && r.inlineLangs.shown,
+                  `${width}px /${rel}: rail language switcher hidden while inline switcher stays visible`);
+        }
+        t.check(await scrollTop(page, 700) === 700, `${width}px /${rel}: scrollY reached 700`);
+        const stuck = await page.evaluate(() => {
+          const nav = document.querySelector('.clogem-navbar').getBoundingClientRect();
+          const sb = document.querySelector('aside.clogem-sidebar').getBoundingClientRect();
+          const toc = document.querySelector('.clogem-toc').getBoundingClientRect();
+          const main = document.querySelector('main.clogem-main').getBoundingClientRect();
+          return { navBottom: nav.bottom, sbBottom: sb.bottom, tocTop: toc.top, tocLeft: toc.left, tocRight: toc.right, mainLeft: main.left, shown: document.querySelector('.clogem-toc').checkVisibility() };
+        });
+        t.check(stuck.sbBottom <= stuck.navBottom + 2,
+                `${width}px /${rel} scrolled 700: sidebar scrolled above navbar (sb.bottom=${stuck.sbBottom}, nav.bottom=${stuck.navBottom})`);
+        t.check(stuck.shown && stuck.tocRight <= stuck.mainLeft && stuck.tocTop >= stuck.navBottom + 12 && stuck.tocTop <= stuck.navBottom + 28,
+                `${width}px /${rel} scrolled 700: TOC sticks on the left below navbar with comfortable gap (toc.top=${stuck.tocTop}, nav.bottom=${stuck.navBottom}, gap=${(stuck.tocTop - stuck.navBottom).toFixed(1)}px)`);
+      }
     }
     await page.close();
   }
@@ -895,13 +922,6 @@ async function item3(t) {
                shell: document.querySelector('.clogem-shell').getBoundingClientRect().width };
     });
     t.check(w.shell === 1263 && w.art >= 600, `1280px beside a 17 px scrollbar (a ${w.shell} px shell): the article is ${w.art} px, want ≥ 600`);
-    await page.close();
-  }
-  // 1279: below 80rem, no TOC beside a sidebar
-  {
-    const page = await t.newPage({ viewport: { width: 1279, height: 740 } });
-    await open(page, t, article);
-    t.check(await page.evaluate(() => getComputedStyle(document.querySelector('.clogem-toc')).display) === 'none', '1279px: the TOC is display: none');
     await page.close();
   }
   // pages without a sidebar and a TOC keep the 62rem shell

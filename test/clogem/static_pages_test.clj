@@ -441,3 +441,76 @@ console.log(JSON.stringify([s0, s1, s2, s3, s4]));
             (is (dev/watched-event? specs (str (fs/path cv-dir "index.html"))))
             (is (dev/watched-event? specs one-f))
             (is (dev/watched-event? specs langs-f))))))))
+
+;; ---------------------------------------------------------------------------
+;; 5. Optional hover `:tooltip` on `.clogem-static-jump` buttons
+
+(deftest static-jump-optional-hover-tooltip
+  (let [edn (assoc base-site-edn
+                   :static-pages
+                   [{:id       "default-none"
+                     :file     "static-pages/a.html"
+                     :prefix   "#/plain"
+                     :label    {:en "Plain CV" :zh-Hans "纯按钮"}
+                     :position :navbar}
+                    {:id       "hash-prefix"
+                     :file     "static-pages/b.html"
+                     :prefix   "#/"
+                     :label    {:en "Online CV" :zh-Hans "在线简历"}
+                     :tooltip  :prefix
+                     :position :both}
+                    {:id       "subpath-prefix"
+                     :dir      "static-pages/cv"
+                     :prefix   "cv~/"
+                     :label    {:en "Academic" :zh-Hans "学术主页"}
+                     :tooltip  true
+                     :position :navbar}
+                    {:id       "localized-tip"
+                     :file     "static-pages/c.html"
+                     :prefix   "#/slides"
+                     :label    {:en "Slides" :zh-Hans "讲稿"}
+                     :tooltip  {:en "Route: #/slides/" :zh-Hans "路由：#/slides/"}
+                     :position :blogger}])]
+    (with-temp-site edn
+      {"static-pages/a.html"        "<!doctype html><html><body>A</body></html>"
+       "static-pages/b.html"        "<!doctype html><html><body>B</body></html>"
+       "static-pages/c.html"        "<!doctype html><html><body>C</body></html>"
+       "static-pages/cv/index.html" "<!doctype html><html><body>CV</body></html>"}
+      (fn [dir out]
+        (let [[_ ds] (run-build! dir out)]
+          (is (empty? (diag/errors ds)) (pr-str ds))
+          (let [en-html (slurp (fs/file out "index.html"))
+                zh-html (slurp (fs/file out "zh-Hans" "index.html"))
+                anchor-for (fn [html id]
+                             (re-find (re-pattern (str "<a [^>]*data-static-id=\"" id "\"[^>]*>")) html))]
+            (testing ":tooltip nil (default) omits data-tooltip completely"
+              (let [a (anchor-for en-html "default-none")]
+                (is (some? a))
+                (is (not (str/includes? a "data-tooltip=")))))
+
+            (testing ":tooltip :prefix and :tooltip true emit clean route prefixes"
+              (is (str/includes? (str (anchor-for en-html "hash-prefix")) "data-tooltip=\"#/\""))
+              (is (str/includes? (str (anchor-for zh-html "hash-prefix")) "data-tooltip=\"#/\""))
+              (is (str/includes? (str (anchor-for en-html "subpath-prefix")) "data-tooltip=\"/cv~/\""))
+              (is (str/includes? (str (anchor-for zh-html "subpath-prefix")) "data-tooltip=\"/cv~/\"")))
+
+            (testing "subpath prefix tooltip includes configured :site :base"
+              (let [out-base (fs/path dir "dist-base")]
+                (run-build! dir out-base {:base "/docs/"})
+                (let [b-html (slurp (fs/file out-base "index.html"))]
+                  (is (str/includes? (str (anchor-for b-html "subpath-prefix")) "data-tooltip=\"/docs/cv~/\"")))))
+
+            (testing "localized :tooltip map resolves per page language"
+              (is (str/includes? (str (anchor-for en-html "localized-tip")) "data-tooltip=\"Route: #/slides/\""))
+              (is (str/includes? (str (anchor-for zh-html "localized-tip")) "data-tooltip=\"路由：#/slides/\"")))
+
+            (testing "invalid :tooltip value emits config diagnostic error"
+              (spit (fs/file dir "site.edn")
+                    (pr-str (assoc base-site-edn
+                                   :static-pages
+                                   [{:file "static-pages/a.html"
+                                     :prefix "#/"
+                                     :label "CV"
+                                     :tooltip 42}])))
+              (let [errs (doctor-errors dir)]
+                (is (some #(str/includes? % ":tooltip is 42") errs) (pr-str errs))))))))))

@@ -107,6 +107,10 @@
  ;; Phase 4 Task E1b: the htmlModules windows' close button.
  :window/close                "Close"
 
+ ;; Configurable multi-theme preset picker (`:theme :presets`).
+ :theme/picker-label          "Theme"
+ :theme/picker-button         "Theme: {{theme}}"
+
  ;; The language lists (2026-11-01): another language is named by its own
  ;; :label and then, in brackets, by its name below, in this file's language
  ;; — "简体中文 (Simplified Chinese)". Only this file is read for it, not the
