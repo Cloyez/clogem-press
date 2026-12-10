@@ -13,6 +13,7 @@ JSON, and Atom/sitemap XML all run directly on Babashka built-ins.
 
 ### Highlights
 
+- **Single-binary, zero-toolchain experience** — Download one prebuilt `bb` (Babashka) executable and `clogem-starter.zip` from GitHub Releases and run immediately. **No Node.js, no `npm` / `node_modules`, no Java / JDK, no Maven / JAR downloads, and no `JAVA_HOME` / environment-variable wrangling or dependency version-rot headaches** — today or years from now.
 - **4 emergent site morphologies** — Knowledge Base + Blog (`kb-blog`), Blog-only (`blog-only`),
   Knowledge Base-only (`kb-only`), and Documentation site (`docs-site`) emerge naturally from
   directory layout, `index.md` front matter, and `site.edn`, with no separate theme fork.
@@ -45,9 +46,19 @@ JSON, and Atom/sitemap XML all run directly on Babashka built-ins.
 
 ## Quick Start
 
-You do **not** need Java/JDK, the Clojure CLI, Node.js, or any knowledge of `clogem-press`
-internals to start a site — only the single [`bb` (Babashka)](https://babashka.org/) binary and the
-ready-to-use **`clogem-starter`** template.
+Built for writers, researchers, and engineers who want structured publishing without runtime
+toolchain bloat: install one standalone prebuilt [`bb` (Babashka)](https://babashka.org/) binary
+and unpack **`clogem-starter.zip`** from GitHub Releases (or publish purely in the cloud via GitHub
+Actions with **zero** local software installed).
+
+- **Zero runtime dependencies:** **No Node.js, no `npm` / `node_modules` dependency trees, no
+  Java / JDK installation, no Maven / JAR downloads, and no `JAVA_HOME` or environment-variable
+  configuration** — eliminating version-compatibility and dependency-rot issues whether setting up
+  today or rebuilding the same repository years later.
+- **Zero manual tool setup:** Optional standalone tools (Pagefind WASM search, Chroma syntax
+  highlighting, self-hosted KaTeX math, `fswatcher`, and official Mermaid / TikZ diagram bundles)
+  are automatically downloaded as prebuilt single-purpose archives, SHA-256-verified, and cached in
+  your user cache directory on first run.
 
 ### 1. Install Babashka & Unpack `clogem-starter`
 

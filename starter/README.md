@@ -2,9 +2,11 @@
 
 A batteries-included multilingual knowledge base and blog starter powered by [Babashka](https://babashka.org/) and [`clogem-press`](https://github.com/Cloyez/clogem-press).
 
+> **Single-binary, zero-toolchain experience:** **No Node.js, no `npm` / `node_modules`, no Java / JDK, no Maven / JAR packages, and no `JAVA_HOME` or environment-variable setup** is ever required — today or years from now. One standalone prebuilt `bb` executable + `bb init` / `bb dev` runs the entire authoring, Pagefind search, Chroma highlighting, KaTeX math, Mermaid/TikZ diagram, and publishing pipeline (or push directly to GitHub to publish in the cloud via GitHub Actions with **zero** local software installed).
+
 ## Quick Start
 
-1. **Install [Babashka](https://github.com/babashka/babashka#installation)** (`bb >= 1.13.219`).
+1. **Install [Babashka](https://github.com/babashka/babashka#installation)** (`bb >= 1.13.219` — a single standalone prebuilt executable; optional tools for search, syntax highlighting, math, file watching, and diagrams are SHA-256-verified and cached automatically on first run).
 2. **Initialize your site** (auto-downloads `clogem-press` to your user cache and updates `site.edn`):
    ```bash
    bb init
