@@ -463,6 +463,12 @@ img { max-width: 100%; height: auto; }
 .clogem-row { align-items: baseline; }
 .clogem-row > span { white-space: nowrap; }
 .clogem-row > a { min-width: 0; }
+/* Narrow homepage right-sidebar "Recently Updated": full-width title above right-aligned badge + date */
+.clogem-updates .clogem-row { flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0.22rem 0.4rem; padding: 0.45rem 0; }
+.clogem-updates .clogem-row > a { flex: 1 1 100%; line-height: 1.45; }
+.clogem-updates .clogem-row > :is(.clogem-title-tag, .clogem-fallback) { margin: 0; font-size: 0.68rem; line-height: 1.3; }
+.clogem-updates .clogem-row > time { margin-inline-start: 0; font-size: 0.78rem; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.clogem-updates .clogem-list li:last-child { border-bottom: 0; }
 .clogem-pagination { display: flex; gap: 1rem; justify-content: center; align-items: center; margin: 1.5rem 0; }
 .clogem-pagination .is-disabled { color: var(--textColorSubtle); }
 .clogem-empty { color: var(--textColorSubtle); font-style: italic; }

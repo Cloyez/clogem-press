@@ -278,7 +278,67 @@ async function item4Baseline(t) {
   }
 }
 
-for (const item of [item1, item2, item3, item4, item4LongWord, item4Baseline]) {
+async function item4UpdatesSidebar(t) {
+  const page = await t.newPage({ viewport: { width: 1280, height: 800 } });
+  await open(page, t, 'zh-Hans/');
+  const rows = await page.evaluate(() => {
+    const right = document.querySelector('.clogem-home-right');
+    const sample = document.querySelector('ul.clogem-list');
+    if (!right || !sample) return [];
+    let sec = right.querySelector('.clogem-updates');
+    if (!sec) {
+      sec = document.createElement('section');
+      sec.className = 'clogem-updates';
+      const ul = sample.cloneNode(true);
+      ul.className = 'clogem-list';
+      const firstA = ul.querySelector('.clogem-row a');
+      if (firstA) firstA.textContent = '结构化静态知识库架构：数字目录树与永久链接解耦';
+      sec.appendChild(ul);
+      right.insertBefore(sec, right.firstChild);
+    }
+    return [...sec.querySelectorAll('.clogem-row')].map((row) => {
+      const rr = row.getBoundingClientRect();
+      const cs = getComputedStyle(row);
+      const innerW = rr.width - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+      const rowRight = rr.right - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth);
+      const a = row.querySelector('a');
+      const ar = a.getBoundingClientRect();
+      const time = row.querySelector('time');
+      const tr = time ? time.getBoundingClientRect() : null;
+      const badges = [...row.querySelectorAll('.clogem-title-tag, .clogem-fallback')].map((b) => b.getBoundingClientRect());
+      return {
+        title: a.textContent.trim(),
+        innerW,
+        aW: ar.width,
+        aBottom: ar.bottom,
+        timeTop: tr ? tr.top : null,
+        timeRight: tr ? tr.right : null,
+        rowRight,
+        badgeCount: badges.length,
+        badgesBelowTitle: badges.every((b) => b.top >= ar.bottom - 1.5),
+        badgesLeftOfTime: !tr || badges.every((b) => b.right <= tr.left + 1),
+      };
+    });
+  });
+  t.check(rows.length > 0, `home .clogem-updates has rows (${rows.length})`);
+  t.check(rows.some((r) => r.badgeCount > 0), 'home .clogem-updates includes at least one badged row');
+  for (const r of rows) {
+    t.check(
+      r.aW >= r.innerW - 2,
+      `.clogem-updates "${r.title}": title takes full width (${r.aW.toFixed(1)} vs ${r.innerW.toFixed(1)}) without badge/date squeeze`
+    );
+    if (r.timeTop !== null) {
+      t.check(
+        r.timeTop >= r.aBottom - 1.5 && Math.abs(r.timeRight - r.rowRight) <= 1,
+        `.clogem-updates "${r.title}": date sits at bottom-right below title (top ${r.timeTop.toFixed(1)} >= ${r.aBottom.toFixed(1)}, right ${r.timeRight.toFixed(1)} vs ${r.rowRight.toFixed(1)})`
+      );
+    }
+    t.check(r.badgesBelowTitle && r.badgesLeftOfTime, `.clogem-updates "${r.title}": badges sit neatly beside date below title`);
+  }
+  await page.close();
+}
+
+for (const item of [item1, item2, item3, item4, item4LongWord, item4Baseline, item4UpdatesSidebar]) {
   test(item.name, async ({ t }) => {
     await item(t);
   });
