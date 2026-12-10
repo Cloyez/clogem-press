@@ -308,20 +308,21 @@
   (boolean (and group (not (contains? (:variants group) l)))))
 
 (defn lang-label
-  "How a language list names `l`: its own `:label`, then, in brackets, its
-  name in the page's language (`i18n/lang-gloss`): `简体中文 (Simplified
-  Chinese)` on an English page, `English (英文)` on a Simplified Chinese
-  one. No bracket for the page's own language, or where there is no other
-  name to add. The `:label` is marked with `l`'s lang (and its dir, when
-  that differs from the page's); the bracket is in the page's language.
-  `i18n/lang-label-text` formats the same string as plain text."
+  "How a language list names `l`: its own `:label`, then, in the page
+  language's bracket (`:lang/gloss`), its name in the page's language
+  (`i18n/lang-gloss`): `简体中文 (Simplified Chinese)` on an English page,
+  `English（英文）` on a Simplified Chinese one. No bracket for the page's
+  own language, or where there is no other name to add. The `:label` is
+  marked with `l`'s lang (and its dir, when that differs from the page's);
+  the bracket is in the page's language. `i18n/lang-label-text` formats the
+  same string as plain text."
   [{:keys [cfg lang] :as ctx} l]
   (let [dir #(name (or (:dir (config/locale cfg %)) :ltr))]
     (list [:span (cond-> {:lang (config/html-lang cfg l)}
                    (not= (dir l) (dir lang)) (assoc :dir (dir l)))
            (get-in cfg [:langs :locales l :label])]
           (when-let [g (i18n/lang-gloss ctx l)]
-            (str " (" g ")")))))
+            (i18n/gloss-text ctx g)))))
 
 (defn lang-switcher
   "Navbar language switcher — site-wide, on every page, listing every
@@ -337,7 +338,10 @@
   own children on browsers without `::details-content`.
 
   Each entry except the current language is formatted by `lang-label`: its
-  native name followed by its gloss in the page's language."
+  native name followed by its gloss in the page's language. The current
+  language, in its own name alone, comes first above a divider
+  (`.clogem-langs__current`); the remaining languages follow `(config/lang-keys cfg)`
+  (`:langs :priority`) order."
   [{:keys [cfg lang] :as ctx}]
   (let [locales (get-in cfg [:langs :locales])
         langs   (config/lang-keys cfg)]
@@ -348,9 +352,10 @@
         [:summary (icons/icon ctx :languages) [:span (i18n/tr ctx :nav/language)]
          (icons/icon ctx :chevron-down {:class "clogem-navbar__caret"})]]
        (into [:ul]
-             (for [l langs
+             (for [l (cons lang (remove #{lang} langs))
                    :let [current? (= l lang)]]
-               [:li (if current?
+               [:li (when current? {:class "clogem-langs__current"})
+                (if current?
                       [:span.is-current {:lang (config/html-lang cfg l)
                                          :aria-current "true"}
                        (get-in locales [l :label])]

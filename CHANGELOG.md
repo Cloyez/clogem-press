@@ -26,8 +26,9 @@ unabridged per-task engineering logs, fix-round postmortems, and test-by-test in
     outside `<article>`) that swaps article prose, TOC, edit link, code-copy bindings, and
     `?variant=<lang>` URL state in place without altering site UI chrome or overwriting
     `localStorage['clogem-lang']`.
-  - Added dual-language switcher labels (`:lang/names`, e.g. `简体中文 (Simplified Chinese)` on
-    English pages and `English (英文)` on Simplified Chinese pages) with `bb doctor` validation.
+  - Added dual-language switcher labels (`:lang/names` and `:lang/gloss` — half-width `" ({{name}})"`
+    such as `简体中文 (Simplified Chinese)` on English pages and full-width `"（{{name}}）"` such as
+    `English（英文）` and `தமிழ்（淡米尔文/⁠泰米尔文）` on Chinese pages) with `bb doctor` validation.
 - **External static HTML & online CV mounting (`:static-pages`):**
   - Mount standalone HTML CVs or pre-built third-party static bundles at either a clean subpath
     prefix (`:prefix "cv~/"` or `"cv/"`) or root hash route (`:prefix "#/"`), with automatic root-relative
@@ -64,9 +65,14 @@ unabridged per-task engineering logs, fix-round postmortems, and test-by-test in
   [`docs/configuration-and-security.md`](docs/configuration-and-security.md) and
   [`support/README.md`](support/README.md); preserved 100% of historical design chronicles,
   empirical benchmarks, and task logs under [`history/`](history/README.md).
-- **Language menu markup & responsive layout:** Switcher links render `<span lang="…">` on the
-  native `:label` only (rather than `a[lang]`), stack one item per row at `≤ 50rem`, and place the
-  cross-language search filter on its own row at `≤ 640 px`.
+- **Language menu ordering, `:lang/gloss` & responsive layout:**
+  - The current page language now heads `.clogem-langs` (and the Clogem Support page's `<details>`
+    menu, **180,146 bytes** in all across its five pages) in its native `:label` alone above a light
+    divider (`.clogem-langs__current`), with remaining languages in `langs.edn` / `:langs :priority` order.
+  - Switcher links render `<span lang="…">` on the native `:label` only (rather than `a[lang]`),
+    format gloss brackets via page-language `:lang/gloss` (`word-break: keep-all` plus U+2060 word
+    joiner after `/` in `淡米尔文/泰米尔文`), stack one item per row at `≤ 50rem`, and place the
+    cross-language search filter on its own row at `≤ 640 px`.
 
 ### Fixed
 

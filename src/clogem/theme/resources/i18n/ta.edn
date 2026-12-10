@@ -121,7 +121,8 @@
  :theme/picker-button         "தீம்: {{theme}}"
 
  ;; The language lists (2026-11-01; see en.edn). Awaiting native review
- ;; (CHANGELOG, Unreleased, "Needs native review").
+ ;; (CHANGELOG, "0.3.0 addendum", "Needs native review").
+ :lang/gloss                  " ({{name}})"
  :lang/names                  {:en      "ஆங்கிலம்"
                                :zh-Hant "பாரம்பரிய சீனம்"
                                :zh-Hans "எளிதாக்கப்பட்ட சீனம்"

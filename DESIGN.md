@@ -363,10 +363,21 @@ exact ordering across menus and primary fallback resolution via:
   UI keys resolve along `requested-lang -> :i18n :fallback (default [:site-default :en]) -> key-name`
   (rendering visibly as `⟦:ns/key⟧` in `bb dev`), while per-language config maps (`{:en "…" :zh-Hans "…"}`)
   fall back along `requested-lang -> :i18n :fallback -> map's first value`.
-- **Dual-language labels (`:lang/names`):** Switchers and search filters format each language other
-  than the current page's as `<native :label>` (wrapped in `<span lang="…">`) followed by
-  `(<name in current page language>)` read strictly from the current page language's `:lang/names`
-  map (no fallback-chain leakage; omitted when `:label` already contains the gloss as a whole word).
+- **Dual-language labels & page-language brackets (`:lang/names` & `:lang/gloss`):** Switchers and
+  search filters format each language other than the current page's as `<native :label>` (wrapped in
+  `<span lang="…">`) followed by its name in the current page's language inside the page language's
+  `:lang/gloss` bracket (`" ({{name}})"` in English/European/Malay/Tamil locales, `"（{{name}}）"`
+  full-width and closed up in `zh-Hans` and `zh-Hant`), read strictly from the current page
+  language's own string file (no fallback-chain leakage; omitted when `:label` already contains the
+  gloss as a whole word; slashes inside names receive a U+2060 word joiner as in `淡米尔文/⁠泰米尔文`,
+  with `word-break: keep-all` on switcher links and search filter labels). In `.clogem-langs`, the
+  current page language heads the list first in its native `:label` alone above a light divider
+  (`.clogem-langs__current`), while the remaining languages follow `(config/lang-keys cfg)`
+  (`:langs :priority`) order.
+- **`bb doctor` string & language-name checks:** Reports five language-name/gloss warnings on site
+  `i18n/<lang>.edn` files — unknown `:lang/names` locale keys (with edit-distance hints for keys ≥ 5
+  chars), non-string/blank gloss values, non-map `:lang/names`, non-string `:lang/name`, and
+  `:lang/gloss` values missing `{{name}}` (falling back to `" ({{name}})"`).
 
 ### 3.4 Decoupled Site UI Language vs. Article Content Language
 
@@ -875,7 +886,8 @@ SHA-256 stamp on every invocation:
 `zh-Hant` Taiwan wording, `zh-Hans`, `pt-BR`, `es-ES`). It shares zero runtime namespaces with
 `src/clogem/`, enforces strict structural parity across `support/i18n/*.edn`, subsets SIL OFL 1.1
 **LXGW WenKai** v1.530 WOFF2 files for `en`/`zh-Hant`/`zh-Hans` (keeping system stacks for `pt-BR`
-and `es-ES`), holds every built HTML page under a 64 KB budget, isolates its SSH deploy key
+and `es-ES`, with a current-language-first `<details>` menu using `:lang-names` / `:lang-gloss` and
+`<span lang>` font resolution via `.langs a [lang]`), holds every built HTML page under a 64 KB budget, isolates its SSH deploy key
 (`CLOGEM_SUPPORT_DEPLOY_KEY`) in a zero-checkout `publish` job (`.github/workflows/support-page.yml`),
 and opens every language's footer with the exact publisher copyright string
 `© 2026 EchoJustus (Jiapeng Ji). clogem-press.` — pinned in `support/support_page.clj` and verified

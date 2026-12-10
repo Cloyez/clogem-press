@@ -94,6 +94,7 @@
  :window/close                "Schließen"
  :theme/picker-label          "Design"
  :theme/picker-button         "Design: {{theme}}"
+ :lang/gloss                  " ({{name}})"
  :lang/names                  {:en      "Englisch"
                                :zh-Hant "Traditionelles Chinesisch"
                                :zh-Hans "Vereinfachtes Chinesisch"

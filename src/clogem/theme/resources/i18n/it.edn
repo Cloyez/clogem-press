@@ -94,6 +94,7 @@
  :window/close                "Chiudi"
  :theme/picker-label          "Tema"
  :theme/picker-button         "Tema: {{theme}}"
+ :lang/gloss                  " ({{name}})"
  :lang/names                  {:en      "Inglese"
                                :zh-Hant "Cinese tradizionale"
                                :zh-Hans "Cinese semplificato"

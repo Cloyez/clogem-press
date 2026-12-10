@@ -982,17 +982,26 @@
         (is (fs/exists? (fs/path dir "dist" "zh-Hant" "pages" "222222" "index.html")))
         (is (not (fs/exists? (fs/path dir "dist" "zh-Hans"))) "zh-Hans output omitted")
         (is (not (fs/exists? (fs/path dir "dist" "fr"))) "fr output omitted")
-        ;; Verify dropdown order when :zh-Hant is put first (with :default :en)
-        (spit (fs/file dir "langs.edn") "{:enabled [:zh-Hant :en] :default :en}\n")
+        ;; Verify switcher order when :ms and :zh-Hant precede :en (with :default :en):
+        ;; in .clogem-langs, the current language (:en) heads the list first above the
+        ;; divider while remaining languages follow :enabled order (:ms before :zh-Hant);
+        ;; in .clogem-article-langs, available variants follow :enabled order (:zh-Hant before :en).
+        (spit (fs/file dir "langs.edn") "{:enabled [:ms :zh-Hant :en] :default :en}\n")
         (let [[_ ds2] (diag/collecting
                        (with-out-str (cli/build {:site-dir (str dir) :out (str (fs/path dir "dist2")) :no-write true})))
               home-html (slurp (fs/file dir "dist2" "index.html"))
+              art-html  (slurp (fs/file dir "dist2" "pages" "111111" "index.html"))
+              idx-en    (str/index-of home-html "class=\"is-current\" lang=\"en\"")
+              idx-ms    (str/index-of home-html "data-clogem-lang=\"ms\"")
               idx-hant  (str/index-of home-html "data-clogem-lang=\"zh-Hant\"")
-              idx-en    (str/index-of home-html "class=\"is-current\" lang=\"en\"")]
+              art-hant  (str/index-of art-html "data-article-lang=\"zh-Hant\"")
+              art-en    (str/index-of art-html "data-article-lang=\"en\"")]
           (is (empty? (diag/errors ds2)) (pr-str ds2))
           (is (empty? (diag/warnings ds2)) (pr-str ds2))
-          (is (and idx-hant idx-en (< idx-hant idx-en))
-              "zh-Hant renders before en in the navbar language switcher")))
+          (is (and idx-en idx-ms idx-hant (< idx-en idx-ms idx-hant))
+              "current language (:en) heads .clogem-langs, followed by remaining locales in :enabled order (:ms before :zh-Hant)")
+          (is (and art-hant art-en (< art-hant art-en))
+              "zh-Hant renders before en in .clogem-article-langs per :enabled order")))
       (finally (fs/delete-tree dir)))))
 
 (deftest static-pages-known-keys-are-registered
