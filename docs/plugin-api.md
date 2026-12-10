@@ -16,7 +16,7 @@ Configure plugins under the top-level `:plugins` vector in `site.edn`. Each entr
 
 ### 1.1 Mode A: Git or Maven Dependencies via a Site's `bb.edn`
 
-While the `clogem-press` generator itself keeps `:deps {}`, a **content site** can declare its own `bb.edn` specifying pinned Git dependencies — either a standalone third-party plugin repository or individual modules from a monorepo via `:deps/root`:
+While the `clogem-press` generator itself keeps `:deps {}`, a **content site** can declare its own `bb.edn` (or `deps.edn`) specifying pinned Git, Maven, or `:local/root` dependencies — either a standalone third-party plugin repository or individual modules from a monorepo via `:deps/root`. Whenever `:plugins` includes an enabled `:ns` entry, `clogem-press` automatically resolves `<site-dir>/bb.edn` (falling back to `<site-dir>/deps.edn`) `:deps` and `:paths` via `babashka.deps/add-deps` — even when you invoke Babashka against the generator's config via `bb --config /path/to/clogem-press/bb.edn <task>`:
 
 ```clojure
 ;; my-site/bb.edn

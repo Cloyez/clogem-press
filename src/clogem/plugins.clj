@@ -986,6 +986,167 @@
       (runtime-add-classpath! norm)
       (swap! added-classpath-dirs conj norm))))
 
+(def ^:private added-site-deps
+  "Memoized `[norm-site-dir deps-spec]` pairs already resolved via
+  `babashka.deps/add-deps` (or local-root fallback on JVM Clojure) in this
+  process."
+  (atom #{}))
+
+(defn- generator-deps-files
+  "Normalized absolute paths of the generator's own `bb.edn` and `deps.edn`
+  (including `babashka.config` when invoked via `bb --config`), so a site check
+  never mistakes the generator's config for a content site's `bb.edn`."
+  []
+  (let [bb-cfg  (some-> (System/getProperty "babashka.config")
+                        u/blank->nil fs/absolutize fs/normalize str)
+        ver-res (io/resource "clogem/version.edn")
+        gen-dir (when (and ver-res (= "file" (.getProtocol ver-res)))
+                  (some-> (.toURI ver-res) fs/path fs/parent fs/parent fs/parent
+                          fs/absolutize fs/normalize))]
+    (cond-> #{}
+      bb-cfg  (conj bb-cfg)
+      gen-dir (conj (str (fs/path gen-dir "bb.edn"))
+                    (str (fs/path gen-dir "deps.edn"))))))
+
+(defn- find-site-deps-file
+  "Return `<site-root>/bb.edn` (preferred) or `<site-root>/deps.edn` when it
+  exists as a regular file and is not one of the generator's own config files."
+  [site-root]
+  (let [gen-files (generator-deps-files)
+        bb-file   (fs/normalize (fs/path site-root "bb.edn"))
+        deps-file (fs/normalize (fs/path site-root "deps.edn"))]
+    (cond
+      (and (fs/regular-file? bb-file)
+           (not (contains? gen-files (str bb-file))))
+      bb-file
+
+      (and (fs/regular-file? deps-file)
+           (not (contains? gen-files (str deps-file))))
+      deps-file
+
+      :else nil)))
+
+(defn- normalize-site-dep-coord
+  "Resolve any relative `:local/root` (and optional `:deps/root` paired with
+  `:local/root`) against `site-root` so `babashka.deps/add-deps` finds the local
+  dependency regardless of the process working directory."
+  [site-root coord]
+  (if-not (map? coord)
+    coord
+    (let [lr (:local/root coord)
+          dr (:deps/root coord)]
+      (if (and (string? lr) (not (str/blank? lr)))
+        (let [lp     (fs/path lr)
+              base   (if (fs/relative? lp)
+                       (fs/path site-root lp)
+                       (fs/absolutize lp))
+              merged (if (and (string? dr) (not (str/blank? dr)))
+                       (fs/path base dr)
+                       base)]
+          (-> coord
+              (dissoc :deps/root)
+              (assoc :local/root (str (fs/normalize merged)))))
+        coord))))
+
+(defn- add-jvm-local-roots!
+  "Fallback for traditional JVM Clojure (`clj`) when `babashka.deps` is absent:
+  add `:paths` (default `[\"src\" \"resources\"]`) of any `:local/root` entries
+  in `norm-deps` to the dynamic classpath."
+  [deps-file norm-deps]
+  (doseq [[lib coord] norm-deps
+          :let [lr (when (map? coord) (:local/root coord))]
+          :when (and (string? lr) (not (str/blank? lr)))]
+    (let [root (fs/normalize (fs/absolutize lr))]
+      (if-not (fs/directory? root)
+        (throw (ex-info (str "Local lib " lib " not found: " root)
+                        {:lib lib :coord coord :file (str deps-file)}))
+        (let [sub-deps (fs/path root "deps.edn")
+              sub-map  (when (fs/regular-file? sub-deps)
+                         (edn/read-string (slurp (fs/file sub-deps))))
+              ps       (if (and (map? sub-map)
+                                (sequential? (:paths sub-map))
+                                (every? string? (:paths sub-map)))
+                         (:paths sub-map)
+                         ["src" "resources"])]
+          (doseq [rel ps
+                  :let [clean (str/trim rel)]
+                  :when (not (str/blank? clean))
+                  :let [d (fs/normalize (fs/path root clean))]
+                  :when (fs/directory? d)]
+            (add-classpath-once! d)))))))
+
+(defn- ensure-site-deps!
+  "When `<site-dir>` has its own `bb.edn` (preferred) or `deps.edn` distinct
+  from `clogem-press/bb.edn` — the standard `cd <site-dir> && bb --config
+  /path/to/clogem-press/bb.edn <task>` workflow — resolve its `:paths` and
+  `:deps` once per process before loading `:ns` plugins."
+  [cfg]
+  (let [base      (if (some-> (:clogem/site-dir cfg) u/blank->nil)
+                    (config/site-dir cfg)
+                    (fs/path "."))
+        site-root (fs/normalize (fs/absolutize base))]
+    (when-let [deps-file (find-site-deps-file site-root)]
+      (let [file-label (str deps-file)
+            parsed     (try
+                         (edn/read-string (slurp (fs/file deps-file)))
+                         (catch Exception e
+                           (diag/error! file-label
+                                        (str "could not parse " deps-file ": " (ex-message e)))
+                           ::bad))]
+        (cond
+          (= ::bad parsed)
+          nil
+
+          (not (map? parsed))
+          (diag/error! file-label
+                       (str deps-file " must contain an EDN map, got " (pr-str parsed) "."))
+
+          :else
+          (let [raw-paths (:paths parsed)
+                raw-deps  (:deps parsed)]
+            (when (some? raw-paths)
+              (if-not (and (sequential? raw-paths)
+                           (every? #(and (string? %) (not (str/blank? %))) raw-paths))
+                (diag/error! file-label
+                             (str ":paths in " deps-file
+                                  " must be a vector of non-blank directory strings."))
+                (doseq [rel raw-paths
+                        :let [rp     (fs/path (str/trim rel))
+                              target (fs/normalize (if (fs/relative? rp)
+                                                     (fs/path site-root rp)
+                                                     (fs/absolutize rp)))]
+                        :when (fs/directory? target)]
+                  (add-classpath-once! target))))
+            (when (some? raw-deps)
+              (if-not (and (map? raw-deps)
+                           (every? (fn [[k v]] (and (symbol? k) (map? v))) raw-deps))
+                (diag/error! file-label
+                             (str ":deps in " deps-file
+                                  " must be a map of `{lib-symbol coord-map}`."))
+                (when (seq raw-deps)
+                  (let [norm-deps (into {}
+                                        (map (fn [[k v]] [k (normalize-site-dep-coord site-root v)]))
+                                        raw-deps)
+                        deps-spec (cond-> {:deps norm-deps}
+                                    (map? (:mvn/repos parsed))
+                                    (assoc :mvn/repos (:mvn/repos parsed))
+                                    (keyword? (:deps-resolver parsed))
+                                    (assoc :deps-resolver (:deps-resolver parsed)))
+                        cache-key [(str site-root) deps-spec]]
+                    (when-not (contains? @added-site-deps cache-key)
+                      (try
+                        (if (System/getProperty "babashka.version")
+                          (let [add-deps! (requiring-resolve 'babashka.deps/add-deps)]
+                            (add-deps! deps-spec))
+                          (add-jvm-local-roots! deps-file norm-deps))
+                        (swap! added-site-deps conj cache-key)
+                        (catch Exception e
+                          (diag/error! file-label
+                                       (str "failed to resolve `:deps` in " deps-file " — "
+                                            (or (ex-message e) (.getName (class e))))
+                                       (str "Check the plugin coordinates (`:git/url`, `:git/sha`, "
+                                            "`:deps/root`, or `:local/root`) in " deps-file ".")))))))))))))))
+
 (defn- unwrap-symbol
   "Accept a symbol `foo.bar` in EDN or Clojure maps; also unwrap `(quote foo.bar)`
   if an author wrote `'foo.bar` inside `site.edn`."
@@ -1468,7 +1629,13 @@
       (empty-registry)
 
       :else
-      (let [loaded
+      (let [_ (when (some (fn [entry]
+                            (and (map? entry)
+                                 (true? (get entry :enabled true))
+                                 (some? (:ns entry))))
+                          raw-entries)
+                (ensure-site-deps! cfg))
+            loaded
             (:plugins
              (reduce-kv
               (fn [{:keys [seen] :as st} idx entry]

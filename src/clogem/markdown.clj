@@ -329,11 +329,14 @@
 
 (defn- currency-false-positive?
   "True when `tex` between `$` and `$` is currency prose rather than TeX, e.g.
-  `\"100 (\"` before `($x+1$)` or `\"100 in total (\"`."
+  `\"100 (\"` before `($x+1$)`, `\"100 in total (\"`, or a currency table cell
+  before a GFM pipe (`|Plan|$100|$x+1$|` or `|Fee | $99 |\\n|Next|$y+1$|`)."
   [^String tex]
   (or
    ;; Ends with an opening bracket right before the next `$`, e.g. `$100 ($x$)`
    (boolean (re-find #"(?:^|[^\\])[(\[{]$" tex))
+   ;; Currency cell ending at a GFM table pipe right before another cell's `$`
+   (boolean (re-find #"^\d[\d,]*(?:\.\d+)?(?:[ \t,/A-Za-z]+)?[ \t]*(?:\r?\n[ \t]*)?\|(?:[\s\S]*\|)?$" tex))
    ;; Starts with currency digits followed by whitespace and a plain multi-letter
    ;; prose word (not a `\command`), e.g. `$100 and $`
    (boolean (re-find #"^\d[\d,]*(?:\.\d+)?[ \t,;]+[A-Za-z]{2,}\b" tex))))

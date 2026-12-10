@@ -5,6 +5,7 @@
   multi-file WASM/font `:dir-source` bundling under `:site :base`, SHA-256
   verified cache helpers, and official `plugins/{tabs,diagrams,zoom}`."
   (:require [babashka.fs :as fs]
+            [babashka.process :as p]
             [cheshire.core :as json]
             [clojure.java.io :as io]
             [clojure.string :as str]
@@ -867,3 +868,95 @@
                 (is (not (str/includes? plain-html "/clogem/plugins/tikz/")))
                 (is (not (str/includes? plain-html "clogem-plugin-tikz-config")))
                 (is (not (str/includes? plain-html "clogem-tikz")))))))))))
+
+;; ---------------------------------------------------------------------------
+;; 7. Auto-loading `<site-dir>/bb.edn` & `deps.edn` under `bb --config`
+
+(deftest site-bb-edn-and-deps-edn-auto-loading
+  (testing "a site with its own bb.edn :deps (:local/root) and :ns plugin builds cleanly in-process and under `bb --config`"
+    (with-temp-dir
+      (fn [dir]
+        (write-files!
+         dir
+         {"vendor/site-bb-plug/deps.edn"
+          (pr-str {:paths ["src" "resources"]})
+          "vendor/site-bb-plug/resources/site_bb_plug/pill.css"
+          ".site-bb-pill{display:inline-block;padding:0.1rem 0.4rem}"
+          "vendor/site-bb-plug/src/site_bb_plug/core.clj"
+          (str "(ns site-bb-plug.core\n"
+               "  (:require [clojure.java.io :as io]\n"
+               "            [clojure.string :as str]\n"
+               "            [hiccup2.core :as h]))\n\n"
+               "(def plugin\n"
+               "  {:id :site-bb-pill\n"
+               "   :api-version 1\n"
+               "   :default-opts {:prefix \"PILL\"}\n"
+               "   :code-fences\n"
+               "   {\"pill\"\n"
+               "    (fn [{:keys [code opts]}]\n"
+               "      {:hiccup [:span.site-bb-pill (str (:prefix opts) \": \" (str/trim code))]\n"
+               "       :assets [{:path \"pill.css\" :content (slurp (io/resource \"site_bb_plug/pill.css\"))}]\n"
+               "       :styles [\"pill.css\"]})}})\n")
+          "bb.edn"
+          (pr-str {:deps {'io.example/site-bb-plug {:local/root "vendor/site-bb-plug"}}})
+          "site.edn"
+          (pr-str {:site      {:title "Site With bb.edn"}
+                   :langs     {:enabled [:en]}
+                   :search    {:provider :none}
+                   :highlight {:provider :none}
+                   :plugins   [{:ns 'site-bb-plug.core :opts {:prefix "BB"}}]})
+          "content/01.Guide/01.demo.md"
+          (str "---\ntitle: Demo\ndate: \"2026-03-01\"\npermalink: /pages/bbp001/\n---\n\n"
+               "```pill\nworks via site bb.edn\n```\n")})
+
+        ;; 1. In-process `cli/doctor` + `cli/build`
+        (let [doc-res (let [r (atom nil)]
+                        (with-out-str (reset! r (cli/doctor {:site-dir (str dir)})))
+                        @r)]
+          (is (empty? (:errors doc-res)) (pr-str (:errors doc-res))))
+        (with-out-str (cli/build {:site-dir (str dir) :no-write true}))
+        (let [html (slurp (fs/file dir "dist" "pages" "bbp001" "index.html"))]
+          (is (str/includes? html "<span class=\"site-bb-pill\">BB: works via site bb.edn</span>"))
+          (is (re-find #"/clogem/plugins/site-bb-pill/pill\.css\?v=[0-9a-f]{8}" html)))
+
+        ;; 2. Subprocess `cd <site-dir> && bb --config <generator>/bb.edn build`
+        (when (and (System/getProperty "babashka.version") (fs/which "bb"))
+          (let [gen-bb (str (fs/normalize (fs/absolutize "bb.edn")))
+                sub-out (fs/path dir "dist-sub")
+                res    (p/shell {:dir (str dir) :out :string :err :string :continue true}
+                                "bb" "--config" gen-bb "build"
+                                "--no-write" "--no-search" "--no-highlight"
+                                "--out" (str sub-out))]
+            (is (zero? (:exit res)) (str "STDOUT:\n" (:out res) "\nSTDERR:\n" (:err res)))
+            (let [html (slurp (fs/file sub-out "pages" "bbp001" "index.html"))]
+              (is (str/includes? html "<span class=\"site-bb-pill\">BB: works via site bb.edn</span>"))))))))
+
+  (testing "fallback to <site-dir>/deps.edn :paths and clean diag/error! on malformed or missing site bb.edn :deps"
+    (with-temp-dir
+      (fn [dir]
+        (write-files!
+         dir
+         {"deps.edn"
+          (pr-str {:paths ["site-plugins/src"]})
+          "site-plugins/src/site_deps_paths/core.clj"
+          (str "(ns site-deps-paths.core)\n"
+               "(def plugin {:id :site-deps-paths :api-version 1})\n")
+          "site.edn"
+          (pr-str {:plugins [{:ns 'site-deps-paths.core}]})})
+        (let [[cfg ds] (diag/collecting (config/load-config (str dir)))
+              [reg ds2] (diag/collecting (plugins/load-plugins cfg))]
+          (is (empty? (diag/errors (concat ds ds2))) (pr-str ds ds2))
+          (is (= 1 (count (:plugins reg))))
+          (is (= "site-deps-paths" (-> reg :plugins first :slug))))))
+
+    (with-temp-dir
+      (fn [dir]
+        (write-files!
+         dir
+         {"bb.edn"   "{:deps {bad/missing {:local/root \"vendor/does-not-exist\"}}}"
+          "site.edn" (pr-str {:plugins [{:ns 'bad.missing.ns}]})})
+        (let [[cfg _]  (diag/collecting (config/load-config (str dir)))
+              [_ ds]   (diag/collecting (plugins/load-plugins cfg))
+              messages (mapv :message (diag/errors ds))]
+          (is (some #(str/includes? % "failed to resolve `:deps`") messages)
+              (pr-str messages)))))))

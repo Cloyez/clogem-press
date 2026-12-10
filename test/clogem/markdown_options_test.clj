@@ -434,7 +434,30 @@
       (is (str/includes? html "<span class=\"clogem-math-inline\">a_1 + a_2</span>") html)
       (is (str/includes? html "\\(literal\\)") html)
       (is (str/includes? html "<code>\\(code\\)</code>") html)
-      (is (str/includes? html "<div class=\"clogem-math-block\">\nx_1 + y_1 = z_1\n</div>") html))))
+      (is (str/includes? html "<div class=\"clogem-math-block\">\nx_1 + y_1 = z_1\n</div>") html)))
+
+  (testing "inline $...$ math inside GFM Markdown table cells preserves table pipes and currency cells"
+    (let [cfg  {:markdown {:math {:provider :katex :inline true}}}
+          src  (str "| Method | Bandwidth / Norm | Complexity |\n"
+                    "| --- | --- | --- |\n"
+                    "| Rule | `bw.nrd0` ($0.9 \\min(\\hat{\\sigma}, \\mathrm{IQR}/1.34) n^{-1/5}$) | $O(n + M \\log M)$ |\n"
+                    "| Norms | $|x| + \\|y\\|$ | $P(A | B)$ and $2|4$ |\n"
+                    "|Plan|$100|$x + 1$|\n"
+                    "|Fee | $99 | plain |\n"
+                    "|Next|$y + 1$| ok |\n")
+          ast  (markdown/parse src {:cfg cfg})
+          html (str (h/html (markdown/->hiccup ast {:cfg cfg})))]
+      (is (true? (math/ast-has-math? ast)))
+      (is (str/includes? html "<td>Rule</td><td><code>bw.nrd0</code> (<span class=\"clogem-math-inline\">0.9 \\min(\\hat{\\sigma}, \\mathrm{IQR}/1.34) n^{-1/5}</span>)</td><td><span class=\"clogem-math-inline\">O(n + M \\log M)</span></td>")
+          html)
+      (is (str/includes? html "<td>Norms</td><td><span class=\"clogem-math-inline\">|x| + \\|y\\|</span></td><td><span class=\"clogem-math-inline\">P(A | B)</span> and <span class=\"clogem-math-inline\">2|4</span></td>")
+          "literal `|` and `\\|` inside `$...$` never split GFM table cells")
+      (is (str/includes? html "<td>Plan</td><td>$100</td><td><span class=\"clogem-math-inline\">x + 1</span></td>")
+          "currency cell before tight GFM pipe stays currency without corrupting adjacent math cell")
+      (is (str/includes? html "<td>Fee</td><td>$99</td><td>plain</td>")
+          "currency cell never eats across table row boundary into a subsequent math cell")
+      (is (str/includes? html "<td>Next</td><td><span class=\"clogem-math-inline\">y + 1</span></td><td>ok</td>")
+          html))))
 
 (deftest katex-tool-bundle-fetch-verify-and-cli
   (with-temp-dir
