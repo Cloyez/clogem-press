@@ -336,33 +336,27 @@
         avail-hint (str "Available themes: " (str/join ", " (map #(str ":" %) all-ids)) ".")
         errs       (volatile! errors)
         add-err!   (fn [msg & [hint]] (vswap! errs conj [msg hint]))
-        ;; 1. :theme :preset
+        ;; 1. Validate explicit :theme :preset (if supplied)
         raw-preset (get-in cfg [:theme :preset])
-        active-id  (cond
-                     (nil? raw-preset)
-                     "default"
-
-                     :else
-                     (let [s (coerce-id raw-preset)]
-                       (cond
-                         (and s (contains? all-by-id s))
-                         s
-
-                         :else
-                         (let [near (when (and s (not (str/blank? s))) (u/closest s all-ids))]
-                           (add-err! (str ":theme :preset is " (pr-str raw-preset)
-                                          ", which is not a known theme preset or custom theme.")
-                                     (str (when near (str "Did you mean :" near "? "))
-                                          avail-hint
-                                          " Falling back to :default so the rest of the report is readable, "
-                                          "but the build will not run."))
-                           "default"))))
-        ;; 2. :theme :presets
+        explicit-active
+        (when (some? raw-preset)
+          (let [s (coerce-id raw-preset)]
+            (if (and s (contains? all-by-id s))
+              s
+              (let [near (when (and s (not (str/blank? s))) (u/closest s all-ids))]
+                (add-err! (str ":theme :preset is " (pr-str raw-preset)
+                               ", which is not a known theme preset or custom theme.")
+                          (str (when near (str "Did you mean :" near "? "))
+                               avail-hint
+                               " Falling back to :default so the rest of the report is readable, "
+                               "but the build will not run."))
+                nil))))
+        ;; 2. Validate :theme :presets (ordered selectable list)
         raw-presets (get-in cfg [:theme :presets])
-        selectable-ids
+        parsed-presets
         (cond
           (nil? raw-presets)
-          [active-id]
+          nil
 
           (or (= :all raw-presets) (= "all" raw-presets))
           all-ids
@@ -371,14 +365,11 @@
           (if (empty? raw-presets)
             (do (add-err! ":theme :presets is [], but it must list at least one theme ID (or omit :presets)."
                           avail-hint)
-                [active-id])
+                nil)
             (let [picked (reduce (fn [acc x]
                                    (let [s (coerce-id x)]
-                                     (cond
-                                       (and s (contains? all-by-id s))
+                                     (if (and s (contains? all-by-id s))
                                        (conj acc s)
-
-                                       :else
                                        (let [near (when (and s (not (str/blank? s))) (u/closest s all-ids))]
                                          (add-err! (str ":theme :presets contains unknown theme " (pr-str x) ".")
                                                    (str (when near (str "Did you mean :" near "? "))
@@ -387,21 +378,26 @@
                                  []
                                  raw-presets)
                   dedup  (vec (distinct picked))]
-              (cond
-                (empty? dedup)
-                [active-id]
-
-                (and (>= (count dedup) 2) (not (some #{active-id} dedup)))
-                (into [active-id] dedup)
-
-                :else
-                dedup)))
+              (when (seq dedup) dedup)))
 
           :else
           (do (add-err! (str ":theme :presets is " (pr-str raw-presets)
                              ", but it must be :all or a vector of theme IDs, e.g. [:default :porcelain :washi].")
                         avail-hint)
-              [active-id]))]
+              nil))
+        ;; 3. Resolve active default preset & exact configured order
+        active-id      (or explicit-active (first parsed-presets) "default")
+        _              (when (and explicit-active
+                                  (vector? raw-presets)
+                                  (seq parsed-presets)
+                                  (not (some #{explicit-active} parsed-presets)))
+                         (add-err! (str ":theme :preset " (pr-str raw-preset)
+                                        " is not listed in :theme :presets " (pr-str raw-presets) ".")
+                                   (str "Include :" explicit-active
+                                        " in :theme :presets at the position where you want it shown, "
+                                        "or set :theme :preset to one of "
+                                        (pr-str (mapv keyword parsed-presets)) ".")))
+        selectable-ids (or parsed-presets [active-id])]
     {:active     active-id
      :selectable (mapv all-by-id selectable-ids)
      :custom     custom

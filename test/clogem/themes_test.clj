@@ -509,3 +509,59 @@ console.log(JSON.stringify([s1, s2, s3, s4, s5]));
             (is (= {:theme "default"} s5)))
           (finally
             (fs/delete-if-exists tmp-js)))))))
+
+;; ---------------------------------------------------------------------------
+;; 7. Single-theme hiding, exact configured order, and independent default :preset
+
+(deftest single-theme-hides-picker-and-multi-theme-preserves-exact-order-with-independent-default
+  (testing "1-item :presets [:gazette] (even without :preset) activates gazette and hides picker"
+    (doseq [tcfg [{:preset :gazette}
+                  {:presets [:gazette]}
+                  {:preset :gazette :presets [:gazette]}]]
+      (with-temp-site (assoc base-site-edn :theme tcfg) {}
+        (fn [dir out]
+          (let [[_ ds] (run-build! dir out)
+                html   (slurp (fs/file out "index.html"))]
+            (is (empty? ds) (pr-str [tcfg ds]))
+            (is (str/includes? html "data-theme=\"gazette\"") (pr-str tcfg))
+            (is (not (str/includes? html "clogem-theme-picker")) (pr-str tcfg))
+            (is (not (fs/exists? (fs/path out "clogem" "js" "themes.js"))) (pr-str tcfg)))))))
+
+  (testing "multi-theme :presets preserves exact user order (without injecting :default) and :preset picks any non-first item as default"
+    (let [edn (assoc base-site-edn
+                     :theme {:preset  :washi
+                             :presets [:monograph :nord-ink :washi :porcelain]
+                             :custom-themes [{:id     :nord-ink
+                                              :css    "themes/nord-ink.css"
+                                              :label  "Nord Ink"
+                                              :swatch "#5e81ac"}]})]
+      (with-temp-site edn
+        {"themes/nord-ink.css" "html[data-theme=\"nord-ink\"] { --accent: #5e81ac; }\n"}
+        (fn [dir out]
+          (let [[_ ds] (run-build! dir out)
+                html   (slurp (fs/file out "index.html"))
+                order  (mapv second (re-seq #"data-clogem-theme=\"([^\"]+)\"" html))]
+            (is (empty? ds) (pr-str ds))
+            (is (= ["monograph" "nord-ink" "washi" "porcelain"] order)
+                "bottom-left picker options strictly follow configured :presets order")
+            (is (str/includes? html "data-theme=\"washi\"")
+                "3rd item :washi (not 1st item :monograph) is displayed by default")
+            (is (str/includes? html "data-default-theme=\"washi\""))
+            (is (re-find #"<a aria-current=\"true\"[^>]*data-clogem-theme=\"washi\"" html)))))))
+
+  (testing "multi-theme :presets without explicit :preset defaults to first configured item without injecting :default"
+    (with-temp-site (assoc base-site-edn :theme {:presets [:gazette :porcelain]}) {}
+      (fn [dir out]
+        (let [[_ ds] (run-build! dir out)
+              html   (slurp (fs/file out "index.html"))
+              order  (mapv second (re-seq #"data-clogem-theme=\"([^\"]+)\"" html))]
+          (is (empty? ds) (pr-str ds))
+          (is (= ["gazette" "porcelain"] order))
+          (is (str/includes? html "data-theme=\"gazette\""))))))
+
+  (testing "explicit :preset not present in explicit :presets vector reports a clear config error"
+    (with-temp-site (assoc base-site-edn :theme {:preset :bento :presets [:monograph :gazette]}) {}
+      (fn [dir _out]
+        (let [errs (doctor-errors dir)]
+          (is (some #(re-find #":theme :preset :bento is not listed in :theme :presets" %) errs)
+              (pr-str errs)))))))

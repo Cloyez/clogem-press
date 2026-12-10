@@ -178,14 +178,16 @@
  ;; Smooth scrolling has no key: in-page jumps are always smooth, unless the
  ;; reader's system asks for reduced motion (vdoing's `smoothScroll` is
  ;; ignored, with a warning to remove it).
- :theme {:preset       :default       ; :default | :porcelain | :bento | :washi |
+ :theme {:preset       :default       ; default active theme displayed on first visit
+                                      ; (need NOT be the first item in :presets):
+                                      ; :default | :porcelain | :bento | :washi |
                                       ; :gazette | :atelier | :monograph | custom :id.
                                       ; All 7 built-in presets support all 4 colour
                                       ; modes (:auto, :light, :dark, :read)
-         :presets      nil            ; nil (picker off, default), :all, or a vector of
-                                      ; 2+ theme ids (e.g. [:default :porcelain :bento])
-                                      ; to render the bottom-left theme indicator & picker
-                                      ; with zero-storage `?theme=<id>` URL previewing
+         :presets      nil            ; nil or 1-item vector (e.g. [:gazette]) → picker hidden;
+                                      ; :all or 2+ theme ids (e.g. [:monograph :washi :porcelain])
+                                      ; → renders the bottom-left theme picker in the exact
+                                      ; configured order with zero-storage `?theme=<id>` previewing
          :custom-themes []            ; switchable user themes scoped to [data-theme="<id>"]:
                                       ; [{:id     :nord-ink
                                       ;   :css    "themes/nord-ink.css"
