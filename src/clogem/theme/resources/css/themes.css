@@ -1363,8 +1363,11 @@ html[data-theme="monograph"] blockquote:lang(zh) {
   list-style: none;
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
-  padding: 0.36rem 0.72rem 0.36rem 0.48rem;
+  justify-content: center;
+  gap: 0;
+  min-width: 2rem;
+  height: 2rem;
+  padding: 0 calc(0.52rem - 1px);
   background: var(--blurBg);
   color: var(--textColor);
   border: 1px solid var(--borderColor);
@@ -1377,18 +1380,23 @@ html[data-theme="monograph"] blockquote:lang(zh) {
   cursor: pointer;
   user-select: none;
   -webkit-user-select: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: padding 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.15s ease,
+              box-shadow 0.15s ease;
 }
 .clogem-theme-picker__trigger::-webkit-details-marker {
   display: none;
 }
-.clogem-theme-picker__trigger:hover {
+.clogem-theme-picker__trigger:hover,
+.clogem-theme-picker__trigger:focus-visible,
+.clogem-theme-picker__details[open] > .clogem-theme-picker__trigger {
+  padding: 0 0.72rem 0 0.48rem;
   border-color: var(--accent);
 }
 
 .clogem-theme-picker__dot {
-  width: 0.95rem;
-  height: 0.95rem;
+  width: 0.96rem;
+  height: 0.96rem;
   flex: none;
   border-radius: 50%;
   display: block;
@@ -1399,19 +1407,61 @@ html[data-theme="monograph"] blockquote:lang(zh) {
 }
 
 .clogem-theme-picker__current {
-  max-width: 9.5rem;
+  max-width: 0;
+  opacity: 0;
+  margin-inline-start: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  pointer-events: none;
+  transition: max-width 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.16s ease,
+              margin-inline-start 0.22s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .clogem-theme-picker__caret {
+  width: 0;
+  max-width: 0;
+  opacity: 0;
+  margin-inline-start: 0;
+  overflow: hidden;
   font-size: 0.78em;
   color: var(--textColorSubtle);
-  transition: transform 0.16s ease;
+  pointer-events: none;
+  transition: width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              max-width 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.15s ease,
+              margin-inline-start 0.2s cubic-bezier(0.22, 1, 0.36, 1),
+              transform 0.16s ease;
 }
+
+:is(.clogem-theme-picker__trigger:hover,
+    .clogem-theme-picker__trigger:focus-visible,
+    .clogem-theme-picker__details[open] > .clogem-theme-picker__trigger) .clogem-theme-picker__current {
+  max-width: 9.5rem;
+  opacity: 1;
+  margin-inline-start: 0.45rem;
+}
+
+:is(.clogem-theme-picker__trigger:hover,
+    .clogem-theme-picker__trigger:focus-visible,
+    .clogem-theme-picker__details[open] > .clogem-theme-picker__trigger) .clogem-theme-picker__caret {
+  width: 1em;
+  max-width: 1em;
+  opacity: 1;
+  margin-inline-start: 0.38rem;
+}
+
 .clogem-theme-picker__details[open] > .clogem-theme-picker__trigger .clogem-theme-picker__caret {
   transform: rotate(180deg);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .clogem-theme-picker__trigger,
+  .clogem-theme-picker__current,
+  .clogem-theme-picker__caret {
+    transition: none;
+  }
 }
 
 .clogem-theme-picker__menu {
@@ -1483,7 +1533,9 @@ html[data-theme="monograph"] blockquote:lang(zh) {
     inset-block-end: 1rem;
     inset-inline-start: 0.85rem;
   }
-  .clogem-theme-picker__current {
+  :is(.clogem-theme-picker__trigger:hover,
+      .clogem-theme-picker__trigger:focus-visible,
+      .clogem-theme-picker__details[open] > .clogem-theme-picker__trigger) .clogem-theme-picker__current {
     max-width: 7rem;
   }
 }

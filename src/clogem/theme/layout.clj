@@ -1226,8 +1226,7 @@
               {:data-default-theme active-id
                :data-label btn-tmpl})
        [:details.clogem-theme-picker__details
-        [:summary.clogem-theme-picker__trigger {:aria-label btn-aria
-                                                :title btn-aria}
+        [:summary.clogem-theme-picker__trigger {:aria-label btn-aria}
          (theme-swatch-svg active)
          [:span.clogem-theme-picker__current act-lbl]
          (icons/icon ctx :chevron-down {:class "clogem-theme-picker__caret"})]

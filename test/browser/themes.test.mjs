@@ -391,6 +391,54 @@ test('bottom-left theme picker, 7 built-ins + custom nord-ink, URL propagation, 
   );
   t.check(initPicker.lsLen === 0 && initPicker.ssLen === 0, 'initial storage has 0 entries');
 
+  // Resting state: compact circular emblem without visible text; expands with label on hover and collapses on mouse leave
+  await page.mouse.move(600, 100);
+  const readTriggerGeom = () =>
+    page.evaluate(() => {
+      const trig = document.querySelector('.clogem-theme-picker__trigger');
+      const dot = trig.querySelector('.clogem-theme-picker__dot');
+      const cur = trig.querySelector('.clogem-theme-picker__current');
+      const caret = trig.querySelector('.clogem-theme-picker__caret');
+      const tr = trig.getBoundingClientRect();
+      const dr = dot.getBoundingClientRect();
+      const cr = cur.getBoundingClientRect();
+      return {
+        trigW: tr.width,
+        trigH: tr.height,
+        dotCenterOffset: Math.abs((dr.left + dr.right) / 2 - (tr.left + tr.right) / 2),
+        curW: cr.width,
+        curOpacity: getComputedStyle(cur).opacity,
+        caretW: caret.getBoundingClientRect().width,
+      };
+    });
+  const restGeom = await readTriggerGeom();
+  t.check(
+    Math.abs(restGeom.trigW - restGeom.trigH) <= 1.5 &&
+      restGeom.dotCenterOffset <= 1.2 &&
+      restGeom.curW <= 1 &&
+      restGeom.curOpacity === '0' &&
+      restGeom.caretW <= 1,
+    `picker trigger rests as centered text-free circle (${JSON.stringify(restGeom)})`
+  );
+
+  await page.locator('.clogem-theme-picker__trigger').hover();
+  const hoverGeom = await readTriggerGeom();
+  t.check(
+    hoverGeom.trigW >= restGeom.trigW + 35 &&
+      Math.abs(hoverGeom.trigH - restGeom.trigH) <= 1 &&
+      hoverGeom.curW >= 28 &&
+      hoverGeom.curOpacity === '1' &&
+      hoverGeom.caretW >= 6,
+    `hovering picker trigger expands pill with active theme text (${JSON.stringify(hoverGeom)})`
+  );
+
+  await page.mouse.move(600, 100);
+  const leaveGeom = await readTriggerGeom();
+  t.check(
+    Math.abs(leaveGeom.trigW - leaveGeom.trigH) <= 1.5 && leaveGeom.curW <= 1 && leaveGeom.curOpacity === '0',
+    `moving pointer off trigger restores text-free circular emblem (${JSON.stringify(leaveGeom)})`
+  );
+
   // Open picker and dismiss with Escape -> closes details and returns focus to trigger
   await page.locator('.clogem-theme-picker__trigger').click();
   t.check(

@@ -178,7 +178,7 @@
     if (trigger) {
       var aria = labelTemplate.replace("{{theme}}", lbl);
       trigger.setAttribute("aria-label", aria);
-      trigger.setAttribute("title", aria);
+      if (trigger.removeAttribute) trigger.removeAttribute("title");
     }
 
     if (updateHistory && window.history && window.history.replaceState && window.location) {
@@ -213,10 +213,9 @@
       return;
     }
     e.preventDefault();
-    var focusInside = Boolean((e.detail === 0) ||
-                              (menu && document.activeElement && menu.contains && menu.contains(document.activeElement)));
+    var keyboardClick = Boolean(e.detail === 0);
     applyTheme(optEl.getAttribute("data-clogem-theme"), true);
-    closeMenu(focusInside);
+    closeMenu(keyboardClick);
   });
 
   document.addEventListener("click", function (e) {
