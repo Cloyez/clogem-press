@@ -45,75 +45,94 @@ JSON, and Atom/sitemap XML all run directly on Babashka built-ins.
 
 ## Quick Start
 
-### 1. Prerequisites
+You do **not** need Java/JDK, the Clojure CLI, Node.js, or any knowledge of `clogem-press`
+internals to start a site — only the single [`bb` (Babashka)](https://babashka.org/) binary and the
+ready-to-use **`clogem-starter`** template.
 
-- [Babashka](https://babashka.org/) (`bb` **1.13.219+**)
-- [Git](https://git-scm.com/) (optional; used for `:last-updated` commit dates and CI workflows)
+### 1. Install Babashka & Unpack `clogem-starter`
 
-```bash
-# Install Babashka (macOS / Linux; on Windows: `scoop install babashka` or `winget install babashka`)
-bash < <(curl -s https://raw.githubusercontent.com/babashka/babashka/master/install)
-git clone https://github.com/EchoJustus/clogem-press.git
-```
+1. **Install [Babashka](https://babashka.org/) (`bb` 1.13.219+)** (one command, no JDK/Node.js needed; [Git](https://git-scm.com/) is optional for commit dates & GitHub publishing):
 
-### 2. Run in 5 Minutes
+   ```bash
+   # macOS / Linux (Homebrew or official installer)
+   brew install borkdude/brew/babashka
+   # or: bash < <(curl -s https://raw.githubusercontent.com/babashka/babashka/master/install)
 
-`clogem-press` runs **from your content directory** against a local or CI checkout of the
-generator (`:paths` resolve against `clogem-press/bb.edn` while the working directory stays
-your site):
+   # Windows (winget or Scoop)
+   winget install babashka
+   # or: scoop install babashka
+   ```
 
-```bash
-# Preview the bundled multilingual demo site
-cd clogem-press/examples/demo-site
-bb --config ../../bb.edn doctor                     # lint config, links, and front matter
-bb --config ../../bb.edn dev                        # live-reload server at http://localhost:1888/
+2. **Download [`clogem-starter.zip`](https://github.com/Cloyez/clogem-press/releases/latest/download/clogem-starter.zip)** from the [latest GitHub Release](https://github.com/Cloyez/clogem-press/releases/latest) and unzip its contents into your new site folder (for example, `my-blog/`):
 
-# Build static HTML or publish cleanly to a target directory
-bb --config ../../bb.edn build                      # outputs to dist/
-bb --config ../../bb.edn release --to ../published  # atomic clean release (no build markers)
-```
+   ```bash
+   curl -fsSLO https://github.com/Cloyez/clogem-press/releases/latest/download/clogem-starter.zip
+   unzip clogem-starter.zip && mv clogem-starter my-blog
+   ```
 
-Minimal starter configuration (`site.edn` + optional `langs.edn`) for a new site:
+   **What ships inside `clogem-starter`:**
+   - Ready-to-edit **Quick Usage** & **Features** guides (English) so you can learn by editing live examples.
+   - A multilingual **Welcome** article (`en` / `zh-Hant` / `zh-Hans`) demonstrating shared permalink identity and decoupled UI/article language switching.
+   - An **Advanced Scientific Showcase** (*1D KDE Benchmark across R, Python & Clojure* in `en` / `zh-Hant` / `zh-Hans`) with self-hosted **KaTeX** math, **TikZ** figures, tabbed code fences, and click-to-zoom lightboxes.
 
-```clojure
-;; langs.edn — choose active languages and exact dropdown / fallback order
-[:en :zh-Hant :zh-Hans]
+### 2. Initialize & Preview Locally (`bb init` → `bb dev`)
 
-;; site.edn
-{:site      {:title {:en "My Notes" :zh-Hant "我的筆記" :zh-Hans "我的笔记"}
-             :url   "https://example.github.io"
-             :base  "/"}
- :search    {:provider :pagefind :cross-language true}
- :highlight {:provider :chroma}}
-```
-
-### 3. Binary Cache & Environment Variables
-
-The first build using search, code blocks, math, or native file watching downloads and
-SHA-256-verifies `pagefind`, `chroma`, `katex`, or `fswatcher` into `~/.cache/clogem-press/tools/`
-(`$XDG_CACHE_HOME`). Pre-warm the cache with `bb fetch-tool` (`--tool pagefind|chroma|fswatcher|katex`),
-or set `CLOGEM_PAGEFIND`, `CLOGEM_CHROMA`, `CLOGEM_KATEX`, `CLOGEM_FSWATCHER`, and
-`CLOGEM_TOOLS_DIR` for air-gapped CI. Use `CLOGEM_JOBS=1` for single-threaded builds or
-`CLOGEM_RELEASE_DIR` as the default `bb release` target.
-
-### 4. Running with Traditional JVM Clojure (Optional)
-
-Babashka (`bb` + `bb.edn`) is the recommended default: all runtime libraries are compiled into `bb`
-with instant startup and zero external dependencies (`:deps {}`). If you prefer running on
-traditional JVM Clojure (`clj` 1.11+ / JDK 11+), copy or rename [`deps.edn.example`](deps.edn.example)
-to `deps.edn` (and optionally rename `bb.edn` to `bb.edn.disabled` so you only maintain a single
-active `.edn` configuration file):
+Enter your site folder and run `bb init`:
 
 ```bash
-cp deps.edn.example deps.edn          # optional: mv bb.edn bb.edn.disabled
-clj -M:doctor  --site-dir examples/demo-site
-clj -M:build   --site-dir examples/demo-site
-clj -M:dev     --site-dir examples/demo-site
-clj -M:release --site-dir examples/demo-site --to ../published
+cd my-blog
+bb init
 ```
 
-*(JVM notes: cold startup takes ~1–2 s vs. milliseconds on Babashka; `clj -M:dev` automatically
-uses the built-in `babashka.fs` polling watcher instead of the Babashka-native `fswatcher` pod.)*
+- **Automatic engine setup:** Downloads and caches the release-pinned `clogem-press` engine automatically (into `~/.cache/clogem-press/engine/` by default, or into any custom folder via `bb init --engine-dir <path>`).
+- **Site & Git setup:** Configures your site title and URL in `site.edn`, initializes a local `git` repository (`main`), and optionally binds your remote GitHub repository (`--remote <git-url>`; pass `--yes` for non-interactive setup or `bb init --help` for all options).
+
+Once initialized, run every authoring command directly inside `my-blog/` — **zero `--config` flags required**:
+
+```bash
+bb dev                                  # live-reload preview at http://127.0.0.1:1888/
+bb new --dir 01.Guide "My First Note"   # scaffold a numbered knowledge-base article
+bb new --post "Hello World"             # scaffold a dated blog post in content/_posts/
+bb doctor                               # check config, links, and front matter
+```
+
+### 3. Publish Locally (`bb release`) or Online via GitHub Actions
+
+#### Option A — Publish Locally to Any Directory (`bb release`)
+
+Export a clean, production-ready static build to any folder on your machine:
+
+```bash
+bb release --to ../my-published-site
+```
+
+`bb release` builds in an isolated staging area, verifies safety guards (never wiping `.git` or source folders), strips internal build markers, and atomically writes pure static HTML/CSS/JS — ready to serve via Nginx / Caddy / VPS web roots, sync into OneDrive / Dropbox folders, or drag-and-drop onto static hosts (Cloudflare Pages, Netlify, Surge).
+
+#### Option B — Publish Online with GitHub Actions (Zero Local Build Required)
+
+1. Create an **empty repository** on GitHub (use `<username>.github.io` for a root user site, or any repo name such as `my-notes` for a project site at `https://<username>.github.io/my-notes/`).
+2. In your GitHub repository, open **Settings → Pages → Build and deployment** and set **Source** to **GitHub Actions**.
+3. Commit and push your folder (if you did not pass `--remote` during `bb init`, add `git remote add origin https://github.com/<username>/<repo>.git` first):
+
+   ```bash
+   git add . && git commit -m "Initial site" && git push -u origin main
+   ```
+
+That's it! On every push to `main`, the bundled `.github/workflows/publish.yml` automatically normalizes missing front matter and permalinks, builds Pagefind search, Chroma syntax highlighting, KaTeX math, and diagrams, and deploys your site to GitHub Pages.
+
+### 4. Advanced: Generator Checkout, Tool Cache & Optional JVM Clojure (`clj`)
+
+- **Running directly against a `clogem-press` checkout:** Power users and contributors can clone `https://github.com/Cloyez/clogem-press.git` and point `CLOGEM_ENGINE_DIR=/path/to/clogem-press` from a `clogem-starter` site, or invoke the engine's `bb.edn` directly from any content directory:
+
+  ```bash
+  git clone https://github.com/Cloyez/clogem-press.git
+  cd clogem-press/examples/demo-site
+  bb --config ../../bb.edn dev                        # live-reload demo at http://127.0.0.1:1888/
+  bb --config ../../bb.edn release --to ../published  # clean local static export
+  ```
+
+- **Tool binary cache & air-gapped CI overrides:** On first use, `pagefind`, `chroma`, `katex`, and `fswatcher` are downloaded and SHA-256-verified into `~/.cache/clogem-press/tools/` (`$XDG_CACHE_HOME`). Pre-warm them with `bb fetch-tool` (`--tool pagefind|chroma|katex|fswatcher`), or override paths via `CLOGEM_PAGEFIND`, `CLOGEM_CHROMA`, `CLOGEM_KATEX`, `CLOGEM_FSWATCHER`, `CLOGEM_TOOLS_DIR`, and `CLOGEM_ENGINE_DIR`. Set `CLOGEM_RELEASE_DIR` as a default `bb release` target or `CLOGEM_JOBS=1` for single-threaded builds.
+- **Optional traditional JVM Clojure (`clj` 1.11+ / JDK 11+):** Babashka (`bb`) is the recommended instant-startup default (`:deps {}`). To run on JVM Clojure instead, copy [`deps.edn.example`](deps.edn.example) to `deps.edn` inside a generator checkout and invoke `clj -M:doctor`, `clj -M:build`, `clj -M:dev` (uses polling file watch), or `clj -M:release` with `--site-dir <dir>`.
 
 ---
 
@@ -249,7 +268,7 @@ external CDNs), and injected **only on pages that actually use them**:
 
 ## CLI Reference
 
-Run `bb <task> --help` (or `bb --config /path/to/clogem-press/bb.edn <task> --help`) for all flags.
+Inside a `clogem-starter` site, run `bb init --help` for first-time setup flags and `bb <task> --help` for any command below (or `bb --config /path/to/clogem-press/bb.edn <task> --help` when running directly against a generator checkout).
 
 | Command | Description |
 | --- | --- |
@@ -293,6 +312,9 @@ Run `bb <task> --help` (or `bb --config /path/to/clogem-press/bb.edn <task> --he
   `0.3.0`, `0.2.0`, `0.1.1`, `0.1.0`).
 - **[`doc/`](doc/)** — Dogfooded bilingual (`en` + `zh-Hans`) user documentation site built by
   `clogem-press` under `:base "/clogem-press/"`.
+- **[`starter/`](starter/)** — Standalone beginner-ready site starter template packaged into
+  `clogem-starter.zip` on every GitHub Release (`bb init`, bundled guides, multilingual `Welcome`,
+  scientific showcase, and zero-setup `.github/workflows/publish.yml`).
 - **[`examples/demo-site/`](examples/demo-site/)** — Multilingual reference site built and verified
   on every CI push.
 - **[`support/README.md`](support/README.md)** — Operational manual for the five-language Clogem

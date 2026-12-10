@@ -1,0 +1,45 @@
+;; Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
+;;
+;; Self-bootstrapping clogem-press starter configuration.
+;; Run `bb init` for a guided setup wizard, or `bb dev` directly to auto-cache
+;; the clogem-press engine and launch the live-reloading preview server.
+{:paths ["scripts"]
+
+ :deps {io.github.cloyez/clogem-press-plugins
+        {:git/url "https://github.com/Cloyez/clogem-press-plugins.git"
+         :git/tag "tikzjax-cjk-v2.0.0"
+         :git/sha "b16ad4fbacd6e799d7c58da9ac2ceb21abc8c0e2"}}
+
+ :min-bb-version "1.13.219"
+
+ :tasks
+ {:requires ([bootstrap])
+
+  init       {:doc  "Guided setup wizard (engine cache, site.edn title/URL, and Git remote)."
+              :task (apply bootstrap/init! *command-line-args*)}
+  dev        {:doc  "Build, serve, and live-reload on change."
+              :task (apply bootstrap/run-engine-task! "dev" *command-line-args*)}
+  build      {:doc  "Render the production site to dist/."
+              :task (apply bootstrap/run-engine-task! "build" *command-line-args*)}
+  release    {:doc  "Build and publish the site cleanly to a local target directory."
+              :task (apply bootstrap/run-engine-task! "release" *command-line-args*)}
+  serve      {:doc  "Serve an already-built output directory."
+              :task (apply bootstrap/run-engine-task! "serve" *command-line-args*)}
+  new        {:doc  "Scaffold a new article, blog post, or language variant."
+              :task (apply bootstrap/run-engine-task! "new" *command-line-args*)}
+  doctor     {:doc  "Report configuration and content issues without building."
+              :task (apply bootstrap/run-engine-task! "doctor" *command-line-args*)}
+  clean      {:doc  "Remove the output directory."
+              :task (apply bootstrap/run-engine-task! "clean" *command-line-args*)}
+  fm-fix     {:doc  "Write missing front matter (permalinks, dates, categories) into source files."
+              :task (apply bootstrap/run-engine-task! "fm-fix" *command-line-args*)}
+  edit-fm    {:doc  "Surgically edit front matter across Markdown files."
+              :task (apply bootstrap/run-engine-task! "edit-fm" *command-line-args*)}
+  migrate    {:doc  "Import an existing VuePress / vdoing site."
+              :task (apply bootstrap/run-engine-task! "migrate" *command-line-args*)}
+  theme      {:doc  "List, inspect, or eject theme assets and templates."
+              :task (apply bootstrap/run-engine-task! "theme" *command-line-args*)}
+  indexnow   {:doc  "Submit built sitemap URLs to IndexNow."
+              :task (apply bootstrap/run-engine-task! "indexnow" *command-line-args*)}
+  fetch-tool {:doc  "Fetch, verify, and cache Pagefind, Chroma, KaTeX, or fswatcher."
+              :task (apply bootstrap/run-engine-task! "fetch-tool" *command-line-args*)}}}

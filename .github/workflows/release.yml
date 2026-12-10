@@ -2,11 +2,12 @@
 #
 # Release engineering workflow (DESIGN.md §8 Phase 5, D-14):
 #   1. Verifies the vX.Y.Z tag matches src/clogem/version.edn (`X.Y.Z`).
-#   2. Runs the full test suite and read-only builds of `examples/demo-site`
-#      and `doc/`.
-#   3. Extracts the X.Y.Z section from CHANGELOG.md and creates the GitHub
-#      Release idempotently.
-#   4. Updates the moving major tag `v<MAJOR>` to the released commit.
+#   2. Runs the full test suite and read-only builds of `examples/demo-site`,
+#      `doc/`, and `starter/`.
+#   3. Packages pinned `clogem-starter` release archives + `SHA256SUMS.txt`.
+#   4. Extracts the X.Y.Z section from CHANGELOG.md and creates/refreshes the
+#      GitHub Release idempotently with starter assets attached.
+#   5. Updates the moving major tag `v<MAJOR>` to the released commit.
 name: Release
 
 on:
@@ -36,7 +37,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+          ref: ${{ github.ref }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -68,25 +69,50 @@ jobs:
 
           MAJOR="${BASH_REMATCH[1]}"
           VERSION="${BASH_REMATCH[1]}.${BASH_REMATCH[2]}.${BASH_REMATCH[3]}"
-          EDN_VERSION=$(bb -e '(require (quote clojure.edn)) (print (or (:version (clojure.edn/read-string (slurp "src/clogem/version.edn"))) ""))')
+          NEW_TAG="false"
+          NEEDS_VERSION_COMMIT="false"
 
-          if [ "$VERSION" != "$EDN_VERSION" ]; then
-            echo "::error::Release tag '$TAG' ($VERSION) does not match src/clogem/version.edn ('$EDN_VERSION')."
-            exit 1
-          fi
-
-          if [ "$EVENT_NAME" = "push" ]; then
-            TARGET_SHA="$GITHUB_SHA"
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+              git checkout --detach "refs/tags/$TAG"
+              EDN_VERSION=$(bb -e '(require (quote clojure.edn)) (print (or (:version (clojure.edn/read-string (slurp "src/clogem/version.edn"))) ""))')
+              if [ "$VERSION" != "$EDN_VERSION" ]; then
+                echo "::error::Existing tag '$TAG' ($VERSION) does not match src/clogem/version.edn ('$EDN_VERSION')."
+                exit 1
+              fi
+              TARGET_SHA=$(git rev-parse 'HEAD^{commit}')
+            else
+              NEW_TAG="true"
+              EDN_VERSION=$(bb -e '(require (quote clojure.edn)) (print (or (:version (clojure.edn/read-string (slurp "src/clogem/version.edn"))) ""))')
+              if [ "$VERSION" != "$EDN_VERSION" ]; then
+                VERSION="$VERSION" bb -e '
+                  (require (quote [clojure.string :as str]))
+                  (let [v (System/getenv "VERSION")
+                        s (slurp "src/clogem/version.edn")
+                        u (str/replace s #"\{:version\s+\"[^\"]+\"\}" (str "{:version \"" v "\"}"))]
+                    (spit "src/clogem/version.edn" u))'
+                NEEDS_VERSION_COMMIT="true"
+                EDN_VERSION="$VERSION"
+              fi
+              TARGET_SHA=$(git rev-parse 'HEAD^{commit}')
+            fi
           else
-            TARGET_SHA=$(git rev-parse 'HEAD^{commit}')
+            EDN_VERSION=$(bb -e '(require (quote clojure.edn)) (print (or (:version (clojure.edn/read-string (slurp "src/clogem/version.edn"))) ""))')
+            if [ "$VERSION" != "$EDN_VERSION" ]; then
+              echo "::error::Release tag '$TAG' ($VERSION) does not match src/clogem/version.edn ('$EDN_VERSION')."
+              exit 1
+            fi
+            TARGET_SHA="$GITHUB_SHA"
           fi
 
-          echo "Verified tag $TAG matches src/clogem/version.edn ($EDN_VERSION) at $TARGET_SHA (major v$MAJOR)"
+          echo "Prepared release $TAG (version.edn=$EDN_VERSION, new_tag=$NEW_TAG) at $TARGET_SHA (major v$MAJOR)"
           {
             echo "tag=$TAG"
             echo "version=$VERSION"
             echo "major=$MAJOR"
             echo "target_sha=$TARGET_SHA"
+            echo "new_tag=$NEW_TAG"
+            echo "needs_version_commit=$NEEDS_VERSION_COMMIT"
           } >> "$GITHUB_OUTPUT"
 
       - name: Tool pins
@@ -98,10 +124,13 @@ jobs:
                        cv (get-in clogem.config/defaults [:tools :chroma :version])
                        cp (clogem.tools/platform clogem.tools/chroma)
                        fv (get-in clogem.config/defaults [:tools :fswatcher :version])
-                       fp (clogem.tools/platform clogem.tools/fswatcher)]
+                       fp (clogem.tools/platform clogem.tools/fswatcher)
+                       kv (get-in clogem.config/defaults [:tools :katex :version])
+                       kp (clogem.tools/platform clogem.tools/katex)]
                    (println (str \"key=tools-v2-pagefind-\" v \"-\" p \"-\" (get-in clogem.search/known-sha256 [v p])
                                  \"-chroma-\" cv \"-\" cp \"-\" (get-in clogem.tools/chroma [:known-sha256 cv cp])
-                                 \"-fswatcher-\" fv \"-\" fp \"-\" (get-in clogem.tools/fswatcher [:known-sha256 fv fp]))))" \
+                                 \"-fswatcher-\" fv \"-\" fp \"-\" (get-in clogem.tools/fswatcher [:known-sha256 fv fp])
+                                 \"-katex-\" kv \"-\" (get-in clogem.tools/katex [:known-sha256 kv kp]))))" \
             >> "$GITHUB_OUTPUT"
           cat "$GITHUB_OUTPUT"
 
@@ -134,6 +163,14 @@ jobs:
           test -x "$bin"
           echo "CLOGEM_FSWATCHER=$bin" >> "$GITHUB_ENV"
 
+      - name: Fetch KaTeX and export CLOGEM_KATEX
+        run: |
+          set -euo pipefail
+          bin=$(bb fetch-tool --site-dir examples/demo-site --tool katex | tail -n 1)
+          test -d "$bin"
+          test -f "$bin/katex.min.js"
+          echo "CLOGEM_KATEX=$bin" >> "$GITHUB_ENV"
+
       # Required on Ubuntu 24.04 so dev_round3_test's real-pod inotify-cap
       # test can enter an unprivileged user namespace (matches ci.yml).
       - name: Allow unprivileged user namespaces
@@ -148,6 +185,57 @@ jobs:
       - name: Build documentation site (read-only)
         run: bb build --site-dir doc --no-write
 
+      - name: Validate and build starter template (read-only)
+        run: |
+          set -euo pipefail
+          bb doctor --site-dir starter
+          bb build --site-dir starter --no-write --out /tmp/clogem-starter-dist
+          rm -rf /tmp/clogem-starter-dist
+
+      - name: Finalize release commit and tag (workflow_dispatch)
+        id: finalize_tag
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          NEW_TAG: ${{ steps.version.outputs.new_tag }}
+          NEEDS_VERSION_COMMIT: ${{ steps.version.outputs.needs_version_commit }}
+          INITIAL_SHA: ${{ steps.version.outputs.target_sha }}
+          DISPATCH_BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          TARGET_SHA="$INITIAL_SHA"
+          if [ "$NEW_TAG" = "true" ]; then
+            AUTH=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w 0)
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            if [ "$NEEDS_VERSION_COMMIT" = "true" ]; then
+              git add src/clogem/version.edn
+              git commit -m "chore(release): ${TAG} [skip ci]"
+              TARGET_SHA=$(git rev-parse 'HEAD^{commit}')
+              git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic ${AUTH}" \
+                push origin "HEAD:refs/heads/${DISPATCH_BRANCH}"
+            fi
+            git tag -a "$TAG" -m "Release ${TAG}" "$TARGET_SHA"
+            git -c "http.${GITHUB_SERVER_URL}/.extraheader=AUTHORIZATION: basic ${AUTH}" \
+              push origin "refs/tags/${TAG}"
+            echo "Created and pushed new release tag ${TAG} → ${TARGET_SHA}"
+          fi
+          echo "target_sha=${TARGET_SHA}" >> "$GITHUB_OUTPUT"
+
+      - name: Package clogem-starter release archives
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+          TARGET_SHA: ${{ steps.finalize_tag.outputs.target_sha }}
+        run: |
+          set -euo pipefail
+          bb scripts/package_starter.clj \
+            --starter-dir starter \
+            --out-dir release-assets \
+            --tag "$TAG" \
+            --sha "$TARGET_SHA"
+          ls -lh release-assets
+          cat release-assets/SHA256SUMS.txt
+
       - name: Extract release notes from CHANGELOG.md
         env:
           TAG: ${{ steps.version.outputs.tag }}
@@ -160,14 +248,18 @@ jobs:
                   tag   (System/getenv "TAG")
                   lines (when (.exists (java.io.File. "CHANGELOG.md"))
                           (str/split-lines (slurp "CHANGELOG.md")))
-                  hdr   (re-pattern (str "^## \\[?v?" (java.util.regex.Pattern/quote ver) "\\]?(?:\\s|$|—|-|:)"))
-                  after (drop-while #(not (re-find hdr %)) lines)
-                  body  (when (seq after)
-                          (cons (first after)
-                                (take-while #(not (re-find #"^## " %)) (rest after))))
-                  text  (some-> body (->> (str/join "\n")) str/trim not-empty)
-                  notes (or text
-                            (str "## " tag "\n\nRelease " tag " of clogem-press.\n\nSee [CHANGELOG.md](CHANGELOG.md) for full details."))]
+                  section-of (fn [hdr]
+                               (let [after (drop-while #(not (re-find hdr %)) lines)]
+                                 (when (seq after)
+                                   (cons (first after)
+                                         (take-while #(not (re-find #"^## " %)) (rest after))))))
+                  ver-hdr (re-pattern (str "^## \\[?v?" (java.util.regex.Pattern/quote ver) "\\]?(?:\\s|$|—|-|:)"))
+                  unrel   (when-let [s (section-of #"^## \[?Unreleased\]?")]
+                            (cons (str "## [" ver "]") (rest s)))
+                  body    (or (section-of ver-hdr) unrel)
+                  text    (some-> body (->> (str/join "\n")) str/trim not-empty)
+                  notes   (or text
+                              (str "## " tag "\n\nRelease " tag " of clogem-press.\n\nSee [CHANGELOG.md](CHANGELOG.md) for full details."))]
               (spit "release-notes.md" (str notes "\n"))
               (println (str "Wrote release-notes.md (" (count notes) " chars)")))'
 
@@ -178,16 +270,25 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "::notice::GitHub Release $TAG already exists; skipping creation."
+            echo "::notice::GitHub Release $TAG already exists; refreshing starter release assets."
+            gh release upload "$TAG" --clobber \
+              release-assets/clogem-starter.zip \
+              "release-assets/clogem-starter-${TAG}.zip" \
+              "release-assets/clogem-starter-${TAG}.tar.gz" \
+              release-assets/SHA256SUMS.txt
           else
-            gh release create "$TAG" --title "$TAG" --notes-file release-notes.md
+            gh release create "$TAG" --title "$TAG" --notes-file release-notes.md \
+              release-assets/clogem-starter.zip \
+              "release-assets/clogem-starter-${TAG}.zip" \
+              "release-assets/clogem-starter-${TAG}.tar.gz" \
+              release-assets/SHA256SUMS.txt
           fi
 
       - name: Update moving major tag
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           MAJOR: ${{ steps.version.outputs.major }}
-          TARGET_SHA: ${{ steps.version.outputs.target_sha }}
+          TARGET_SHA: ${{ steps.finalize_tag.outputs.target_sha }}
         run: |
           set -euo pipefail
           git tag -f "v${MAJOR}" "$TARGET_SHA"

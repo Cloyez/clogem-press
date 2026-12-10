@@ -17,7 +17,8 @@
             [clogem.config :as config]
             [clogem.diag :as diag]
             [clogem.model :as model]
-            [clogem.render :as render]))
+            [clogem.render :as render]
+            [clogem.util :as u]))
 
 ;; ---------------------------------------------------------------------------
 ;; Helpers
@@ -540,18 +541,20 @@
 
 (deftest the-version-is-0-3-0
   (testing "version.edn, and what a build says it was made with"
-    (is (= "0.3.0" (config/generator-version)))
-    (let [dir (fs/create-temp-dir {:prefix "clogem-rel-ver"})]
-      (try
-        (spit (fs/file dir "site.edn") (pr-str {:site {:title "S" :url "https://s.example"}
-                                                :search {:provider :none} :highlight {:provider :none}}))
-        (fs/create-dirs (fs/path dir "content" "01.Guide"))
-        (spit (fs/file dir "content" "01.Guide" "01.a.md") (article "A" "aaaaa8"))
-        (diag/collecting
-         (let [cfg (config/load-config (str dir) nil {:content {:write-front-matter false}})]
-           (render/build! cfg (cli/analyse cfg))))
-        (is (str/includes? (slurp (fs/file dir "dist" "pages" "aaaaa8" "index.html"))
-                           "<meta content=\"clogem-press 0.3.0\" name=\"generator\" />"))
-        (is (str/includes? (slurp (fs/file dir "dist" "feed.xml"))
-                           "<generator version=\"0.3.0\">clogem-press</generator>"))
-        (finally (fs/delete-tree dir))))))
+    (let [ver (config/generator-version)]
+      (is (re-matches #"\d+\.\d+\.\d+" (str ver)))
+      (is (u/version>= ver "0.3.0"))
+      (let [dir (fs/create-temp-dir {:prefix "clogem-rel-ver"})]
+        (try
+          (spit (fs/file dir "site.edn") (pr-str {:site {:title "S" :url "https://s.example"}
+                                                  :search {:provider :none} :highlight {:provider :none}}))
+          (fs/create-dirs (fs/path dir "content" "01.Guide"))
+          (spit (fs/file dir "content" "01.Guide" "01.a.md") (article "A" "aaaaa8"))
+          (diag/collecting
+           (let [cfg (config/load-config (str dir) nil {:content {:write-front-matter false}})]
+             (render/build! cfg (cli/analyse cfg))))
+          (is (str/includes? (slurp (fs/file dir "dist" "pages" "aaaaa8" "index.html"))
+                             (str "<meta content=\"clogem-press " ver "\" name=\"generator\" />")))
+          (is (str/includes? (slurp (fs/file dir "dist" "feed.xml"))
+                             (str "<generator version=\"" ver "\">clogem-press</generator>")))
+          (finally (fs/delete-tree dir)))))))

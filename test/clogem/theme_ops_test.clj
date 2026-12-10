@@ -454,10 +454,27 @@
                       (all-uses pages-wf))
               "every action in pages.yml must be pinned to a 40-char commit SHA"))
 
-        (testing "release.yml triggers, permissions, and SHA-pinned actions"
+        (testing "release.yml triggers, permissions, SHA-pinned actions, and starter asset packaging"
           (is (= ["v[0-9]+.[0-9]+.[0-9]+"] (get-in (wf-on release-wf) [:push :tags])))
           (is (contains? (get-in (wf-on release-wf) [:workflow_dispatch :inputs]) :tag))
           (is (= {:contents "write"} (:permissions release-wf)))
           (is (every? #(re-matches #"[A-Za-z0-9_-]+/[A-Za-z0-9_-]+@[0-9a-f]{40}" %)
                       (all-uses release-wf))
-              "every action in release.yml must be pinned to a 40-char commit SHA"))))))
+              "every action in release.yml must be pinned to a 40-char commit SHA")
+          (let [steps       (get-in release-wf [:jobs :release :steps])
+                all-runs    (str/join "\n" (keep :run steps))
+                release-run (some #(when (= "Create GitHub Release" (:name %)) (:run %)) steps)]
+            (is (str/includes? all-runs "--tool katex"))
+            (is (str/includes? all-runs "CLOGEM_KATEX="))
+            (is (str/includes? all-runs "bb doctor --site-dir starter"))
+            (is (str/includes? all-runs "bb build --site-dir starter --no-write"))
+            (is (str/includes? all-runs "bb scripts/package_starter.clj"))
+            (is (some? release-run))
+            (is (str/includes? (str release-run) "gh release create \"$TAG\""))
+            (is (str/includes? (str release-run) "gh release upload \"$TAG\" --clobber"))
+            (doseq [asset ["release-assets/clogem-starter.zip"
+                           "release-assets/clogem-starter-${TAG}.zip"
+                           "release-assets/clogem-starter-${TAG}.tar.gz"
+                           "release-assets/SHA256SUMS.txt"]]
+              (is (= 2 (count (re-seq (re-pattern (java.util.regex.Pattern/quote asset)) (str release-run))))
+                  (str asset " must be attached on both initial release creation and idempotent upload")))))))))

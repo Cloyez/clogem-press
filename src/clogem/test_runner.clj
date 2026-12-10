@@ -65,7 +65,8 @@
     clogem.showcase-test
     clogem.static-pages-test
     clogem.themes-test
-    clogem.plugins-test])
+    clogem.plugins-test
+    clogem.starter-test])
 
 (defn- highlighting-off-by-default!
   "§11.3 item 10 turns highlighting on by default, which would make every

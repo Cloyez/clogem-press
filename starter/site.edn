@@ -1,0 +1,63 @@
+;; Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
+;;
+;; Starter configuration for clogem-press.
+;; Tip: run `bb init` to update `:title`, `:url`, `:base`, and `:repo`
+;; interactively, or edit any value below directly.
+{:site {:title       "My Clogem Site"
+        :description "A multilingual knowledge base and blog powered by clogem-press."
+        :url         "https://example.github.io"
+        :base        "/"}
+
+ :generator {:repo "Cloyez/clogem-press"}
+
+ ;; Active site languages live in `langs.edn` right beside this file.
+ :i18n {:preference      :redirect
+        :category-labels {"Guide"    {:zh-Hant "指南" :zh-Hans "指南"}
+                          "Showcase" {:zh-Hant "展示" :zh-Hans "展示"}
+                          "Notes"    {:zh-Hant "筆記" :zh-Hans "笔记"}}}
+
+ :content {:category     true
+           :tag          true
+           :archive      true
+           :history-link true}
+
+ :theme {:presets      :all
+         :default-mode :auto
+         :page-style   :card
+         :repo         "Cloyez/clogem-press"
+         :footer       {:create-year    2026
+                        :copyright-info "My Clogem Site"}}
+
+ :nav [{:text {:en "Home"     :zh-Hant "首頁" :zh-Hans "首页"} :link "/"}
+       {:text {:en "Guide"    :zh-Hant "指南" :zh-Hans "指南"} :link "/guide/"}
+       {:text {:en "Showcase" :zh-Hant "展示" :zh-Hans "展示"} :link "/pages/cc37b6/"}
+       {:text {:en "Indexes"  :zh-Hant "索引" :zh-Hans "索引"}
+        :items [{:text {:en "Categories" :zh-Hant "分類" :zh-Hans "分类"} :link "/categories/"}
+                {:text {:en "Tags"       :zh-Hant "標籤" :zh-Hans "标签"} :link "/tags/"}
+                {:text {:en "Archives"   :zh-Hant "歸檔" :zh-Hans "归档"} :link "/archives/"}]}]
+
+ :search    {:provider       :pagefind
+             :cross-language true}
+
+ :highlight {:provider :chroma}
+
+ :markdown  {:math {:provider :katex}}
+
+ ;; Official plugins loaded via `bb.edn` `:deps` (0 bytes shipped on pages
+ ;; that do not use a plugin; 0 external CDN calls).
+ :plugins   [{:ns   clogem-plugin.tabs
+              :opts {:style :pills}}
+             {:ns   clogem-plugin.diagrams}
+             {:ns   clogem-plugin.tikz}
+             {:ns   clogem-plugin.zoom}]
+
+ ;; Comments are disabled out of the box so a fresh starter has zero broken
+ ;; embeds. To enable giscus (https://giscus.app), uncomment and fill in all
+ ;; four IDs from your repository's GitHub Discussions settings:
+ :comments  {:provider :none}
+ ;; :comments {:provider    :giscus
+ ;;            :repo        "you/your-notes"
+ ;;            :repo-id     "R_kgDO..."
+ ;;            :category    "Announcements"
+ ;;            :category-id "DIC_kwDO..."}
+ }

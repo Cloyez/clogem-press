@@ -1,0 +1,90 @@
+# Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
+#
+# GitHub Pages deployment workflow for clogem-press starter sites.
+# Setup once on GitHub: Settings -> Pages -> Build and deployment -> Source: GitHub Actions
+name: Publish site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    # Skip re-running on automated front-matter normalization commits.
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[clogem-normalize]')
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout site repository
+        uses: actions/checkout@v4
+        with:
+          path: site
+          fetch-depth: 0
+
+      - name: Checkout clogem-press generator
+        uses: actions/checkout@v4
+        with:
+          repository: Cloyez/clogem-press
+          ref: main
+          path: generator
+          persist-credentials: false
+
+      - name: Setup Babashka
+        uses: DeLaGuardo/setup-clojure@13
+        with:
+          bb: latest
+
+      - name: Cache clogem-press tools and plugin bundles
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/clogem-press/tools
+          key: ${{ runner.os }}-clogem-tools-${{ hashFiles('site/site.edn', 'site/bb.edn') }}
+          restore-keys: |
+            ${{ runner.os }}-clogem-tools-
+
+      - name: Normalize front matter (permalinks, dates, categories)
+        working-directory: site
+        run: bb --config ../generator/bb.edn fm-fix
+
+      - name: Commit normalized front matter if changed
+        working-directory: site
+        run: |
+          git config user.name  "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet && exit 0
+          git commit -m "chore: normalize front matter [clogem-normalize]"
+          git pull --rebase --autostash origin main || true
+          git push || echo "::warning::front-matter normalization push skipped; will retry on next run"
+
+      - name: Build site
+        working-directory: site
+        run: bb --config ../generator/bb.edn build --out ../dist
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

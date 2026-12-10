@@ -1,0 +1,17 @@
+;; Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
+;;
+;; Active site languages & display/fallback priority order.
+;;
+;; All 10 built-in locales ship enabled below so you can test the top-right
+;; site UI language menu immediately. The first entry (`:en`) is the default
+;; site language unless `:langs :default` is set explicitly in `site.edn`.
+;;
+;; To subset your site to fewer languages (automatically ignoring `.md` and
+;; `i18n/` files for omitted locales), simply edit this vector — for example:
+;;
+;;   [:en :zh-Hant :zh-Hans]
+;;
+;; or for an English-only site:
+;;
+;;   [:en]
+[:en :zh-Hant :zh-Hans :fr :de :es :pt :it :ms :ta]
