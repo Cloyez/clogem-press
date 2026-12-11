@@ -1,7 +1,7 @@
 ;; Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
 ;;
 ;; The Portuguese words of clogem-press's support page,
-;; https://echojustus.github.io/clogem-support/clogem-press/pt-BR/ —
+;; https://cloyez.github.io/_sites/clogem-press/pt-BR/ —
 ;; Brazilian Portuguese, consistently (você; arquivo, baixar, compartilhar),
 ;; and the page for Portuguese in general (hreflang pt-BR and pt; DESIGN.md
 ;; §7.5). A translation of en.edn, of its shape: en.edn's header says what
@@ -9,15 +9,15 @@
 ;; code or commands differ from English's. Awaiting a native speaker's
 ;; review (CHANGELOG, "Needs native review (support page)").
 
-{:url         "https://echojustus.github.io/clogem-support/clogem-press/pt-BR/"
- :hub         "https://echojustus.github.io/clogem-support/"
+{:url         "https://cloyez.github.io/_sites/clogem-press/pt-BR/"
  :title       "clogem-press: ajuda e código-fonte"
  :description "O clogem-press é um gerador de código aberto em binário único para bases de conhecimento, blogs e documentação em até dez idiomas, feito com babashka. O que ele faz, como começar, onde perguntar e o seu aviso de privacidade."
- :eyebrow     "Clogem · Código aberto"
+ :eyebrow     "Eclipse Public License 2.0"
  :name        "clogem-press"
  :subtitle    "Bases de conhecimento, blogs e documentação a partir de Markdown"
  :icon-alt    "O ícone do clogem-press: três páginas verde-jade empilhadas, com um marcador"
  :lead        "Um gerador de sites estáticos de código aberto que roda em um único binário do babashka, sem Node.js, npm, Python, JDK nem configuração de ambiente. Transforma uma pasta de Markdown em quatro formatos de site com sete temas visuais, busca, fórmulas, diagramas e dez idiomas nativos."
+ :docs        {:href "https://cloyez.github.io/clogem-press/" :label "Docs"}
  :jump-label  "Nesta página"
  :lang-name   "Português (Brasil)"
  :lang-label  "Idioma:"
@@ -33,8 +33,7 @@
                :system ["Automático" "Seguir a configuração do sistema"]
                :light  ["Claro" "Sempre claro"]
                :dark   ["Escuro" "Sempre escuro"]}
- :footer      {:hub     "Clogem Support"
-               :licence ["O clogem-press é software livre, sob a "
+ :footer      {:licence ["O clogem-press é software livre, sob a "
                          [:a "https://github.com/Cloyez/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
                          "."]
                :note    "Esta página não define cookies e não carrega nada de outros sites."}
@@ -114,12 +113,12 @@
              {:chip   "Dúvida"
               :title  "Fazer uma pergunta"
               :text   ["Como fazer algo com o clogem-press, ou por que ele funciona do jeito que funciona."]
-              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=q-a"
+              :href   "https://github.com/Cloyez/clogem-press/discussions/new?category=q-a"
               :action "Perguntar no GitHub"}
              {:chip   "Ideia"
               :title  "Compartilhar uma ideia"
               :text   ["Algo que o clogem-press poderia fazer, ou fazer melhor."]
-              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=ideas"
+              :href   "https://github.com/Cloyez/clogem-press/discussions/new?category=ideas"
               :action "Sugerir no GitHub"}]
             [:p "Issues, pull requests e discussões são públicos: qualquer pessoa pode lê-los. Não inclua dados pessoais, como o seu endereço de e-mail, nem nada privado do conteúdo do seu site."]
             [:h3 "Algo que não deveria ser público"]

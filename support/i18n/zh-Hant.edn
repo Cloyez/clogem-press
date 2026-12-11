@@ -1,7 +1,7 @@
 ;; Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
 ;;
 ;; The Traditional Chinese words of clogem-press's support page,
-;; https://echojustus.github.io/clogem-support/clogem-press/zh-Hant/ —
+;; https://cloyez.github.io/_sites/clogem-press/zh-Hant/ —
 ;; Taiwan wording and punctuation (DESIGN.md §7.5): 軟體、程式碼、檔案、
 ;; 資料夾、網路、連結、預設、設定、介面、伺服器、原始碼、授權、搜尋、資訊；
 ;; full-width ，。：；「」. A translation of en.edn, of its shape: en.edn's
@@ -9,15 +9,15 @@
 ;; blocks, link targets, code or commands differ from English's. Awaiting a
 ;; native speaker's review (CHANGELOG, "Needs native review (support page)").
 
-{:url         "https://echojustus.github.io/clogem-support/clogem-press/zh-Hant/"
- :hub         "https://echojustus.github.io/clogem-support/"
+{:url         "https://cloyez.github.io/_sites/clogem-press/zh-Hant/"
  :title       "clogem-press：說明與原始碼"
  :description "clogem-press 是一套單一執行檔的開放原始碼知識庫、部落格與文件產生器，內建十種語言，以 babashka 打造。本頁介紹它能做什麼、如何開始、到哪裡提問，以及它的隱私權說明。"
- :eyebrow     "Clogem · 開放原始碼"
+ :eyebrow     "Eclipse Public License 2.0"
  :name        "clogem-press"
  :subtitle    "用 Markdown 產生知識庫、部落格與文件"
  :icon-alt    "clogem-press 的圖示：三張疊放的玉綠色頁面，附一枚書籤"
  :lead        "一套開放原始碼的靜態網站產生器，僅需單一 babashka 執行檔即可運作，無須安裝 Node.js、npm、Python、JDK 或設定環境變數。將存放 Markdown 的資料夾轉為四種網站形態，內建七套視覺主題、搜尋、公式、圖表與十種介面語言。"
+ :docs        {:href "https://cloyez.github.io/clogem-press/" :label "文件"}
  :jump-label  "本頁內容"
  :lang-name   "繁體中文"
  :lang-label  "語言："
@@ -33,8 +33,7 @@
                :system ["自動" "跟隨系統設定"]
                :light  ["淺色" "一律使用淺色"]
                :dark   ["深色" "一律使用深色"]}
- :footer      {:hub     "Clogem Support"
-               :licence ["clogem-press 是自由軟體，採用 "
+ :footer      {:licence ["clogem-press 是自由軟體，採用 "
                          [:a "https://github.com/Cloyez/clogem-press/blob/main/LICENSE" "Eclipse Public License 2.0"]
                          " 授權。"]
                :note    "本頁不設定 Cookie，也不從其他網站載入任何內容。"
@@ -117,12 +116,12 @@
              {:chip   "問答"
               :title  "提出問題"
               :text   ["如何用 clogem-press 做某件事，或它為什麼這樣運作。"]
-              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=q-a"
+              :href   "https://github.com/Cloyez/clogem-press/discussions/new?category=q-a"
               :action "到 Discussions 提問"}
              {:chip   "點子"
               :title  "分享點子"
               :text   ["clogem-press 可以做到、或可以做得更好的事。"]
-              :href   "https://github.com/EchoJustus/clogem-support/discussions/new?category=ideas"
+              :href   "https://github.com/Cloyez/clogem-press/discussions/new?category=ideas"
               :action "到 Discussions 分享"}]
             [:p "Issue、pull request 與討論都是公開的：任何人都能閱讀。請勿寫入個人資料，例如你的電子郵件地址，也不要寫入你網站內容中任何私密的資訊。"]
             [:h3 "不宜公開的事"]

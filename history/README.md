@@ -22,7 +22,7 @@ For current, present-tense documentation and operational references, start here 
 - **Theme customization, active languages, external static pages, privacy & CSP reference:** [`../docs/configuration-and-security.md`](../docs/configuration-and-security.md)
 - **Present-tense system architecture & technical contracts:** [`../DESIGN.md`](../DESIGN.md)
 - **Concise release changelog (Keep a Changelog):** [`../CHANGELOG.md`](../CHANGELOG.md)
-- **Clogem Support hub page operational manual:** [`../support/README.md`](../support/README.md)
+- **Support page operational manual:** [`../support/README.md`](../support/README.md)
 - **Primary research corpus (reports 01–13):** [`../research/`](../research/)
 
 ## Searching Historical Decision & Round IDs

@@ -780,7 +780,7 @@ implemented and verified in CI:
 | **Phase 1** | Core foundation | `bb.edn` CLI, `site.edn` validator, §2.2 scanner & near-miss parser, surgical front matter, permalink identity & `permalinks.edn`. |
 | **Phase 2** (`0.1.0` / `0.1.1`) | Core `vdoing` parity | Collapsible sidebar trees, `/categories/`, `/tags/`, `/archives/`, paginated blog home, `Catalogue` pages, `@pages/`, scroll-spy TOC, 8 containers + `cardList`/`cardImgList`. |
 | **Phase 3** (`0.2.0`) | Internationalization & SEO | Multilingual UI strings, canonical/`hreflang`/`og:locale`, Atom feeds, `sitemap.xml`, Pagefind per-language WASM search, Tamil font subset, shared-permalink giscus threads. |
-| **Phase 4** (`0.3.0`) | Theme polish & 100% key audit | 4 WCAG-AA colour modes, Chroma highlighting, resilient `bb dev`, `:card`/`:line` styles, responsive 1-row navbar & mobile drawer, blogger identity, `htmlModules`, edit & commit-history links (`:edit-link` / `:history-link`, `editLink` / `historyLink`), last-updated, analytics, `:static-dir`, cross-language search, Clogem Support page. |
+| **Phase 4** (`0.3.0`) | Theme polish & 100% key audit | 4 WCAG-AA colour modes, Chroma highlighting, resilient `bb dev`, `:card`/`:line` styles, responsive 1-row navbar & mobile drawer, blogger identity, `htmlModules`, edit & commit-history links (`:edit-link` / `:history-link`, `editLink` / `historyLink`), last-updated, analytics, `:static-dir`, cross-language search, standalone support page. |
 | **Phase 5 & Extensions** | Authoring ops, 10 locales & static mounts | `bb new`, `bb edit-fm`, `bb migrate`, `bb theme`, `bb indexnow`, `bb release`, `bb showcase`, Windows parity, dogfooded `docs/` site, 10 UI locales + `langs.edn` subsetting, decoupled `.clogem-article-langs`, 7 theme presets + `:custom-themes`, and `:static-pages` (`cv~/` & `#/`). |
 | **Markdown, Math & Plugin API v1** | Rich typography, KaTeX & official plugins | Configurable `:markdown` extensions (GitHub alerts, sub/sup/mark, smart punctuation, `:breaks`, `:indent-first-line`), `:highlight` `:wrap-lines`/`:default-lang`, built-in zero-CDN self-hosted KaTeX math (`:markdown :math`), `clogem.plugins` (`Plugin API v1`, [`docs/02.Reference/60.plugin-api.md`](docs/02.Reference/60.plugin-api.md)), and official `cloyez/clogem-press-plugins` (`plugins/tabs`, `plugins/diagrams` Mermaid/flowchart/sequence rendering, and `plugins/zoom` image zoom). |
 
@@ -882,7 +882,7 @@ SHA-256 stamp on every invocation:
 ### 10.4 Support Page Governance
 
 `support/` houses a standalone, zero-JS, five-language product page generator (`bb support-page` +
-`support/fonts.sh`) published to `https://echojustus.github.io/clogem-support/clogem-press/` (`en`,
+`support/fonts.sh`) published to `https://cloyez.github.io/_sites/clogem-press/` (`en`,
 `zh-Hant` Taiwan wording, `zh-Hans`, `pt-BR`, `es-ES`). It shares zero runtime namespaces with
 `src/clogem/`, enforces strict structural parity across `support/i18n/*.edn`, subsets SIL OFL 1.1
 **LXGW WenKai** v1.530 WOFF2 files for `en`/`zh-Hant`/`zh-Hans` (keeping system stacks for `pt-BR`

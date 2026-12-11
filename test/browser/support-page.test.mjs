@@ -41,7 +41,7 @@ function run(cmd, args, opts) {
 }
 
 test('support page header geometry, language menu, and CSP', async ({ t }) => {
-  const out = await mkdtemp(path.join(os.tmpdir(), 'clogem-support-'));
+  const out = await mkdtemp(path.join(os.tmpdir(), 'clogem-press-support-'));
   try {
     const r = await run('bb', ['support-page', '--out', out], { cwd: repo });
     if (r.missing) { console.log('  skip: bb is not on PATH'); return; }

@@ -338,8 +338,8 @@ Inside a `clogem-starter` site, run `bb init --help` for first-time setup flags 
   scientific showcase, and zero-setup `.github/workflows/publish.yml`).
 - **[`test/examples/demo-site/`](test/examples/demo-site/)** — Multilingual reference site built and verified
   on every CI push.
-- **[`support/README.md`](support/README.md)** — Operational manual for the five-language Clogem
-  Support page (`bb support-page` and `support/fonts.sh`).
+- **[`support/README.md`](support/README.md)** — Operational manual for the five-language
+  support page (`bb support-page` and `support/fonts.sh`).
 - **[`history/README.md`](history/README.md)** — Zero-loss archaeological archive of
   `v1`/`v2`/`v2.1` design chronicles, empirical benchmarks, and unabridged engineering logs.
 

@@ -66,8 +66,8 @@ unabridged per-task engineering logs, fix-round postmortems, and test-by-test in
   [`support/README.md`](support/README.md); preserved 100% of historical design chronicles,
   empirical benchmarks, and task logs under [`history/`](history/README.md).
 - **Language menu ordering, `:lang/gloss` & responsive layout:**
-  - The current page language now heads `.clogem-langs` (and the Clogem Support page's `<details>`
-    menu, **192,446 bytes** in all across its five pages) in its native `:label` alone above a light
+  - The current page language now heads `.clogem-langs` (and the support page's `<details>`
+    menu, **199,312 bytes** in all across its five pages) in its native `:label` alone above a light
     divider (`.clogem-langs__current`), with remaining languages in `langs.edn` / `:langs :priority` order.
   - Switcher links render `<span lang="…">` on the native `:label` only (rather than `a[lang]`),
     format gloss brackets via page-language `:lang/gloss` (`word-break: keep-all` plus U+2060 word
@@ -126,7 +126,7 @@ unabridged per-task engineering logs, fix-round postmortems, and test-by-test in
 - **Complete `vuepress-theme-vdoing` 1.12.9 key audit:** Every `themeConfig` and front-matter key is
   verified in CI (`clogem.release-test`) as implemented, deferred, or removed, with actionable
   `bb doctor` warnings for unknown, camelCase, deferred, or dropped keys.
-- **Standalone Clogem Support page (`support/`):** Zero-JS, five-language product support page
+- **Standalone support page (`support/`):** Zero-JS, five-language product support page
   (`en`, `zh-Hant`, `zh-Hans`, `pt-BR`, `es-ES` — **178,503 bytes** in all, each within 64 KB) with
   subsetted SIL OFL 1.1 LXGW WenKai WOFF2 fonts and two-job SSH deploy-key workflow; see
   [`support/README.md`](support/README.md).

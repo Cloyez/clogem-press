@@ -27,12 +27,12 @@
 (ns clogem.support-page-test
   "The support page (DESIGN.md §7.5): `bb support-page`
   (support/support_page.clj) from support/i18n/*.edn, five pages in five
-  languages, each held to the hub's rules for its pages (clogem-support's
+  languages, each held to the site's rules for its pages (Cloyez/_sites's
   test/portal_test.clj): no script, nothing loaded from elsewhere, its CSP,
   the switchers, contrast, its sections and words, its size; the languages
   kept in step (the same sections, links and commands as English); and
   .github/workflows/support-page.yml, whose publishing step is run here
-  against a local stand-in for clogem-support's gh-pages."
+  against a local stand-in for Cloyez/_sites's gh-pages."
   (:require [babashka.fs :as fs]
             [babashka.process :as p]
             [clj-yaml.core :as yaml]
@@ -53,7 +53,7 @@
   order, SP.6)."
   ["en" "zh-Hant" "zh-Hans" "pt-BR" "es-ES"])
 
-(def base "https://echojustus.github.io/clogem-support/clogem-press/")
+(def base "https://cloyez.github.io/_sites/clogem-press/")
 (defn- url-of [lang] (if (= lang "en") base (str base lang "/")))
 (defn- path-of [lang] (if (= lang "en") "index.html" (str lang "/index.html")))
 (def ^:private translations (rest langs))
@@ -142,8 +142,7 @@
     "https://github.com/Cloyez/clogem-press/releases/latest"
     "https://github.com/Cloyez/clogem-press/tree/main/test/examples/demo-site"
     "https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
-    "https://babashka.org/"
-    "https://echojustus.github.io/clogem-support/"})
+    "https://babashka.org/"})
 
 ;; ---------------------------------------------------------------------------
 ;; The five files
@@ -551,8 +550,8 @@
                       (if (some tags ["h1" "h2" "h3" "code" "pre"])
                         out
                         (let [t (unescape text)
-                              ;; the chips and the eyebrow are uppercased by the stylesheet
-                              t (if (in? #(some (:class %) ["chip" "eyebrow"])) (str t (str/upper-case t)) t)]
+                              ;; the chips are uppercased by the stylesheet
+                              t (if (in? #(some (:class %) ["chip"])) (str t (str/upper-case t)) t)]
                           (conj out [(some :lang (rseq stack)) medium t])))))
         (seq close) (recur more (pop stack) out)
         (void-tags tag) (recur more stack out)
@@ -649,11 +648,11 @@
       (is (not-any? #(contains? % (cp "Ѫ")) (vals lists)) "code")
       (is (not-any? #(contains? % (cp "ŉ")) (vals lists)) "the pt-BR page")
       (is (not-any? #(contains? % (cp "Ж")) (vals lists)) "a card's title, an <h3>")))
-  (testing "the chips and the eyebrow are shown in capitals (text-transform), so their lists hold the capitals too"
+  (testing "the chips are shown in capitals (text-transform), so their lists hold the capitals too"
     (is (re-find #"\.chip\{[^}]*text-transform:uppercase" style))
     (let [pages (assoc-in words ["en" :sections 0 :blocks 0] [:cards {:chip "ŋ ā" :title "t" :text ["y"]}])
-          lists (update-vals (sp/glyph-lists (update pages "en" assoc :eyebrow "ħ") svg) cps)]
-      (doseq [c ["Ŋ" "Ā" "Ħ"]]
+          lists (update-vals (sp/glyph-lists pages svg) cps)]
+      (doseq [c ["Ŋ" "Ā"]]
         (is (contains? (lists "wenkai-latin-500") (.codePointAt ^String c 0)) c)))))
 
 (defn- faces
@@ -741,7 +740,7 @@
       (is (seq weights))
       (is (every? #{"400" "500"} (map second weights)) (pr-str weights))))
   (testing "pt-BR and es-ES take the system fonts' weights back (500 is Regular in most of them)"
-    (doseq [[sel w] {"strong" "700" ".chip" "700" ".eyebrow" "700" ".button" "650" ".theme label" "650"
+    (doseq [[sel w] {"strong" "700" ".chip" "700" ".eyebrow" "600" ".button" "650" ".theme label" "650"
                      ".langs summary" "650" ".langs a" "600" ".jump a" "600"}]
       (is (str/includes? (str (rule system-style sel)) (str "font-weight:" w)) sel)))
   (testing "the headings keep the system's heading stack"
@@ -757,7 +756,7 @@
     (is (= "max-width:40rem" (rule ".lead:lang(zh)")))))
 
 (deftest main-prose-fills-the-page-width
-  ;; Standing rule in clogem-support CLAUDE.md: .page (62rem) is the sole width
+  ;; Standing rule in Cloyez/_sites CLAUDE.md: .page (62rem) is the sole width
   ;; bound inside <main>; direct section prose must never be capped flush-left
   ;; narrower than .cards, pre, and footer.
   (doseq [s [style system-style]]
@@ -803,10 +802,15 @@
       (let [ids (map second (re-seq #"<section aria-labelledby=\"[^\"]+\" id=\"([^\"]+)\">" h))]
         (is (= sections ids))
         (is (= sections (map :id (:sections page))) "the words' order"))
-      (testing "each opens with its own heading, which it is labelled by"
+      (testing "each opens with its own linkable heading, which it is labelled by"
         (doseq [{:keys [id title]} (:sections page)]
-          (is (str/includes? h (str "<section aria-labelledby=\"" id "-title\" id=\"" id "\"><h2 id=\"" id "-title\">" (esc title) "</h2>"))
+          (is (str/includes? h (str "<section aria-labelledby=\"" id "-title\" id=\"" id "\"><h2 id=\"" id "-title\"><a class=\"anchor\" href=\"#" id "\">" (esc title) "</a></h2>"))
               id)))
+      (testing "the hero links directly to the official docs site"
+        (let [{:keys [href label]} (:docs page)]
+          (is (= "https://cloyez.github.io/clogem-press/" href))
+          (is (re-find (re-pattern (str "<a class=\"button hero-docs\" href=\"" (java.util.regex.Pattern/quote href) "\"><svg[^>]*>.*?</svg>" (java.util.regex.Pattern/quote (esc label)) "<span aria-hidden=\"true\">→</span></a>"))
+                       h))))
       (testing "no overline repeating a heading (the hub's rule, owner 2026-10-02)"
         (is (not (re-find #"kicker|overline" h))))
       (testing "the jump nav lists them, in the same order, named in the page's language"
@@ -823,17 +827,16 @@
         (is (re-find #"(?s)<header class=\"hero\">.*<img [^>]*class=\"mark\".*<h1>clogem-press</h1>" h))
         (is (re-find #"(?s)</header><main>.*</main><footer>" h))))))
 
-(deftest the-footer-links-back-to-the-hub
+(deftest the-footer-states-licence-and-privacy
   (doseq [l langs :let [h (html l) footer (second (re-find #"(?s)<footer>(.*)</footer>" h))]]
     (testing l
-      (is (re-find #"<a href=\"https://echojustus.github.io/clogem-support/\"[^>]*>Clogem Support</a>" (str footer)))
       (is (str/includes? (str footer) "Eclipse Public License 2.0"))
       (is (str/includes? (str footer) (esc (get-in words [l :footer :note])))))))
 
 (def ^:private copyright-notice
   "The footer's copyright notice, word for word: the publisher in full, then
-  the product (the owner's rule for every Clogem support page, 2026-10-26,
-  in clogem-support's CLAUDE.md, \"Footer copyright notices\")."
+  the product (the owner's rule for every product support page, 2026-10-26,
+  in Cloyez/_sites's CLAUDE.md, \"Footer copyright notices\")."
   "© 2026 EchoJustus (Jiapeng Ji). clogem-press.")
 
 (deftest every-footer-names-the-publisher-in-full
@@ -889,8 +892,9 @@
   [page]
   {:keys     (set (keys (dissoc page :en-note)))
    :theme    (set (keys (:theme page)))
+   :docs     [(:href (:docs page)) (set (keys (:docs page)))]
    :footer   [(set (keys (dissoc (:footer page) :font))) (fixed (get-in page [:footer :licence]))]
-   :fixed    (select-keys page [:hub :name])
+   :fixed    (select-keys page [:eyebrow :name])
    :sections (for [{:keys [id blocks] :as s} (:sections page)]
                [id (set (keys s))
                 (for [[tag & args] blocks]
@@ -928,7 +932,7 @@
 (deftest every-translation-is-translated
   (doseq [l translations :let [page (words l)]]
     (testing l
-      (doseq [k [:title :description :lead :subtitle :eyebrow :icon-alt :jump-label :langs-label :lang-label :lang-name]]
+      (doseq [k [:title :description :lead :subtitle :icon-alt :jump-label :langs-label :lang-label :lang-name]]
         (is (not= (en k) (page k)) (str k)))
       (doseq [[{a :title} {b :title}] (map vector (:sections en) (:sections page))]
         (is (not= a b) a))
@@ -1029,11 +1033,9 @@
       (testing "code: issues and pull requests in this repository"
         (is (hrefs "https://github.com/Cloyez/clogem-press/issues"))
         (is (hrefs "https://github.com/Cloyez/clogem-press/pulls")))
-      (testing "questions and ideas: the hub's Discussions"
-        (is (hrefs "https://github.com/EchoJustus/clogem-support/discussions/new?category=q-a"))
-        (is (hrefs "https://github.com/EchoJustus/clogem-support/discussions/new?category=ideas")))
-      (testing "never this repository's Discussions, which are off"
-        (is (not-any? #(str/includes? % "clogem-press/discussions") hrefs)))
+      (testing "questions and ideas: this repository's Discussions"
+        (is (hrefs "https://github.com/Cloyez/clogem-press/discussions/new?category=q-a"))
+        (is (hrefs "https://github.com/Cloyez/clogem-press/discussions/new?category=ideas")))
       (testing "the privacy note links GitHub's privacy statement"
         (is (some #(str/includes? % "docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement") hrefs)))))
   (testing "the page says it is public"
@@ -1204,9 +1206,10 @@
                              ["its :id must be one"        #(assoc-in % [:sections 0 :id] "a b") "en"]
                              ["their own :id"              #(update % :sections (fn [s] (conj s (first s)))) "en"]
                              [":href and :action go"       #(update-in % [:sections 3 :blocks 1] (fn [b] (assoc-in b [1 :action] nil))) "en"]
-                             [":url must be"               #(assoc % :url "http://echojustus.github.io/clogem-support/clogem-press/") "en"]
+                             [":url must be"               #(assoc % :url "http://cloyez.github.io/_sites/clogem-press/") "en"]
                              [":url must be"               identity "zh-Hans"]
                              [":lead must be text"         #(assoc % :lead " ") "en"]
+                             [":docs must be"              #(assoc % :docs {:href "http://cloyez.github.io/clogem-press/" :label "Docs"}) "en"]
                              [":en-note must be text"      #(dissoc % :en-note) "pt-BR"]
                              [":lang-name must be text"    #(dissoc % :lang-name) "en"]
                              [":lang-gloss must hold {{name}}" #(assoc % :lang-gloss " (name)") "en"]
@@ -1343,7 +1346,7 @@
       (is (not (str/includes? text "ssh-keyscan")))
       (doseq [o ["-o IdentitiesOnly=yes" "-o StrictHostKeyChecking=yes" "-o UserKnownHostsFile="]]
         (is (str/includes? run o) o))
-      (is (= "git@github.com:EchoJustus/clogem-support.git" (get-in (step "publish") [:env :REMOTE])))
+      (is (= "git@github.com:Cloyez/_sites.git" (get-in (step "publish") [:env :REMOTE])))
       (testing "GitHub's published host keys (docs: GitHub's SSH key fingerprints)"
         (let [lines (str/split-lines (str/trim (get-in (step "publish") [:env :KNOWN_HOSTS])))
               fp    (fn [l] (let [k (.decode (Base64/getDecoder) ^String (nth (str/split l #" ") 2))]
@@ -1410,7 +1413,7 @@
     (str/trim (:out r))))
 
 (defn- stand-in!
-  "A bare repository standing in for clogem-support's gh-pages, holding the
+  "A bare repository standing in for Cloyez/_sites's gh-pages, holding the
   front page's root files and Wmark Pro's folder; and the workflow's
   working folder, with the page built in dist-support/."
   []
@@ -1420,7 +1423,7 @@
         work   (str (fs/path root "work"))]
     (git! root "init" "--quiet" "--bare" "--initial-branch" "gh-pages" remote)
     (git! root "init" "--quiet" "--initial-branch" "gh-pages" seed)
-    (spit (fs/file seed "index.html") "<!doctype html>\n<title>Clogem Support</title>\n")
+    (spit (fs/file seed "index.html") "<!doctype html>\n<title>Cloyez</title>\n")
     (spit (fs/file seed "404.html") "<!doctype html>\n<title>Page not found</title>\n")
     (spit (fs/file seed ".nojekyll") "")
     (fs/create-dirs (fs/file seed "wmark-pro"))

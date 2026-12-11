@@ -1,7 +1,7 @@
 # Support Page
 
-clogem-press's page on the Clogem support site,
-**https://echojustus.github.io/clogem-support/clogem-press/**: what it is,
+clogem-press's support page,
+**https://cloyez.github.io/_sites/clogem-press/**: what it is,
 what it does today, how to start, where to ask, and a privacy note, in five
 languages. Each page is built as the hub's own pages are (one file: no JavaScript,
 no cookies, nothing loaded from other sites, a Content-Security-Policy
@@ -17,11 +17,11 @@ bb test --pattern support-page # the pages' rules and the workflow's publishing 
 
 | Language | Address | Built file | Size |
 | --- | --- | --- | --- |
-| English (default) | [`clogem-press/`](https://echojustus.github.io/clogem-support/clogem-press/) | `clogem-press/index.html` | 37,373 bytes |
-| 繁體中文 (Traditional Chinese, Taiwan wording) | [`clogem-press/zh-Hant/`](https://echojustus.github.io/clogem-support/clogem-press/zh-Hant/) | `clogem-press/zh-Hant/index.html` | 38,855 bytes |
-| 简体中文 (Simplified Chinese) | [`clogem-press/zh-Hans/`](https://echojustus.github.io/clogem-support/clogem-press/zh-Hans/) | `clogem-press/zh-Hans/index.html` | 38,811 bytes |
-| Português (Brasil) | [`clogem-press/pt-BR/`](https://echojustus.github.io/clogem-support/clogem-press/pt-BR/) | `clogem-press/pt-BR/index.html` | 38,579 bytes |
-| Español (España) | [`clogem-press/es-ES/`](https://echojustus.github.io/clogem-support/clogem-press/es-ES/) | `clogem-press/es-ES/index.html` | 38,828 bytes |
+| English (default) | [`clogem-press/`](https://cloyez.github.io/_sites/clogem-press/) | `clogem-press/index.html` | 38,791 bytes |
+| 繁體中文 (Traditional Chinese, Taiwan wording) | [`clogem-press/zh-Hant/`](https://cloyez.github.io/_sites/clogem-press/zh-Hant/) | `clogem-press/zh-Hant/index.html` | 40,216 bytes |
+| 简体中文 (Simplified Chinese) | [`clogem-press/zh-Hans/`](https://cloyez.github.io/_sites/clogem-press/zh-Hans/) | `clogem-press/zh-Hans/index.html` | 40,181 bytes |
+| Português (Brasil) | [`clogem-press/pt-BR/`](https://cloyez.github.io/_sites/clogem-press/pt-BR/) | `clogem-press/pt-BR/index.html` | 39,938 bytes |
+| Español (España) | [`clogem-press/es-ES/`](https://cloyez.github.io/_sites/clogem-press/es-ES/) | `clogem-press/es-ES/index.html` | 40,186 bytes |
 
 - **The words** are `support/i18n/<tag>.edn`, one file per language:
   `en.edn` (English, which was `support/page.edn`), `zh-Hant.edn`,
@@ -47,7 +47,7 @@ bb test --pattern support-page # the pages' rules and the workflow's publishing 
   Portuguese page also for `pt`, the Spanish for `es`; English is
   `x-default`). Nothing redirects by the browser's language. Links to pages
   in English only (the README, the CHANGELOG, DESIGN.md, the demo site,
-  the licence, babashka.org, the hub, GitHub's privacy statement) carry
+  the licence, babashka.org, GitHub's privacy statement) carry
   `hreflang="en"` and a short note on the other pages.
 - **To change the words**, change `en.edn` and the same place in the four
   translations. Sections, blocks, link targets, `[:code]` and `[:pre]` are
@@ -129,7 +129,7 @@ bb test --pattern support-page # the pages' rules and the workflow's publishing 
   credit it; pt-BR's and es-ES's credit no font.
 - **The footer** opens with the copyright notice, the same characters in
   every language: `© 2026 EchoJustus (Jiapeng Ji). clogem-press.` It is the
-  owner's rule for every Clogem support page (2026-10-26): the publisher
+  owner's rule for every product support page (2026-10-26): the publisher
   always in full, the product's name after it (DESIGN.md §7.5 item 9). It
   is written in `support/support_page.clj` (`copyright-holder`), not in the
   words, so no translation changes it.
@@ -141,14 +141,14 @@ bb test --pattern support-page # the pages' rules and the workflow's publishing 
   `grid-template-columns: minmax(0, 1fr)` and `section` uses
   `min-width: 0`). Only `<header>`'s `.lead` keeps its own hero measure.
 - **The built pages** go to `dist-support/` (ignored): built HTML is never
-  committed. They are **192,446 bytes** in all; each page is within the
+  committed. They are **199,312 bytes** in all; each page is within the
   64 KB budget `bb test` holds it to.
 - **Publishing:** `.github/workflows/support-page.yml`, on pushes to `main`
   that touch `support/`, its test, the workflow or `bb.edn`, and by hand
   (**Actions > support-page > Run workflow**); never on pull requests. It
   runs as two jobs: `build`, with no secret, tests and builds the pages, runs
   the font step and uploads the folder; `publish`, after it, takes that
-  folder (it checks out and installs nothing), clones clogem-support's `gh-pages` over SSH
+  folder (it checks out and installs nothing), clones `Cloyez/_sites`'s `gh-pages` over SSH
   with a deploy key, replaces `clogem-press/` with the built folder (all
   five pages and `fonts/`; it refuses a folder without fonts) and stages that folder alone,
   and pushes without force, starting again from a fresh clone (3 attempts)
@@ -160,13 +160,13 @@ bb test --pattern support-page # the pages' rules and the workflow's publishing 
 **The owner's one-time steps** (done on 2026-10-26; kept here for replacing
 the key):
 1. Make an SSH key pair for this repository alone:
-   `ssh-keygen -t ed25519 -N "" -C "clogem-press support page" -f clogem-support-deploy`.
-2. Add the public half (`clogem-support-deploy.pub`) to
-   EchoJustus/clogem-support under **Settings > Deploy keys**, with
+   `ssh-keygen -t ed25519 -N "" -C "clogem-press support page" -f sites-deploy`.
+2. Add the public half (`sites-deploy.pub`) to
+   `Cloyez/_sites` under **Settings > Deploy keys**, with
    **Allow write access**. GitHub takes a public key as a deploy key on one
    repository only; a key of its own is best, so that each can be revoked
    alone.
-3. Add the private half (`clogem-support-deploy`) as an Actions secret
+3. Add the private half (`sites-deploy`) as an Actions secret
    named `CLOGEM_SUPPORT_DEPLOY_KEY` in this repository (**Settings >
    Secrets and variables > Actions**): the whole file, with no passphrase.
    Then delete the local copy.
