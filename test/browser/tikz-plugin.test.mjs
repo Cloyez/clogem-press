@@ -47,7 +47,7 @@ function resolveRealBundleDir() {
     (process.env.XDG_CACHE_HOME
       ? path.join(process.env.XDG_CACHE_HOME, 'clogem-press', 'tools')
       : path.join(os.homedir(), '.cache', 'clogem-press', 'tools'));
-  for (const ver of ['2.0.0', '1.0.0']) {
+  for (const ver of ['2.0.1', '2.0.0', '1.0.0']) {
     const cachedDir = path.join(cacheHome, 'plugins', 'tikz', ver);
     if (existsSync(path.join(cachedDir, 'tikzjax-cjk.js'))) {
       return cachedDir;
@@ -118,7 +118,7 @@ async function buildTikzFixture() {
       const siteEdn = `{:site {:title "TikZ CJK E2E"
         :url   "https://example.org"
         :base  "/docs/"}
- :langs {:default :en :enabled [:en :fr]}
+ :langs {:default :en :enabled [:en :fr :zh-Hans]}
  :search {:provider :none}
  :highlight {:provider :none}
  :plugins [{:path "plugins/tikz"
@@ -147,6 +147,25 @@ permalink: /pages/tkz001/
 \`\`\`tikz invert=false copy=false
 \\begin{tikzpicture}
   \\draw (0,0) rectangle (2,1) node[pos=.5] {固定配色};
+\\end{tikzpicture}
+\`\`\`
+`,
+        'utf8'
+      );
+
+      await writeFile(
+        path.join(site, 'content', '01.Guide', '01.tikz.zh-Hans.md'),
+        `---
+title: 核函数叠加原理示意图
+date: "2026-02-01"
+permalink: /pages/tkz001/
+---
+
+\`\`\`tikz
+\\begin{tikzpicture}[>=stealth]
+  \\draw[->, thick] (0,0) -- (3.2,0) node[right] {$x$};
+  \\draw[->, thick] (0,0) -- (0,1.8) node[above] {$\\hat{f}_h(x)$};
+  \\node[anchor=west] at (0.3, 1.2) {单点核 $\\frac{1}{nh}K(\\frac{x-X_1}{h})$};
 \\end{tikzpicture}
 \`\`\`
 `,
@@ -359,6 +378,47 @@ test('plugins/tikz renders CJK SVG under :base "/docs/", adapts across 4 colour 
     `320px mobile viewport has zero horizontal page overflow (${JSON.stringify(mobileOverflow)})`
   );
   await page.close();
+
+  // zh-Hans page regression check: `:lang(zh-Hans)` prose font rules must never override
+  // Computer Modern (`cmmi*`/`cmr*`/`cmsy*`/`cmex*`) math `<text>` elements inside `<svg>`
+  const zhPage = await t.newPage({ viewport: { width: 1280, height: 800 }, colorScheme: 'light' });
+  await mountDistUnderDocsBase(zhPage, t, dist);
+  await zhPage.goto(new URL('docs/zh-Hans/pages/tkz001/', t.baseURL).href, { waitUntil: 'load' });
+  await zhPage.waitForFunction(
+    () =>
+      document.querySelectorAll('.clogem-tikz[data-upgraded="true"] .clogem-tikz__stage svg')
+        .length === 1,
+    null,
+    { timeout: 60000 }
+  );
+  const zhFontAudit = await zhPage.evaluate((realWasm) => {
+    const htmlLang = document.documentElement.getAttribute('lang');
+    const svg = document.querySelector('.clogem-tikz .clogem-tikz__stage svg');
+    const texts = svg ? [...svg.querySelectorAll('text[font-family]')] : [];
+    const mathNodes = texts
+      .filter((el) => (el.getAttribute('font-family') || '').toLowerCase() !== 'sans-serif')
+      .map((el) => ({
+        attr: el.getAttribute('font-family'),
+        computed: getComputedStyle(el).fontFamily,
+      }));
+    const cjkText = svg ? svg.textContent || '' : '';
+    return {
+      htmlLang,
+      cjkOk: cjkText.includes('单点核'),
+      realWasm,
+      mathCount: mathNodes.length,
+      mismatches: mathNodes.filter(
+        (m) => !m.computed.toLowerCase().includes((m.attr || '').toLowerCase())
+      ),
+    };
+  }, usingRealWasm);
+  t.check(
+    zhFontAudit.htmlLang === 'zh-Hans' &&
+      zhFontAudit.cjkOk &&
+      (!usingRealWasm || (zhFontAudit.mathCount >= 4 && zhFontAudit.mismatches.length === 0)),
+    `<html lang="zh-Hans"> preserves Computer Modern math font-family on all SVG <text> nodes (${JSON.stringify(zhFontAudit)})`
+  );
+  await zhPage.close();
 
   // Plain English page loads 0 tikz assets, then switching to French variant dynamically adopts tikz & renders CJK SVG
   const plainRequests = [];

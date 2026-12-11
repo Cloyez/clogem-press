@@ -139,10 +139,10 @@ body {
   word-break: normal;
 }
 
-/* Zero-specificity script font stacks so code/pre/kbd keep monospace */
-:where(:lang(zh-Hans)) { font-family: var(--fontPrimary, var(--fontLatin)), var(--fontCjkHans, var(--fontCjkSansHans)); }
-:where(:lang(zh-Hant)) { font-family: var(--fontPrimary, var(--fontLatin)), var(--fontCjkHant, var(--fontCjkSansHant)); }
-:where(:lang(ta)) {
+/* Zero-specificity script font stacks scoped to roots/explicit [lang] so code/pre/kbd & inline SVG <text font-family="..."> are not overridden */
+:where(html:lang(zh-Hans), [lang]:lang(zh-Hans)) { font-family: var(--fontPrimary, var(--fontLatin)), var(--fontCjkHans, var(--fontCjkSansHans)); }
+:where(html:lang(zh-Hant), [lang]:lang(zh-Hant)) { font-family: var(--fontPrimary, var(--fontLatin)), var(--fontCjkHant, var(--fontCjkSansHant)); }
+:where(html:lang(ta), [lang]:lang(ta)) {
   font-family: "Noto Sans Tamil", "Tamil Sangam MN", "Nirmala UI", Latha, Roboto, sans-serif;
   line-height: 1.85;
 }
