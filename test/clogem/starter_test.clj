@@ -379,3 +379,69 @@
                                        "git" "remote" "get-url" "origin")]
                       (is (zero? (:exit rem)) (:err rem))
                       (is (= "https://github.com/alice/notes.git" (str/trim (:out rem)))))))))))))))
+
+(deftest starter-bb-init-flat-flattens-content-idempotently-and-passes-doctor-and-build
+  (when (and (fs/exists? "starter/scripts/bootstrap.clj")
+             (fs/exists? "starter/bb.edn")
+             (fs/exists? "starter/site.edn"))
+    (with-temp-dir "clogem-starter-flat-"
+      (fn [tmp]
+        (let [site-dir   (fs/path tmp "flat-site")
+              engine-dir (str (fs/normalize (fs/absolutize ".")))
+              bb-exe     (or (some-> (fs/which "bb") str) "bb")]
+          (fs/copy-tree "starter" site-dir)
+          ;; Seed a `"content/..."` entry in `:allocated` to verify ledger normalization too
+          (when (fs/regular-file? (fs/path site-dir "permalinks.edn"))
+            (let [orig (slurp (fs/file site-dir "permalinks.edn"))
+                  m    (edn/read-string orig)]
+              (spit (fs/file site-dir "permalinks.edn")
+                    (pr-str (assoc m :allocated {"content/01.Guide/10.welcome.md" "/pages/a10c01/"})))))
+
+          (testing "collision pre-flight refuses safely without overwriting existing root files"
+            (let [clash (fs/path site-dir "index.md")]
+              (spit (fs/file clash) "USER ROOT FILE\n")
+              (let [bad (p/shell {:dir (str site-dir) :out :string :err :string :continue true}
+                                 bb-exe "init" "--yes" "--no-git" "--flat" "--engine-dir" engine-dir)]
+                (is (not (zero? (:exit bad))) "must refuse when destination already exists at root")
+                (is (= "USER ROOT FILE\n" (slurp (fs/file clash))))
+                (is (fs/regular-file? (fs/path site-dir "content" "index.md")
+                                      {:nofollow-links true})))
+              (fs/delete clash)))
+
+          (testing "`bb init --flat` moves content/* to root, updates site.edn + permalinks.edn, and is idempotent"
+            (let [r1 (p/shell {:dir (str site-dir) :out :string :err :string :continue true}
+                              bb-exe "init" "--yes" "--no-git" "--flat"
+                              "--engine-dir" engine-dir
+                              "--title" "Flat Starter"
+                              "--url" "https://alice.github.io")]
+              (is (zero? (:exit r1)) (str "bb init --flat failed:\n" (:out r1) "\n" (:err r1)))
+              (is (not (fs/exists? (fs/path site-dir "content"))))
+              (is (fs/regular-file? (fs/path site-dir "index.md")))
+              (is (fs/directory? (fs/path site-dir "01.Guide")))
+              (is (fs/directory? (fs/path site-dir "_posts")))
+              (is (fs/directory? (fs/path site-dir "@pages")))
+              (let [site-txt (slurp (fs/file site-dir "site.edn"))
+                    site-cfg (edn/read-string site-txt)
+                    perm-cfg (edn/read-string (slurp (fs/file site-dir "permalinks.edn")))]
+                (is (str/includes? site-txt ";; Starter configuration")
+                    "surgical EDN update must preserve site.edn comments")
+                (is (= "." (get-in site-cfg [:content :dir])))
+                (is (= {"01.Guide/10.welcome.md" "/pages/a10c01/"}
+                       (:allocated perm-cfg)))
+
+                ;; Running `bb init --flat` a second time is idempotent
+                (let [r2 (p/shell {:dir (str site-dir) :out :string :err :string :continue true}
+                                  bb-exe "init" "--yes" "--no-git" "--flat" "--engine-dir" engine-dir)]
+                  (is (zero? (:exit r2)) (str "second bb init --flat failed:\n" (:out r2) "\n" (:err r2)))
+                  (is (= site-txt (slurp (fs/file site-dir "site.edn"))))))))
+
+          (testing "flattened starter passes `bb doctor` (0 warnings, 0 errors) and `bb build`"
+            (let [doc-res (p/shell {:dir (str site-dir) :out :string :err :string :continue true}
+                                   bb-exe "doctor")]
+              (is (zero? (:exit doc-res)) (str (:out doc-res) "\n" (:err doc-res)))
+              (is (str/includes? (:out doc-res) "0 warning(s), 0 error(s)")
+                  (str "unexpected doctor output:\n" (:out doc-res) "\n" (:err doc-res))))
+            (let [bld-res (p/shell {:dir (str site-dir) :out :string :err :string :continue true}
+                                   bb-exe "build" "--no-write" "--no-search" "--no-highlight")]
+              (is (zero? (:exit bld-res)) (str (:out bld-res) "\n" (:err bld-res)))
+              (is (fs/regular-file? (fs/path site-dir "dist" "index.html"))))))))))

@@ -275,6 +275,58 @@
                        (not= ".git" (u/lower %)))
                  segs))))
 
+(defn- numbered-dir-segment?
+  [seg]
+  (when-let [i (and (string? seg) (str/index-of seg "."))]
+    (some? (re-find #"^\s*[+-]?\d+" (subs seg 0 i)))))
+
+(defn- flat-content-conflict
+  "When `content-dir` equals `site-dir` (flattened layout), return a reason
+  string if `cand` (inside `root-dir`) overlaps a numbered content folder,
+  `_posts/`, `@pages/`, `index*.md`, `site.edn`, `langs.edn`, or `permalinks.edn`."
+  [cfg root-dir cand real?]
+  (when (and (same-or-under-ci? root-dir cand)
+             (not= (u/lower (str root-dir)) (u/lower (str cand))))
+    (let [rel-segs  (mapv str (fs/components (fs/relativize root-dir cand)))
+          first-seg (first rel-segs)
+          first-lc  (some-> first-seg u/lower)
+          resolve-f (fn [f]
+                      (if real?
+                        (when (fs/exists? f)
+                          (try (fs/real-path f) (catch Exception _ nil)))
+                        (normal-abs f)))
+          cfg-f     (resolve-f (or (:clogem/config-file cfg) (fs/path root-dir "site.edn")))
+          langs-f   (resolve-f (config/langs-file cfg))
+          perm-f    (resolve-f (config/permalinks-file cfg))]
+      (cond
+        (numbered-dir-segment? first-seg)
+        (str "numbered content directory `" first-seg "/`")
+
+        (= "_posts" first-lc)
+        "`_posts/`"
+
+        (= "@pages" first-lc)
+        "`@pages/`"
+
+        (and (= 1 (count rel-segs))
+             first-lc
+             (re-matches #"index(?:\.[^.]+)?\.md" first-lc))
+        (str "homepage file `" first-seg "`")
+
+        (or (and (= 1 (count rel-segs)) (= "site.edn" first-lc))
+            (and cfg-f (overlaps-ci? cand cfg-f)))
+        "`site.edn`"
+
+        (or (and (= 1 (count rel-segs)) (= "langs.edn" first-lc))
+            (and langs-f (overlaps-ci? cand langs-f)))
+        "`langs.edn`"
+
+        (or (and (= 1 (count rel-segs)) (= "permalinks.edn" first-lc))
+            (and perm-f (overlaps-ci? cand perm-f)))
+        "`permalinks.edn`"
+
+        :else nil))))
+
 (defn- validate-source
   "Validate `:dir` / `:file` on entry `item` against `cfg`.
   Returns `{:ok {:source-kind :dir|:file :source-rel s :source-path Path :real-path Path}}`
@@ -302,6 +354,8 @@
           (let [site-dir    (normal-abs (config/site-dir cfg))
                 cand        (normal-abs (fs/path site-dir raw-rel))
                 content-d   (normal-abs (config/content-dir cfg))
+                flat?       (= (u/lower (str content-d)) (u/lower (str site-dir)))
+                flat-why    (when flat? (flat-content-conflict cfg site-dir cand false))
                 overrides-d (normal-abs (fs/path site-dir "overrides"))
                 git-d       (normal-abs (fs/path site-dir ".git"))
                 out-d       (normal-abs (config/out-dir cfg))]
@@ -312,8 +366,11 @@
               (= (u/lower (str site-dir)) (u/lower (str cand)))
               {:error (str (pr-str kind) " " (pr-str raw-rel) " cannot be the site directory itself.")}
 
-              (overlaps-ci? cand content-d)
+              (and (not flat?) (overlaps-ci? cand content-d))
               {:error (str (pr-str kind) " " (pr-str raw-rel) " overlaps the content directory.")}
+
+              flat-why
+              {:error (str (pr-str kind) " " (pr-str raw-rel) " overlaps " flat-why ".")}
 
               (overlaps-ci? cand overrides-d)
               {:error (str (pr-str kind) " " (pr-str raw-rel) " overlaps the `overrides/` directory.")}
@@ -329,7 +386,12 @@
 
               :else
               (let [site-real (try (fs/real-path site-dir) (catch Exception _ nil))
-                    cand-real (try (fs/real-path cand) (catch Exception _ nil))]
+                    cand-real (try (fs/real-path cand) (catch Exception _ nil))
+                    forb-dirs (if flat?
+                                [overrides-d git-d out-d]
+                                [content-d overrides-d git-d out-d])
+                    real-why  (when (and flat? site-real cand-real)
+                                (flat-content-conflict cfg site-real cand-real true))]
                 (cond
                   (or (nil? site-real) (nil? cand-real)
                       (not (strictly-within-real? site-real cand-real)))
@@ -340,9 +402,13 @@
                           (when (fs/exists? forb)
                             (when-let [forb-real (try (fs/real-path forb) (catch Exception _ nil))]
                               (overlaps-ci? cand-real forb-real))))
-                        [content-d overrides-d git-d out-d])
+                        forb-dirs)
                   {:error (str (pr-str kind) " " (pr-str raw-rel)
                                " resolves into a reserved site directory (`content/`, `overrides/`, `.git/`, or `:build :out`).")}
+
+                  real-why
+                  {:error (str (pr-str kind) " " (pr-str raw-rel)
+                               " resolves into " real-why ".")}
 
                   (= :dir kind)
                   (if-not (fs/directory? cand-real)
@@ -632,15 +698,20 @@
       {:dirs [] :files []}
       (let [site-dir    (normal-abs (config/site-dir cfg))
             content-d   (normal-abs (config/content-dir cfg))
+            flat?       (= (u/lower (str content-d)) (u/lower (str site-dir)))
             overrides-d (normal-abs (fs/path site-dir "overrides"))
             git-d       (normal-abs (fs/path site-dir ".git"))
             out-d       (normal-abs (config/out-dir cfg))
+            forb-dirs   (if flat?
+                          [overrides-d git-d out-d]
+                          [content-d overrides-d git-d out-d])
             safe-cand   (fn [rel]
                           (when (lexical-rel-path? rel)
                             (let [c (normal-abs (fs/path site-dir rel))]
                               (when (and (same-or-under-ci? site-dir c)
                                          (not= (u/lower (str site-dir)) (u/lower (str c)))
-                                         (not-any? #(overlaps-ci? c %) [content-d overrides-d git-d out-d]))
+                                         (not-any? #(overlaps-ci? c %) forb-dirs)
+                                         (not (and flat? (flat-content-conflict cfg site-dir c false))))
                                 c))))]
         (reduce (fn [acc item]
                   (if-not (map? item)

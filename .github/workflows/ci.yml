@@ -355,28 +355,20 @@ jobs:
         run: du -sh dist
 
       # Phase 5 (DESIGN.md §5.1, §8): dogfooding the generator's own flattened
-      # docs/ site under a non-root base (/clogem-press/).
-      - name: Stage flattened docs/, run doctor, build (read-only) and verify links
+      # docs/ site (:content {:dir "."}) under a non-root base (/clogem-press/).
+      - name: Lint, build (read-only) and verify flattened docs/ site
         run: |
           set -euo pipefail
           fail() { echo "::error::$1"; exit 1; }
-          STAGE="$RUNNER_TEMP/clogem-docs-site"
-          rm -rf "$STAGE"
-          mkdir -p "$STAGE/content"
-          for item in docs/*; do
-            name="$(basename "$item")"
-            case "$name" in
-              *.edn|public) cp -R "$item" "$STAGE/$name" ;;
-              *)            cp -R "$item" "$STAGE/content/$name" ;;
-            esac
-          done
-          bb doctor --site-dir "$STAGE"
-          bb build --site-dir "$STAGE" --no-write --out "$STAGE/dist-doc"
-          test -f "$STAGE/dist-doc/index.html"                  || fail "docs/ missing index.html"
-          test ! -e "$STAGE/dist-doc/clogem-press"              || fail "docs/ baked :base into output"
-          test -f "$STAGE/dist-doc/pagefind/pagefind-entry.json" || fail "docs/ missing Pagefind index"
-          if find "$STAGE/dist-doc" -type l | grep -q .; then fail "dist-doc contains symlinks"; fi
-          rm -rf "$STAGE"
+          OUT="$RUNNER_TEMP/clogem-docs-dist"
+          rm -rf "$OUT"
+          bb doctor --site-dir docs
+          bb build --site-dir docs --no-write --out "$OUT"
+          test -f "$OUT/index.html"                   || fail "docs/ missing index.html"
+          test ! -e "$OUT/clogem-press"               || fail "docs/ baked :base into output"
+          test -f "$OUT/pagefind/pagefind-entry.json" || fail "docs/ missing Pagefind index"
+          if find "$OUT" -type l | grep -q .; then fail "docs dist contains symlinks"; fi
+          rm -rf "$OUT"
           git diff --exit-code -- docs
 
   # D-P4-18: Playwright over the built demo. Nothing in test/browser/ ships;

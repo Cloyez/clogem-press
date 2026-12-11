@@ -34,6 +34,12 @@
   separately; `.vuepress/` is a vdoing artefact we tolerate but ignore."
   #{".vuepress" "@pages" "_posts" "node_modules"})
 
+(def ^:private standard-flat-non-content-dirs
+  "Standard non-content infrastructure directories at `depth == 0` when
+  `(config/flat-content? cfg)` is true (`:content {:dir \".\"}`)."
+  ["overrides" "themes" "plugins" "scripts" "support" "test" "tests"
+   "target" "vendor" "dist" "dist-docs" "dist-support" "release-assets"])
+
 ;; ---------------------------------------------------------------------------
 ;; Near-miss detection (§6.1, as amended by D-P2-14)
 
@@ -324,6 +330,94 @@
                        :categories (vec (or (seq sub) [(get-in cfg [:content :category-text])]))
                        :kind       :post}))))))))))
 
+(defn- norm-dir-key
+  [p]
+  (let [s (str (fs/normalize (fs/absolutize p)))]
+    (if (fs/windows?) (u/lower s) s)))
+
+(defn- flat-skip-dirs
+  "Normalized absolute path keys of non-content root directories inside `root`
+  to skip at `depth == 0` when `(config/flat-content? cfg)` is true."
+  [cfg root]
+  (when (config/flat-content? cfg)
+    (let [root-abs (fs/normalize (fs/absolutize root))
+          root-key (norm-dir-key root-abs)
+          sep      (if (fs/windows?) (u/lower java.io.File/separator) java.io.File/separator)
+          root-pfx (str root-key sep)
+          top-dir  (fn [target {:keys [file? guard-numbered?]}]
+                     (when target
+                       (let [abs (fs/normalize (fs/absolutize target))
+                             k   (norm-dir-key abs)]
+                         (when (str/starts-with? k root-pfx)
+                           (let [comps (mapv str (fs/components (fs/relativize root-abs abs)))
+                                 seg   (first comps)]
+                             (when (and seg
+                                        (or (not file?) (>= (count comps) 2))
+                                        (not (and guard-numbered? (:numbered? (parse-dirname seg)))))
+                               (norm-dir-key (fs/path root-abs seg))))))))
+          cfg-dirs (keep identity
+                         [(config/out-dir cfg)
+                          (config/assets-dir cfg)
+                          (config/static-dir cfg)
+                          (config/strings-dir cfg)])
+          std-dirs (map #(fs/path root-abs %) standard-flat-non-content-dirs)
+          sp-raw   (:static-pages cfg)
+          sp-tops  (when (sequential? sp-raw)
+                     (keep (fn [item]
+                             (when (map? item)
+                               (cond
+                                 (and (string? (:dir item)) (not (str/blank? (:dir item))))
+                                 (top-dir (fs/path root-abs (str/trim (:dir item))) {:file? false})
+
+                                 (and (string? (:file item)) (not (str/blank? (:file item))))
+                                 (top-dir (fs/path root-abs (str/trim (:file item))) {:file? true :guard-numbered? true})
+
+                                 :else nil)))
+                           sp-raw))
+          ct-raw   (get-in cfg [:theme :custom-themes])
+          ct-tops  (when (sequential? ct-raw)
+                     (keep (fn [item]
+                             (let [css (when (map? item) (:css item))]
+                               (when (and (string? css) (not (str/blank? css)))
+                                 (top-dir (fs/path root-abs (str/trim css)) {:file? true :guard-numbered? true}))))
+                           ct-raw))
+          cf-raws  [(get-in cfg [:theme :code-font]) (get-in cfg [:highlight :code-font])]
+          cf-tops  (for [cf cf-raws
+                         :when (map? cf)
+                         :let [src   (:src cf)
+                               items (cond
+                                       (or (string? src) (map? src)) [src]
+                                       (sequential? src) src
+                                       :else [])]
+                         item items
+                         :let [rel (cond
+                                     (string? item) (str/trim item)
+                                     (and (map? item) (string? (:path item))) (str/trim (:path item))
+                                     :else nil)]
+                         :when (and rel (not (str/blank? rel)) (not (re-find #"(?i)^https?://" rel)))
+                         :let [td (top-dir (fs/path root-abs rel) {:file? true :guard-numbered? true})]
+                         :when td]
+                     td)
+          pl-raw   (:plugins cfg)
+          pl-tops  (when (sequential? pl-raw)
+                     (keep (fn [entry]
+                             (let [raw (when (map? entry) (:path entry))]
+                               (when (and (string? raw) (not (str/blank? raw)))
+                                 (let [t     (fs/path root-abs (str/trim raw))
+                                       file? (or (fs/regular-file? t)
+                                                 (boolean (re-find #"(?i)\.(?:clj|cljc)$" (str/trim raw))))]
+                                   (top-dir t {:file? file? :guard-numbered? true})))))
+                           pl-raw))]
+      (-> #{}
+          (into (map norm-dir-key) cfg-dirs)
+          (into (keep #(top-dir % {:file? false})) cfg-dirs)
+          (into (map norm-dir-key) std-dirs)
+          (into sp-tops)
+          (into ct-tops)
+          (into cf-tops)
+          (into pl-tops)
+          (disj root-key)))))
+
 (defn scan-tree
   "Walk the numbered directory tree. Returns a flat vector of entries; the tree
   shape is reconstructed in `clogem.model` from :dir-key and :categories.
@@ -332,7 +426,8 @@
   `check-duplicate-numbers!` can apply D-3 to directories as well as files.
   `scan` filters them out again."
   [cfg]
-  (let [root (config/content-dir cfg)]
+  (let [root        (config/content-dir cfg)
+        skip-depth0 (or (flat-skip-dirs cfg root) #{})]
     (letfn [(walk [dir depth categories dir-key]
               (let [children (sort-by str (fs/list-dir dir))
                     dirs     (filter fs/directory? children)
@@ -352,6 +447,7 @@
                       (cond
                         (str/starts-with? nm ".") nil
                         (excluded-dirs nm)        nil
+                        (and (zero? depth) (contains? skip-depth0 (norm-dir-key d))) nil
                         :else
                         (let [{:keys [order title numbered?]} (parse-dirname nm)]
                           (when (and (not numbered?) (>= depth 1))

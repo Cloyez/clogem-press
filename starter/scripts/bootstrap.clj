@@ -8,7 +8,9 @@
             [babashka.process :as p]
             [clojure.edn :as edn]
             [clojure.java.io :as io]
-            [clojure.string :as str]))
+            [clojure.pprint :as pprint]
+            [clojure.string :as str]
+            [clojure.walk :as walk]))
 
 ;; Stamped during GitHub Releases by `scripts/package_starter.clj`.
 (def engine-repo "Cloyez/clogem-press")
@@ -369,9 +371,80 @@
    :title      {:desc "Site title (updates :site :title in site.edn)"}
    :url        {:desc "Site URL, e.g. https://alice.github.io or https://alice.github.io/my-notes"}
    :remote     {:desc "Remote Git URL, e.g. https://github.com/alice/my-notes.git"}
+   :flat       {:coerce :boolean :desc "Flatten content/ into the site root and set :content {:dir \".\"} in site.edn."}
    :no-git     {:coerce :boolean :desc "Skip Git repository initialization and remote configuration"}
    :yes        {:alias :y :coerce :boolean :desc "Non-interactive mode accepting defaults and passed flags"}
    :help       {:alias :h :coerce :boolean :desc "Show help for bb init"}})
+
+(defn- strip-content-prefix
+  [x]
+  (if (and (string? x) (str/starts-with? x "content/"))
+    (let [rest-s (subs x (count "content/"))]
+      (if (str/blank? rest-s) x rest-s))
+    x))
+
+(defn- rewrite-flat-permalinks!
+  "Rewrite any `\"content/<rel>\"` path strings in `<root>/permalinks.edn`
+  (`:allocated` and `:permalinks` `:paths`) to `\"<rel>\"`, preserving leading
+  `;;` header comments and leaving the file untouched if already clean."
+  [root]
+  (let [perm-path (fs/path root "permalinks.edn")]
+    (when (fs/regular-file? perm-path)
+      (let [raw-text (slurp (fs/file perm-path))
+            parsed   (edn/read-string raw-text)]
+        (when (map? parsed)
+          (let [updated (cond-> parsed
+                          (contains? parsed :allocated)
+                          (update :allocated #(walk/postwalk strip-content-prefix %))
+
+                          (map? (:permalinks parsed))
+                          (update :permalinks
+                                  (fn [m]
+                                    (into (sorted-map)
+                                          (map (fn [[pl entry]]
+                                                 [pl (if (map? entry)
+                                                       (cond-> entry
+                                                         (vector? (:paths entry))
+                                                         (update :paths #(mapv strip-content-prefix %))
+                                                         (string? (:path entry))
+                                                         (update :path strip-content-prefix))
+                                                       (strip-content-prefix entry))]))
+                                          m)))
+
+                          (map? (:tombstones parsed))
+                          (update :tombstones #(into (sorted-map) %)))]
+            (when (not= parsed updated)
+              (let [header (->> (str/split-lines raw-text)
+                                (take-while #(str/starts-with? (str/triml %) ";"))
+                                (str/join "\n"))
+                    body   (with-out-str (pprint/pprint updated))]
+                (spit (fs/file perm-path)
+                      (str (when-not (str/blank? header) (str header "\n"))
+                           body))))))))))
+
+(defn flatten-content-layout!
+  "Move every entry inside `<root>/content` directly into `<root>/` (refusing
+  safely before moving anything if a destination path already exists), delete
+  the empty `<root>/content` directory, and normalize `permalinks.edn`.
+  Idempotent when `<root>/content` has already been flattened."
+  [root]
+  (let [content-dir (fs/path root "content")]
+    (when (fs/exists? content-dir {:nofollow-links true})
+      (when-not (fs/directory? content-dir {:nofollow-links true})
+        (throw (ex-info (str "clogem-starter: cannot flatten content/ — " content-dir " is not a directory")
+                        {:babashka/exit 1 :path (str content-dir)})))
+      (let [children   (vec (sort-by str (fs/list-dir content-dir)))
+            collisions (filterv #(fs/exists? (fs/path root (fs/file-name %)) {:nofollow-links true})
+                                children)]
+        (when (seq collisions)
+          (throw (ex-info (str "clogem-starter: refusing to flatten content/ because destination path(s) already exist at site root: "
+                               (str/join ", " (map #(str (fs/file-name %)) collisions)))
+                          {:babashka/exit 1
+                           :collisions    (mapv #(str (fs/path root (fs/file-name %))) collisions)})))
+        (doseq [child children]
+          (fs/move child (fs/path root (fs/file-name child))))
+        (fs/delete content-dir)))
+    (rewrite-flat-permalinks! root)))
 
 (defn- prompt-line
   [prompt]
@@ -407,7 +480,7 @@
       (do (println "Usage: bb init [options]")
           (println)
           (println (cli/format-opts {:spec  init-cli-spec
-                                     :order [:engine-dir :title :url :remote :no-git :yes :help]})))
+                                     :order [:engine-dir :title :url :remote :flat :no-git :yes :help]})))
       (let [root            (site-root)
             site-edn-path   (fs/path root "site.edn")
             interactive?    (not (:yes opts))
@@ -445,9 +518,12 @@
             _               (when (and git-exe chosen-remote)
                               (configure-git-remote! git-exe root chosen-remote))
             gh-repo         (when chosen-remote
-                              (extract-github-repo chosen-remote))]
+                              (extract-github-repo chosen-remote))
+            flat?           (boolean (:flat opts))]
+        (when flat?
+          (flatten-content-layout! root))
         (when (and (fs/regular-file? site-edn-path)
-                   (or chosen-title chosen-url gh-repo))
+                   (or chosen-title chosen-url gh-repo flat?))
           (let [orig (slurp (fs/file site-edn-path))
                 text (cond-> orig
                        chosen-title (update-edn-in [:site :title] chosen-title)
@@ -456,7 +532,8 @@
                                          (-> s
                                              (update-edn-in [:site :url] url)
                                              (update-edn-in [:site :base] base)))))
-                       gh-repo      (update-edn-in [:theme :repo] gh-repo))]
+                       gh-repo      (update-edn-in [:theme :repo] gh-repo)
+                       flat?        (update-edn-in [:content :dir] "."))]
             (spit (fs/file site-edn-path) text)))
         (println)
         (println "Setup complete! Next steps:")

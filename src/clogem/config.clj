@@ -2183,6 +2183,26 @@
                (fs/exists? (fs/path out cfg-name)))
        (str "is " out ", which holds a " cfg-name " — another site's directory")))))
 
+(defn- check-content-dir!
+  "Normalize `:content :dir`: explicit nil resets to the default `\"content\"`,
+  an empty/blank string normalizes to `\".\"` (flattened layout), and a
+  non-string is a config error repaired to `\"content\"`."
+  [cfg]
+  (let [v (get-in cfg [:content :dir])]
+    (cond
+      (nil? v)
+      (assoc-in cfg [:content :dir] (get-in defaults [:content :dir]))
+
+      (string? v)
+      (let [t (str/trim v)]
+        (assoc-in cfg [:content :dir] (if (empty? t) "." t)))
+
+      :else
+      (do (diag/error! nil (str ":content :dir is " (pr-str v)
+                                ", but it must be a directory path string such as \"content\" or \".\".")
+                       "Using \"content\" so the rest of the report is readable, but the build will not run.")
+          (assoc-in cfg [:content :dir] (get-in defaults [:content :dir]))))))
+
 (defn- check-out-dir!
   "§11.2 item 46, P4-D.3 item 1: a build deletes `.html` files in its output
   directory that it did not write, and `bb clean` deletes it whole, so a
@@ -2415,10 +2435,11 @@
                    (and (fs/exists? dir) (not (fs/directory? dir))) (str "is " dir ", which is not a directory")
                    :else
                    (some (fn [{:keys [label path]}]
-                           (cond
-                             (= (str dir) (str path)) (str "is " label)
-                             (within? dir path)       (str "contains " label " " path)
-                             (within? path dir)       (str "is inside " label " " path)))
+                           (when-not (= (str path) (str site))
+                             (cond
+                               (= (str dir) (str path)) (str "is " label)
+                               (within? dir path)       (str "contains " label " " path)
+                               (within? path dir)       (str "is inside " label " " path))))
                          dirs))]
         (if why
           (do (diag/warn! nil (str ":content :static-dir (" (pr-str v) ") " why
@@ -2543,7 +2564,7 @@
       (diag/warn! nil ":langs :priority does not cover every locale; missing ones were appended.")))
   (-> cfg check-theme! check-floor! check-fallback! check-site-url! check-x-default! check-search!
       check-katex-tool! check-markdown! check-plugins-shape!
-      check-i18n-comments! check-out-dir! check-highlight! check-sticky-line-numbers! check-page-chrome!
+      check-i18n-comments! check-content-dir! check-out-dir! check-highlight! check-sticky-line-numbers! check-page-chrome!
       ;; Phase 4 Task E1 (P4-E1a)
       check-identity!
       ;; Task E1b
@@ -2721,26 +2742,45 @@
 ;; ---------------------------------------------------------------------------
 ;; Derived accessors
 
-(defn site-dir      [cfg] (fs/path (:clogem/site-dir cfg)))
-(defn content-dir   [cfg] (fs/path (site-dir cfg) (get-in cfg [:content :dir])))
+(defn site-dir      [cfg] (fs/path (or (:clogem/site-dir cfg) ".")))
+(defn content-dir   [cfg] (fs/path (site-dir cfg) (or (get-in cfg [:content :dir]) "content")))
 (defn assets-dir    [cfg] (fs/path (site-dir cfg) (get-in cfg [:content :assets-dir])))
 (defn strings-dir   [cfg] (fs/path (site-dir cfg) (get-in cfg [:i18n :strings-dir])))
 (defn permalinks-file [cfg] (fs/path (site-dir cfg) (get-in cfg [:content :permalinks-file])))
 (defn langs-file    [cfg] (fs/path (site-dir cfg) (or (u/blank->nil (get-in cfg [:langs :file])) "langs.edn")))
 (defn out-dir       [cfg] (fs/path (site-dir cfg) (get-in cfg [:build :out])))
 
+(defn- safe-real-str
+  [p]
+  (try
+    (str (real-path p))
+    (catch Exception _
+      (str (fs/normalize (fs/absolutize p))))))
+
+(defn flat-content?
+  "True when `(content-dir cfg)` resolves to `(site-dir cfg)` itself (e.g. `:content {:dir \".\"}`)."
+  [cfg]
+  (= (safe-real-str (content-dir cfg))
+     (safe-real-str (site-dir cfg))))
+
 (defn site-rel
   "`p` as the site author would name it: relative to the site directory,
-  with `/` separators, when it is inside it (`content/01.Guide/a.md`), else
-  as it is. An edit link's path (Task E2) and a git log key are this. Only
-  where `\\` is the separator is it replaced: on POSIX it is a name's own
-  character (P4-E2.1)."
+  with `/` separators, when it is inside it (`content/01.Guide/a.md`), `\".\"`
+  when `p` is the site directory itself, else as it is. An edit link's path
+  (Task E2) and a git log key are this. Only where `\\` is the separator is
+  it replaced: on POSIX it is a name's own character (P4-E2.1)."
   [cfg p]
   (let [site (fs/normalize (fs/absolutize (site-dir cfg)))
         p    (fs/normalize (fs/absolutize p))]
-    (if (str/starts-with? (str p) (str site java.io.File/separator))
+    (cond
+      (= (str p) (str site))
+      "."
+
+      (str/starts-with? (str p) (str site java.io.File/separator))
       (cond-> (str (fs/relativize site p))
         (= "\\" java.io.File/separator) (str/replace "\\" "/"))
+
+      :else
       (str p))))
 
 (defn static-dir

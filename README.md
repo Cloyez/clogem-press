@@ -88,15 +88,16 @@ Actions with **zero** local software installed).
 
 ### 2. Initialize & Preview Locally (`bb init` → `bb dev`)
 
-Enter your site folder and run `bb init`:
+Enter your site folder and run `bb init` (or `bb init --flat` if you prefer keeping Markdown files directly beside `site.edn` without a `content/` subfolder):
 
 ```bash
 cd my-blog
-bb init
+bb init          # default nested layout (content/index.md, content/01.Guide/..., content/_posts/...)
+# or: bb init --flat   # flattened layout (:content {:dir "."} — index.md, 01.Guide/, _posts/ beside site.edn)
 ```
 
 - **Automatic engine setup:** Downloads and caches the release-pinned `clogem-press` engine automatically (into `~/.cache/clogem-press/engine/` by default, or into any custom folder via `bb init --engine-dir <path>`).
-- **Site & Git setup:** Configures your site title and URL in `site.edn`, initializes a local `git` repository (`main`), and optionally binds your remote GitHub repository (`--remote <git-url>`; pass `--yes` for non-interactive setup or `bb init --help` for all options).
+- **Site, layout & Git setup:** Configures your site title and URL in `site.edn` (and with `--flat`, moves `content/*` beside `site.edn`, updates `permalinks.edn`, and sets `:content {:dir "."}`), initializes a local `git` repository (`main`), and optionally binds your remote GitHub repository (`--remote <git-url>`; pass `--yes` for non-interactive setup or `bb init --help` for all options).
 
 Once initialized, run every authoring command directly inside `my-blog/` — **zero `--config` flags required**:
 
@@ -130,6 +131,10 @@ bb release --to ../my-published-site
    ```
 
 That's it! On every push to `main`, the bundled `.github/workflows/publish.yml` automatically normalizes missing front matter and permalinks, builds Pagefind search, Chroma syntax highlighting, KaTeX math, and diagrams, and deploys your site to GitHub Pages.
+
+> **Deploying flattened sites (`:content {:dir "."}`):**
+> - **Flat at the repository root (`bb init --flat`):** **Zero extra steps** — `bb dev`, `bb release --to ../my-published-site` (or `bb release --to ../gh-pages` into a `gh-pages` worktree), and `.github/workflows/publish.yml` work **100% identically** with no flag changes.
+> - **Flat inside a code repo's `docs/` subfolder (`my-project/docs/site.edn` + `docs/index.md`):** No staging or copy scripts needed — simply pass `--site-dir docs` (`bb dev --site-dir docs`, `bb release --site-dir docs --to ../gh-pages`, or `--site-dir docs` in CI), set `:site {:base "/my-project/"}` + `:content {:dir "." :edit-link {:repo "owner/my-project" :branch "main" :dir "docs"}}`, and in GitHub **Settings → Pages** choose **GitHub Actions** or **`gh-pages` `/ (root)`** (never `main` `/docs`, which holds raw Markdown sources). See [`docs/01.Guide/30.deploying-and-release.md`](docs/01.Guide/30.deploying-and-release.md).
 
 ### 4. Advanced: Generator Checkout, Tool Cache & Optional JVM Clojure (`clj`)
 
@@ -213,15 +218,17 @@ register your own `[data-theme="<id>"]` stylesheets under `:custom-themes`:
 
 ## Core Authoring Conventions
 
+All **4 site morphologies** support two directory layout habits — **nested** (`:content {:dir "content"}`, default) or **flattened** (`:content {:dir "."}`, or `bb init --flat` in `clogem-starter`):
+
 ```text
-my-site/
+my-site/                                           # Nested (default: :content {:dir "content"})
 ├── site.edn                                       site, theme, search, comments & static-pages config
 ├── langs.edn                                      optional active language subset & order: [:en :zh-Hant :zh-Hans]
 ├── permalinks.edn                                 auto-maintained permalink ledger & retired URL tombstones
 ├── assets/                                        copied/fingerprinted site media (/assets/...)
 ├── themes/                                        optional switchable custom theme stylesheets (:custom-themes)
 ├── overrides/                                     optional global custom.css or `bb theme eject` overrides
-└── content/
+└── content/                                       (with :content {:dir "."} / `bb init --flat`, entries below sit directly beside site.edn!)
     ├── index.md                                   homepage (localized via index.zh-Hant.md, etc.)
     ├── 01.Guide/10.Basics/10.intro.md             numbered KB article (default language)
     ├── 01.Guide/10.Basics/10.intro.zh-Hant.md     sibling translation → shares one permalink & sidebar leaf
@@ -231,6 +238,8 @@ my-site/
     ├── _posts/2026-08-01-release-notes.md         dated blog posts (no sidebar tree; sorted newest-first)
     └── @pages/                                    auto-created categoriesPage.md, tagsPage.md, archivesPage.md
 ```
+
+*(In flattened layout `:content {:dir "."}`, top-level repository files such as `README.md` and non-content folders like `assets/`, `public/`, `themes/`, `overrides/`, `i18n/`, and `dist/` are automatically ignored by the content scanner — ideal for standalone `docs/` folders or minimal repositories.)*
 
 1. **Numbered folders & files build the sidebar:** Everything before the first `.` sets the sort
    order (`01.Guide`, `10.intro.md` — gaps of `10` recommended); everything after becomes the

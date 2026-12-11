@@ -9,7 +9,8 @@ A batteries-included multilingual knowledge base and blog starter powered by [Ba
 1. **Install [Babashka](https://github.com/babashka/babashka#installation)** (`bb >= 1.13.219` — a single standalone prebuilt executable; optional tools for search, syntax highlighting, math, file watching, and diagrams are SHA-256-verified and cached automatically on first run).
 2. **Initialize your site** (auto-downloads `clogem-press` to your user cache and updates `site.edn`):
    ```bash
-   bb init
+   bb init          # default nested layout (Markdown under content/)
+   # or: bb init --flat   # flattened layout (:content {:dir "."} — index.md, 01.Guide/, _posts/ beside site.edn)
    ```
 3. **Start the live-reloading preview server**:
    ```bash
@@ -34,7 +35,7 @@ A batteries-included multilingual knowledge base and blog starter powered by [Ba
 
 - `site.edn` — Site title, URL, theme presets (`:presets :all`), navigation, math, search, and plugins.
 - `langs.edn` — Active site locales and fallback order (edit to `[:en :zh-Hant :zh-Hans]` or `[:en]` to subset).
-- `content/` — Numbered knowledge-base folders (`01.Guide/`, `02.Showcase/`), `00.Catalogue/`, and `_posts/`.
+- `content/` — Numbered knowledge-base folders (`01.Guide/`, `02.Showcase/`), `00.Catalogue/`, `_posts/`, and `@pages/` (or placed directly beside `site.edn` when initialized with `bb init --flat` / `:content {:dir "."}`, which automatically ignores `README.md`, `assets/`, `public/`, `themes/`, `overrides/`, and `dist/`).
 - `assets/` — Static images and media served under `/assets/...`.
 - `.github/workflows/publish.yml` — Zero-secret GitHub Pages deployment via GitHub Actions.
 
@@ -47,3 +48,5 @@ A batteries-included multilingual knowledge base and blog starter powered by [Ba
    git commit -m "Initial site"
    git push -u origin main
    ```
+
+*(Using `bb init --flat` at the repository root requires **zero changes** to `bb dev`, `bb release`, or `.github/workflows/publish.yml`. If this starter lives inside a code repository's `docs/` subfolder instead, pass `--site-dir docs` in CI / local commands and keep GitHub Pages **Source** set to **GitHub Actions** or **`gh-pages` `/ (root)`** — never `main` `/docs`, which holds raw Markdown.)*

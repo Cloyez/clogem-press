@@ -1,8 +1,8 @@
 # Copyright (c) 2026 clogem-press contributors. EPL-2.0 (see LICENSE).
 #
-# Dogfooding workflow (DESIGN.md §5.1, §8 Phase 5): stages the flattened user
-# documentation site in `docs/` (non-root `:base "/clogem-press/"`) into a
-# temporary site tree, builds it with clogem-press itself, and deploys it to
+# Dogfooding workflow (DESIGN.md §5.1, §8 Phase 5): validates and builds the
+# flattened user documentation site in `docs/` (`:content {:dir "."}`, non-root
+# `:base "/clogem-press/"`) directly with clogem-press itself, and deploys it to
 # GitHub Project Pages via the artifact flow.
 name: Pages
 
@@ -65,25 +65,10 @@ jobs:
           path: ~/.cache/clogem-press/tools
           key: ${{ steps.pins.outputs.key }}
 
-      - name: Stage flattened docs/ site
-        run: |
-          set -euo pipefail
-          STAGE="$RUNNER_TEMP/clogem-docs-site"
-          rm -rf "$STAGE"
-          mkdir -p "$STAGE/content"
-          for item in docs/*; do
-            name="$(basename "$item")"
-            case "$name" in
-              *.edn|public) cp -R "$item" "$STAGE/$name" ;;
-              *)            cp -R "$item" "$STAGE/content/$name" ;;
-            esac
-          done
-
       - name: Fetch Pagefind and export CLOGEM_PAGEFIND
         run: |
           set -euo pipefail
-          STAGE="$RUNNER_TEMP/clogem-docs-site"
-          bin=$(bb fetch-tool --site-dir "$STAGE" | tail -n 1)
+          bin=$(bb fetch-tool --site-dir docs | tail -n 1)
           test -x "$bin"
           "$bin" --version
           echo "CLOGEM_PAGEFIND=$bin" >> "$GITHUB_ENV"
@@ -91,17 +76,16 @@ jobs:
       - name: Fetch Chroma and export CLOGEM_CHROMA
         run: |
           set -euo pipefail
-          STAGE="$RUNNER_TEMP/clogem-docs-site"
-          bin=$(bb fetch-tool --site-dir "$STAGE" --tool chroma | tail -n 1)
+          bin=$(bb fetch-tool --site-dir docs --tool chroma | tail -n 1)
           test -x "$bin"
           "$bin" --version
           echo "CLOGEM_CHROMA=$bin" >> "$GITHUB_ENV"
 
       - name: Lint documentation site
-        run: bb doctor --site-dir "$RUNNER_TEMP/clogem-docs-site"
+        run: bb doctor --site-dir docs
 
       - name: Build documentation site (read-only)
-        run: bb build --site-dir "$RUNNER_TEMP/clogem-docs-site" --no-write --out "$PWD/dist-docs"
+        run: bb build --site-dir docs --no-write --out "$PWD/dist-docs"
 
       - name: Verify built documentation output
         run: |

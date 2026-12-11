@@ -29,7 +29,8 @@
                           "Reference" {:zh-Hans "参考"}
                           "Catalogue" {:zh-Hans "目录"}}}
 
- :content {:static-dir "public"
+ :content {:dir        "."
+           :static-dir "public"
            :edit-link  {:repo   "Cloyez/clogem-press"
                         :branch "main"
                         :dir    "docs"}}

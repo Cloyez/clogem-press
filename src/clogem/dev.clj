@@ -34,6 +34,8 @@
   the reload has been sent, in the background (`background-runner`)."
   (:require [babashka.fs :as fs]
             [cheshire.core :as json]
+            [clojure.edn :as edn]
+            [clojure.set :as set]
             [clojure.string :as str]
             [clogem.assets :as assets]
             [clogem.code-font :as code-font]
@@ -871,16 +873,64 @@
 
 (defn- norm [p] (str (fs/normalize (fs/absolutize (str p)))))
 
+(defn- norm-cmp
+  [p]
+  (let [s (norm p)]
+    (if (fs/windows?) (str/lower-case s) s)))
+
+(defn- in-dir-cmp?
+  [dir-cmp p-cmp]
+  (let [sep (if (fs/windows?) (str/lower-case File/separator) File/separator)]
+    (or (= p-cmp dir-cmp)
+        (str/starts-with? p-cmp (str dir-cmp sep)))))
+
+(defn- flat-excluded-paths
+  "Normalized absolute paths inside `(config/site-dir cfg)` that must never
+  trigger watch or polling rebuilds when `(config/flat-content? cfg)` is true:
+  the build output directory (`out-dir`, plus its real target if symlinked),
+  `permalinks.edn` (plus its real target), `.git/`, `node_modules/`,
+  `.clogem/`, and `.vuepress/`."
+  [cfg]
+  (when (and cfg (config/flat-content? cfg))
+    (let [sdir   (config/site-dir cfg)
+          out-p  (config/out-dir cfg)
+          out-r  (when (fs/exists? out-p) (try (fs/real-path out-p) (catch Exception _ nil)))
+          perm-p (config/permalinks-file cfg)
+          perm-r (when (fs/exists? perm-p) (try (fs/real-path perm-p) (catch Exception _ nil)))]
+      (into #{}
+            (comp (remove nil?) (map norm))
+            [out-p out-r
+             perm-p perm-r
+             (fs/path sdir ".git")
+             (fs/path sdir "node_modules")
+             (fs/path sdir ".clogem")
+             (fs/path sdir ".vuepress")]))))
+
+(defn- excluded-path?
+  "True when `p` matches or sits inside any path in `exclude`, or contains a
+  `.git` path segment."
+  [exclude p]
+  (boolean
+   (when (seq exclude)
+     (let [pc (norm-cmp p)]
+       (or (some #(= ".git" (str/lower-case (str %))) (fs/components (fs/path p)))
+           (some #(in-dir-cmp? (norm-cmp %) pc) exclude))))))
+
 (defn- merge-specs
   "One spec per path: recursive if any is, and then no `:only`; else the
-  union of the `:only` sets."
+  union of the `:only` sets. Preserves `:exclude` when every recursive spec
+  for the path carries one."
   [specs]
   (->> (group-by :path specs)
        vals
        (map (fn [ss]
-              (if (some :recursive? ss)
-                {:path (:path (first ss)) :recursive? true}
-                {:path (:path (first ss)) :recursive? false :only (into #{} (mapcat :only) ss)})))
+              (let [recs (filter :recursive? ss)]
+                (if (seq recs)
+                  (let [ex (when (every? #(seq (:exclude %)) recs)
+                             (reduce set/intersection (map :exclude recs)))]
+                    (cond-> {:path (:path (first ss)) :recursive? true}
+                      (seq ex) (assoc :exclude ex)))
+                  {:path (:path (first ss)) :recursive? false :only (into #{} (mapcat :only) ss)}))))
        (sort-by :path)
        vec))
 
@@ -900,12 +950,14 @@
   specs are recomputed from every build's config, so a link pointed
   elsewhere is followed."
   [cfg & [{:keys [reload-code?]}]]
-  (let [cf      (some-> (:clogem/config-file cfg) norm)
-        target  (when (and cf (fs/sym-link? cf))
-                  (try (norm (fs/real-path cf)) (catch Exception _ nil)))
-        lf      (some-> (langs-watch-file cfg) norm)
-        ltarget (when (and lf (fs/sym-link? lf))
-                  (try (norm (fs/real-path lf)) (catch Exception _ nil)))
+  (let [cf       (some-> (:clogem/config-file cfg) norm)
+        target   (when (and cf (fs/sym-link? cf))
+                   (try (norm (fs/real-path cf)) (catch Exception _ nil)))
+        lf       (some-> (langs-watch-file cfg) norm)
+        ltarget  (when (and lf (fs/sym-link? lf))
+                   (try (norm (fs/real-path lf)) (catch Exception _ nil)))
+        flat-ex  (flat-excluded-paths cfg)
+        site-cmp (when (seq flat-ex) (norm-cmp (config/site-dir cfg)))
         {sp-dirs :dirs sp-files :files} (static-pages/watch-targets cfg)
         {pl-dirs :dirs pl-files :files} (plugins/watch-paths cfg)
         ct-files (themes/watch-files cfg)
@@ -917,8 +969,10 @@
                        (config/static-dir cfg)]
                       sp-dirs
                       pl-dirs)
-            :when p]
-        {:path (norm p) :recursive? true})
+            :when p
+            :let [np (norm p)]]
+        (cond-> {:path np :recursive? true}
+          (and site-cmp (= site-cmp (norm-cmp np))) (assoc :exclude flat-ex)))
       (when cf [{:path (norm (fs/parent cf)) :recursive? false :only #{cf}}])
       (when target [{:path (norm (fs/parent target)) :recursive? false :only #{target}}])
       (when lf [{:path (norm (fs/parent lf)) :recursive? false :only #{lf}}])
@@ -932,68 +986,135 @@
 
 (defn watched-event?
   "Is `p`, a path the pod reported, a change `specs` watch for: inside a
-  recursive spec's directory, or one of a spec's `:only` files?"
+  recursive spec's directory (and not in its `:exclude` set), or one of a
+  spec's `:only` files?"
   [specs p]
   (let [p (norm p)]
     (boolean
-     (some (fn [{:keys [path only recursive?]}]
+     (some (fn [{:keys [path only recursive? exclude]}]
              (or (contains? only p)
-                 (and recursive? (in-dir? path p))
-                 ;; the watched directory itself, seen from its parent's watch
-                 (= p path)))
+                 (and (not (excluded-path? exclude p))
+                      (or (and recursive? (in-dir? path p))
+                          ;; the watched directory itself, seen from its parent's watch
+                          (= p path)))))
            specs))))
 
 (defn dir-to-watch?
   "Does `p` — an accepted event's path — name a directory the pod must be
   told about: one that exists now, at or under a recursive spec's
-  directory? The pod's recursive watch covers only the subdirectories
-  that existed when it was registered (P4-D.2 item 1), and a watched
-  directory replaced is a new inode its old watch never sees (item 3)."
+  directory (and not in its `:exclude` set)? The pod's recursive watch
+  covers only the subdirectories that existed when it was registered
+  (P4-D.2 item 1), and a watched directory replaced is a new inode its old
+  watch never sees (item 3)."
   [specs p]
   (let [p (norm p)]
     (boolean
-     (and (some #(and (:recursive? %) (in-dir? (:path %) p)) specs)
+     (and (some (fn [{:keys [path recursive? exclude]}]
+                  (and recursive?
+                       (in-dir? path p)
+                       (not (excluded-path? exclude p))))
+                specs)
           (fs/directory? p {:nofollow-links true})))))
 
-(defn- tree-files
+(defn- infer-flat-root-excludes
+  "When `tree-files` is called directly on a flat site root (a directory
+  holding `site.edn` with `:content {:dir \".\"}`) without an explicit
+  `exclude` set, derive its output directory, `permalinks.edn`, `.git`,
+  `node_modules`, `.clogem`, and `.vuepress` exclusions."
+  [root]
+  (let [site-edn (fs/path root "site.edn")]
+    (when (fs/regular-file? site-edn)
+      (let [raw   (try (edn/read-string (slurp (fs/file site-edn))) (catch Exception _ nil))
+            cdir  (if (and (map? raw) (contains? (:content raw) :dir))
+                    (get-in raw [:content :dir])
+                    "content")
+            cs    (if (nil? cdir) "content" (let [t (str/trim (str cdir))] (if (empty? t) "." t)))
+            cpath (fs/normalize (fs/absolutize (fs/path root cs)))
+            rpath (fs/normalize (fs/absolutize root))]
+        (when (= (norm-cmp cpath) (norm-cmp rpath))
+          (let [out-rel  (or (when (map? raw) (u/blank->nil (str (get-in raw [:build :out])))) "dist")
+                perm-rel (or (when (map? raw) (u/blank->nil (str (get-in raw [:content :permalinks-file])))) "permalinks.edn")]
+            (into #{}
+                  (map norm)
+                  [(fs/path root out-rel)
+                   (fs/path root perm-rel)
+                   (fs/path root ".git")
+                   (fs/path root "node_modules")
+                   (fs/path root ".clogem")
+                   (fs/path root ".vuepress")])))))))
+
+(defn tree-files
   "Every file below the directory `dir`, dotfiles included — the static
   directory's `.nojekyll`, `.well-known/` and `.domains` are outputs
-  (P4-F.1 item 1) — but none under a `.git` segment, which is pruned from
-  the walk, not listed and then dropped (P4-F.2 item 5: listing a
-  20,000-file `.git` cost every pass 75-250 ms), and no `u/junk-file?`
+  (P4-F.1 item 1) — but none under a `.git` segment or an excluded flat-site
+  output/metadata path (`out-dir`, `permalinks.edn`, `node_modules`, `.clogem`),
+  which is pruned from the walk, not listed and then dropped (P4-F.2 item 5:
+  listing a 20,000-file `.git` cost every pass 75-250 ms), and no `u/junk-file?`
   name: neither is a change to rebuild for, nor a `.DS_Store` the build
   never copies. A `dir` that is a link whose real path is inside `site`,
   and not inside a `.git` there, is walked at that real path, as the
   build copies it (P4-F.2 item 1: the walk never enters a linked root, so
-  polling saw no edit under it); the paths are still named below `dir`."
-  [dir & [site]]
-  (let [root (if (and site (fs/sym-link? dir))
-               (let [r (try (fs/real-path dir) (catch Exception _ nil))
-                     s (try (str (fs/real-path site)) (catch Exception _ nil))]
-                 (if (and r s
-                          (or (= s (str r)) (str/starts-with? (str r) (str s File/separator)))
-                          (not-any? #(= ".git" (str %)) (fs/components (fs/relativize s r))))
-                   r
-                   dir))
-               dir)
-        acc  (volatile! [])
-        git? #(= ".git" (str (fs/file-name %)))]
-    (when (and (fs/directory? root) (not (fs/sym-link? root)))
-      (fs/walk-file-tree root
-                         {:pre-visit-dir (fn [d _] (if (and (git? d) (not= (str d) (str root))) :skip-subtree :continue))
-                          :visit-file    (fn [f _]
-                                           (when-not (or (git? f) (u/junk-file? f))
-                                             (vswap! acc conj f))
-                                           :continue)}))
-    (if (= root dir)
-      @acc
-      (mapv #(fs/path dir (fs/relativize root %)) @acc))))
+  polling saw no edit under it); the paths are still named below `dir`.
+  Accepts an optional second argument (`site` directory path, or a loaded `cfg`
+  map) and an optional explicit `exclude` path set."
+  ([dir] (tree-files dir nil nil))
+  ([dir site-or-cfg]
+   (if (map? site-or-cfg)
+     (tree-files dir
+                 (when (:clogem/site-dir site-or-cfg) (config/site-dir site-or-cfg))
+                 (flat-excluded-paths site-or-cfg))
+     (tree-files dir site-or-cfg nil)))
+  ([dir site exclude]
+   (let [root (if (and site (fs/sym-link? dir))
+                (let [r (try (fs/real-path dir) (catch Exception _ nil))
+                      s (try (str (fs/real-path site)) (catch Exception _ nil))]
+                  (if (and r s
+                           (or (= s (str r)) (str/starts-with? (str r) (str s File/separator)))
+                           (not-any? #(= ".git" (str %)) (fs/components (fs/relativize s r))))
+                    r
+                    dir))
+                dir)
+         eff-ex (or (when (seq exclude) exclude)
+                    (infer-flat-root-excludes root))
+         eff-ex (if (and (seq eff-ex) (not= (str root) (str dir)))
+                  (let [d-norm (norm dir)
+                        r-norm (norm root)]
+                    (into eff-ex
+                          (keep (fn [e]
+                                  (when (in-dir-cmp? (norm-cmp d-norm) (norm-cmp e))
+                                    (norm (fs/path r-norm (fs/relativize (fs/path d-norm) (fs/path e)))))))
+                          eff-ex))
+                  eff-ex)
+         acc    (volatile! [])
+         git?   #(= ".git" (str (fs/file-name %)))
+         probe? #(str/starts-with? (str (fs/file-name %)) ".clogem-watch-probe-")]
+     (when (and (fs/directory? root) (not (fs/sym-link? root)))
+       (fs/walk-file-tree
+        root
+        {:pre-visit-dir (fn [d _]
+                          (if (and (not= (str d) (str root))
+                                   (or (git? d)
+                                       (excluded-path? eff-ex (norm d))
+                                       (and (seq eff-ex) (config/out-owned? d))))
+                            :skip-subtree
+                            :continue))
+         :visit-file    (fn [f _]
+                          (when-not (or (git? f)
+                                        (u/junk-file? f)
+                                        (probe? f)
+                                        (excluded-path? eff-ex (norm f)))
+                            (vswap! acc conj f))
+                          :continue)}))
+     (if (= root dir)
+       @acc
+       (mapv #(fs/path dir (fs/relativize root %)) @acc)))))
 
 (defn- snapshot
-  [paths & [site]]
+  [paths & [site exclude]]
   (into {}
         (for [p paths
-              f (if (fs/directory? p) (tree-files p site) [p])
+              :when (not (excluded-path? exclude (norm p)))
+              f (if (fs/directory? p) (tree-files p site exclude) [p])
               ;; a file deleted between the listing and the stat is simply
               ;; not in this snapshot
               :let [t (try (when (fs/regular-file? f)
@@ -1014,17 +1135,20 @@
   once the first snapshot is taken: a change before it is never seen.
   `site-fn`, called on every pass, gives the site directory, inside which
   a linked root is walked at its real path (`tree-files`)."
-  [paths-fn interval on-change & [{:keys [stop? on-baseline site-fn] :or {stop? (constantly false) site-fn (constantly nil)}}]]
+  [paths-fn interval on-change & [{:keys [stop? on-baseline site-fn exclude-fn]
+                                   :or {stop? (constantly false)
+                                        site-fn (constantly nil)
+                                        exclude-fn (constantly nil)}}]]
   (let [roots #(set (map norm %))
         r0    (roots (paths-fn))
-        s0    (snapshot r0 (site-fn))]
+        s0    (snapshot r0 (site-fn) (exclude-fn))]
     (when on-baseline (on-baseline))
     (loop [prev-roots r0
            prev       s0]
       (Thread/sleep (long interval))
       (when-not (stop?)
         (let [rs  (try (roots (paths-fn)) (catch Throwable _ prev-roots))
-              now (try (snapshot rs (site-fn))
+              now (try (snapshot rs (site-fn) (exclude-fn))
                        (catch Throwable t
                          (println "clogem-press: polling failed —" (or (ex-message t) (str t)))
                          prev))
@@ -1272,12 +1396,26 @@
   recursive registration of `dir` made now covers. Walked BEFORE the
   registration, so a directory created in between is merely registered
   twice, never missed."
-  [dir]
-  (into {}
-        (map (fn [p] (let [p (norm p)] [p (file-key p)])))
-        (cons (fs/path dir)
-              (try (filter #(fs/directory? % {:nofollow-links true}) (fs/glob dir "**" {:hidden true}))
-                   (catch Exception _ nil)))))
+  [dir & [exclude]]
+  (let [root      (fs/path dir)
+        acc       (volatile! [root])
+        skip-dir? (fn [d]
+                    (and (not= (str d) (str root))
+                         (or (= ".git" (str/lower-case (str (fs/file-name d))))
+                             (excluded-path? exclude (norm d)))))]
+    (when (fs/directory? root {:nofollow-links true})
+      (try
+        (fs/walk-file-tree root
+                           {:pre-visit-dir (fn [d _]
+                                             (if (skip-dir? d)
+                                               :skip-subtree
+                                               (do (when (not= (str d) (str root))
+                                                     (vswap! acc conj d))
+                                                   :continue)))})
+        (catch Exception _ nil)))
+    (into {}
+          (map (fn [p] (let [p (norm p)] [p (file-key p)])))
+          @acc)))
 
 (defn covered?
   "Does a registration in `registered` already cover the directory `p`
@@ -1312,7 +1450,7 @@
   [registered {:keys [path] :as spec} register! unwatch!]
   (let [k      (file-key path)
         old    (get @registered path)
-        covers (when (:recursive? spec) (covered-dirs path))]
+        covers (when (:recursive? spec) (covered-dirs path (:exclude spec)))]
     (try
       (let [w (register! spec)]
         (swap! registered assoc path {:key k :watcher w :spec spec :covers covers})
@@ -1425,10 +1563,10 @@
   every file under it now. Files created between the directory and its
   registration were seen by no watch, so they are rescanned — a linked
   directory's at its real path when that is inside `site` (`tree-files`)."
-  [dir & [site]]
+  [dir & [site exclude]]
   (into [(str dir)]
         (comp (filter #(fs/regular-file? % {:nofollow-links true})) (map str))
-        (try (doall (tree-files dir site)) (catch Exception _ nil))))
+        (try (doall (tree-files dir site exclude)) (catch Exception _ nil))))
 
 (defn one-line
   "An error message as one line for dev's terminal: without the
@@ -1874,6 +2012,7 @@
         theme     (theme-dir reload-code)
         paths     #(watched-paths @watch-cfg {:reload-code? reload-code})
         site-fn   #(config/site-dir @watch-cfg)
+        excl-fn   #(flat-excluded-paths @watch-cfg)
         specs     (atom (watch-specs cfg {:reload-code? reload-code}))
         state     (atom {:ever-ok? false})
         session   (atom #{})
@@ -1972,13 +2111,14 @@
     (spawn #(drain-loop! {:take! (queue-take queue) :on-batch rebuild!}))
     (let [existing (filterv #(fs/exists? (:path %)) @specs)
           ;; walked before the pod registers them: what each covers
-          startup-covers (into {} (for [{:keys [path recursive?]} existing :when recursive?]
-                                    [path (covered-dirs path)]))
+          startup-covers (into {} (for [{:keys [path recursive? exclude]} existing :when recursive?]
+                                    [path (covered-dirs path exclude)]))
           start-polling! (fn []
                            (when-not @stopping
                              (println (format "clogem-press: watching by polling every %d ms" interval))
-                             (spawn #(poll* paths interval submit! {:stop?   (fn [] @stopping)
-                                                                     :site-fn site-fn}))))
+                             (spawn #(poll* paths interval submit! {:stop?      (fn [] @stopping)
+                                                                     :site-fn    site-fn
+                                                                     :exclude-fn excl-fn}))))
           ;; the system's inotify limit, reached mid-session, or the pod's
           ;; process gone (P4 follow-ups item 4: dev stopped watching):
           ;; polling from here on, with the pod's watches all released
@@ -1995,6 +2135,7 @@
                                     (spawn #(poll* paths interval submit!
                                                    {:stop?       (fn [] @stopping)
                                                     :site-fn     site-fn
+                                                    :exclude-fn  excl-fn
                                                     :on-baseline (fn [] (submit! [full-rebuild]))}))))
           ;; pod events: a directory the pod must be told about goes to
           ;; the follower (pod calls never run on the pod's callback
@@ -2059,7 +2200,7 @@
                                              ;; a single-file watch's directory — a site.edn
                                              ;; link's new target — is not (P4-D.3 item 16)
                                              (when-let [new (seq (filter #(get-in @registered [% :spec :recursive?]) (distinct new)))]
-                                               (submit! (vec (mapcat #(new-dir-batch % (site-fn)) new)))))
+                                               (submit! (vec (mapcat #(new-dir-batch % (site-fn) (excl-fn)) new)))))
                                            false
                                            (catch Throwable t
                                              (if (::exhausted (ex-data t))

@@ -110,7 +110,13 @@
         :preference :banner}
 
  ;; ------------------------------------------------------------- content ----
- :content {:dir "content"
+ ;; Two directory layouts are supported across all 4 site morphologies:
+ ;;   - Nested (default): `:dir "content"` — Markdown lives under `content/`.
+ ;;   - Flattened:        `:dir "."`       — `index*.md`, numbered folders
+ ;;     (`00.Catalogue/`, `01.Guide/`, …), `_posts/`, and `@pages/` live
+ ;;     directly beside `site.edn` (e.g. at repo root or in `docs/`) with no
+ ;;     `content/` wrapper folder (`bb init --flat` in starter repos).
+ :content {:dir "content"                 ; or "." for a flattened root/docs layout
            :assets-dir "assets"
            ;; The three index systems. false removes the index pages AND the
            ;; matching @pages/ auto-creation (a docs site sets all three false).

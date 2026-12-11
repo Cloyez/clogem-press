@@ -992,7 +992,8 @@
                     "Add a .zh-Hant.md variant if Traditional Chinese readers should get a dedicated version."))))
   ;; 2. Exhausted numbering gaps in numbered content directories (DESIGN.md §9 D-3)
   (when tree
-    (let [root-dir (str (or (u/blank->nil (get-in cfg [:content :dir])) "content") "/")
+    (let [raw-dir  (str/replace (or (u/blank->nil (get-in cfg [:content :dir])) "content") #"[/\\]+$" "")
+          root-dir (str (if (str/blank? raw-dir) "." raw-dir) "/")
           nodes    (cons tree (map first (tree-dirs tree)))]
       (doseq [node nodes
               :when (not (#{"_posts" "@pages"} (:name node)))

@@ -185,18 +185,9 @@ jobs:
       - name: Build documentation site (read-only)
         run: |
           set -euo pipefail
-          rm -rf /tmp/clogem-docs-site
-          mkdir -p /tmp/clogem-docs-site/content
-          for item in docs/*; do
-            name="$(basename "$item")"
-            case "$name" in
-              *.edn|public) cp -R "$item" "/tmp/clogem-docs-site/$name" ;;
-              *)            cp -R "$item" "/tmp/clogem-docs-site/content/$name" ;;
-            esac
-          done
-          bb doctor --site-dir /tmp/clogem-docs-site
-          bb build --site-dir /tmp/clogem-docs-site --no-write
-          rm -rf /tmp/clogem-docs-site
+          bb doctor --site-dir docs
+          bb build --site-dir docs --no-write --out "$RUNNER_TEMP/clogem-docs-dist"
+          rm -rf "$RUNNER_TEMP/clogem-docs-dist"
 
       - name: Validate and build starter template (read-only)
         run: |
