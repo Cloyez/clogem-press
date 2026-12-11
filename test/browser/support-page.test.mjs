@@ -69,15 +69,25 @@ test('support page header geometry, language menu, and CSP', async ({ t }) => {
             range.selectNodeContents(h1);
             const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top)));
             const box = (el) => { const r = el.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom }; };
+            const narrowProse = [];
+            for (const sec of document.querySelectorAll('main section')) {
+              const sw = sec.getBoundingClientRect().width;
+              for (const el of sec.querySelectorAll(':scope > p, :scope > ul')) {
+                const ew = el.getBoundingClientRect().width;
+                if (Math.abs(ew - sw) > 1) narrowProse.push({ id: sec.id, tag: el.tagName, ew: Math.round(ew), sw: Math.round(sw) });
+              }
+            }
             return {
               text: h1.textContent, lines: lines.size,
               scroll: document.documentElement.scrollWidth, inner: window.innerWidth,
               brand: box(document.querySelector('.brand')), tools: box(document.querySelector('.tools')),
+              narrowProse,
             };
           });
           t.check(m.text === 'clogem-press', `${at}: the h1 reads ${JSON.stringify(m.text)}`);
           if (width >= 480) t.check(m.lines === 1, `${at}: the name takes ${m.lines} lines`);
           t.check(m.scroll <= m.inner, `${at}: scrollWidth ${m.scroll} > ${m.inner}`);
+          t.check(m.narrowProse.length === 0, `${at}: main section prose narrower than section: ${JSON.stringify(m.narrowProse)}`);
           if (width === 1280) {
             t.check(m.tools.l >= m.brand.r && m.tools.t < m.brand.b,
                     `${at}: the switchers are not beside the brand (brand ${JSON.stringify(m.brand)}, tools ${JSON.stringify(m.tools)})`);

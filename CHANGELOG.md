@@ -67,7 +67,7 @@ unabridged per-task engineering logs, fix-round postmortems, and test-by-test in
   empirical benchmarks, and task logs under [`history/`](history/README.md).
 - **Language menu ordering, `:lang/gloss` & responsive layout:**
   - The current page language now heads `.clogem-langs` (and the Clogem Support page's `<details>`
-    menu, **192,511 bytes** in all across its five pages) in its native `:label` alone above a light
+    menu, **192,446 bytes** in all across its five pages) in its native `:label` alone above a light
     divider (`.clogem-langs__current`), with remaining languages in `langs.edn` / `:langs :priority` order.
   - Switcher links render `<span lang="…">` on the native `:label` only (rather than `a[lang]`),
     format gloss brackets via page-language `:lang/gloss` (`word-break: keep-all` plus U+2060 word

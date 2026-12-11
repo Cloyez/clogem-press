@@ -756,6 +756,16 @@
     (is (str/includes? (rule ".lead") "text-wrap:pretty"))
     (is (= "max-width:40rem" (rule ".lead:lang(zh)")))))
 
+(deftest main-prose-fills-the-page-width
+  ;; Standing rule in clogem-support CLAUDE.md: .page (62rem) is the sole width
+  ;; bound inside <main>; direct section prose must never be capped flush-left
+  ;; narrower than .cards, pre, and footer.
+  (doseq [s [style system-style]]
+    (is (str/includes? (str (rule s "main")) "grid-template-columns:minmax(0,1fr)"))
+    (is (str/includes? (str (rule s "section")) "min-width:0"))
+    (is (not (re-find #"(?:^|[}\n])[^{}]*section>(?:p|ul|ol|h3)[^{}]*\{[^}]*max-width:" s))
+        "no narrower max-width cap on direct <main> <section> prose blocks")))
+
 ;; ---------------------------------------------------------------------------
 ;; Contrast: WCAG AA in both themes
 

@@ -662,10 +662,10 @@
        (str ".jump a{display:inline-block;padding:.5rem 1.05rem;border-radius:999px;border:1px solid var(--control);"
             "background:var(--surface);color:var(--text);font-weight:" (w "600") ";font-size:.92rem;text-decoration:none;box-shadow:var(--shadow)}")
        ".jump a:hover{border-color:var(--focus);color:var(--link)}"
-       ;; the sections
-       "main{display:grid;gap:clamp(3.25rem,8vw,5rem);margin-top:clamp(3rem,7vw,4.5rem)}"
+       ;; the sections: .page (62rem) is the sole width bound; direct prose blocks
+       ;; inside <main> span the full section width so they align with .cards and pre
+       "main{display:grid;grid-template-columns:minmax(0,1fr);gap:clamp(3.25rem,8vw,5rem);margin-top:clamp(3rem,7vw,4.5rem)}"
        "section{scroll-margin-top:1.5rem;min-width:0}"
-       "section>p,section>ul,section>h3{max-width:44rem}"
        "h2{margin:0 0 1.1rem;font-size:clamp(1.45rem,3.2vw,1.8rem);letter-spacing:-.015em}"
        (str "h2::after{content:\"\";display:block;width:2.6rem;height:3px;margin-top:.65rem;border-radius:3px;background:" rule "}")
        "section>h3{margin:1.6rem 0 .4rem;font-size:1.1rem}"

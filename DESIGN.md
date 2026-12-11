@@ -891,7 +891,10 @@ and `es-ES`, with a current-language-first `<details>` menu using `:lang-names` 
 (`CLOGEM_SUPPORT_DEPLOY_KEY`) in a zero-checkout `publish` job (`.github/workflows/support-page.yml`),
 and opens every language's footer with the exact publisher copyright string
 `© 2026 EchoJustus (Jiapeng Ji). clogem-press.` — pinned in `support/support_page.clj` and verified
-by `test/clogem/support_page_test.clj`. Full operational instructions live in
+by `test/clogem/support_page_test.clj`. Inside `<main>`, every direct prose block (`section > p`,
+`section > ul`, `section > h3`) spans the full `.page` content width (`62rem` shell, `main` track
+`minmax(0, 1fr)`) with no narrower flush-left `max-width` cap (following the standing layout rule in
+`cloyez/_sites` `CLAUDE.md`). Full operational instructions live in
 [`support/README.md`](support/README.md).
 
 ### 10.5 Progressive Test-Toolchain Roadmap
